@@ -165,6 +165,30 @@ export function useDocumentPage(documentId: string, page: number | null) {
 }
 
 export const CANDIDATE_PAGE_SIZE = 100;
+const MAX_CANDIDATE_PAGE = 500; // the API's limit
+
+/** Warning codes on any pending candidate of a job: what a batch may acknowledge. */
+export function usePendingWarningCodes(jobId: string) {
+  return useQuery({
+    queryKey: ["job", jobId, "pending-warning-codes"],
+    queryFn: async ({ signal }) => {
+      const codes = new Set<string>();
+      for (let offset = 0; ; offset += MAX_CANDIDATE_PAGE) {
+        const page = await apiGet<CandidateList>(`/ingestion-jobs/${jobId}/candidates`, {
+          signal,
+          params: { status: "pending_review", limit: MAX_CANDIDATE_PAGE, offset },
+        });
+        for (const candidate of page.items) {
+          for (const issue of candidate.issues) {
+            if (issue.severity === "warning") codes.add(issue.code);
+          }
+        }
+        if (!page.items.length || offset + page.items.length >= page.total) break;
+      }
+      return [...codes].sort();
+    },
+  });
+}
 
 export function useCandidates(jobId: string, status: CandidateStatus | undefined, offset: number) {
   return useQuery({

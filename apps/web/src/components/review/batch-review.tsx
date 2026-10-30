@@ -29,8 +29,41 @@ const DECISIONS: BatchDecision[] = ["approve", "reject"];
 const SCOPES: StatementScope[] = ["consolidated", "unconsolidated"];
 const PERIOD_TYPES: PeriodType[] = ["quarter", "year_to_date", "annual", "instant"];
 
+/** What accepting a warning code brings into an approval batch. */
+const WARNING_HELP: Record<string, string> = {
+  scope_inferred: "statements without a scope in their heading, read as unconsolidated",
+  subtotal_inferred: "totals printed without a label, named by arithmetic",
+  reconciliation_failed: "values in a total that does not reconcile (read the message first)",
+  ocr_value: "values read by OCR from a scan",
+  nil_value: "dashes read as zero",
+  fiscal_year_mismatch: "cumulative periods not starting at the fiscal year start",
+};
+
 function pick<T extends string>(options: readonly T[], value: string): T | undefined {
   return options.find((o) => o === value);
+}
+
+/** How many previewed items fall in each statement, scope and period. */
+function Breakdown({ batch }: { batch: ReviewBatch }) {
+  const groups = new Map<string, number>();
+  for (const item of batch.items) {
+    const key = [
+      item.statement_type ? humanize(item.statement_type) : "Unknown statement",
+      item.statement_scope ?? "unknown scope",
+      formatPeriod(item.period_type, item.period_end),
+    ].join(" · ");
+    groups.set(key, (groups.get(key) ?? 0) + 1);
+  }
+  return (
+    <ul className="flex flex-col gap-0.5 rounded-lg border p-3 text-sm">
+      {[...groups.entries()].sort().map(([key, count]) => (
+        <li key={key} className="flex justify-between gap-4">
+          <span>{key}</span>
+          <span className="tabular-nums">{count}</span>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function Preview({ batch, jobId, onDone }: { batch: ReviewBatch; jobId: string; onDone: () => void }) {
@@ -78,6 +111,7 @@ function Preview({ batch, jobId, onDone }: { batch: ReviewBatch; jobId: string; 
         . Nothing has been decided yet. This preview expires {formatDateTime(batch.expires_at)}.
         {batch.acknowledged_warnings.length ? ` Accepted warnings: ${batch.acknowledged_warnings.join(", ")}.` : ""}
       </p>
+      <Breakdown batch={batch} />
       <div className="max-h-80 overflow-y-auto rounded-lg border">
         <Table>
           <TableHeader>
@@ -268,6 +302,9 @@ export function BatchReview({
                   }
                 />
                 <code className="font-mono text-xs">{code}</code>
+                {WARNING_HELP[code] ? (
+                  <span className="text-muted-foreground">({WARNING_HELP[code]})</span>
+                ) : null}
               </Label>
             ))}
           </div>

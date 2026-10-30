@@ -19,6 +19,7 @@ import {
   useDocument,
   useHasRole,
   useJob,
+  usePendingWarningCodes,
 } from "@/lib/queries";
 
 import { BatchReview } from "./batch-review";
@@ -35,19 +36,13 @@ export function ReviewPage() {
   const document = useDocument(job.data?.document_id ?? "");
   const companies = useCompanies();
   const canReview = useHasRole("review");
+  const warningCodes = usePendingWarningCodes(jobId);
 
   if (job.isPending) return <Loading />;
   if (job.isError) return <QueryError error={job.error} title="The extraction could not be loaded" />;
 
   const companySymbol = companies.data?.items.find((c) => c.id === document.data?.company_id)?.symbol;
   const items = candidates.data?.items ?? [];
-  const warningCodes = [
-    ...new Set(
-      items
-        .filter((c) => c.status === "pending_review")
-        .flatMap((c) => c.issues.filter((i) => i.severity === "warning").map((i) => i.code)),
-    ),
-  ].sort();
   const total = candidates.data?.total ?? 0;
 
   function selectStatus(value: unknown) {
@@ -91,7 +86,7 @@ export function ReviewPage() {
               jobId={jobId}
               documentId={job.data.document_id}
               companySymbol={companySymbol}
-              warningCodes={warningCodes}
+              warningCodes={warningCodes.data ?? []}
             />
           </CardContent>
         </Card>
