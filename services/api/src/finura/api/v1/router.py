@@ -1,0 +1,30 @@
+from fastapi import APIRouter, status
+
+from finura.api.errors import ErrorResponse
+from finura.api.v1 import (
+    calculations,
+    companies,
+    documents,
+    facts,
+    health,
+    ingestion,
+    me,
+    prices,
+    review_batches,
+)
+
+# Declaring 422 here replaces FastAPI's default validation-error schema, which
+# the custom handler in api/errors.py no longer returns.
+api_router = APIRouter(
+    prefix="/api/v1",
+    responses={status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": ErrorResponse}},
+)
+api_router.include_router(health.router)
+api_router.include_router(me.router)
+api_router.include_router(companies.router)
+api_router.include_router(facts.router)
+api_router.include_router(documents.router)
+api_router.include_router(ingestion.router)
+api_router.include_router(review_batches.router)
+api_router.include_router(calculations.router)
+api_router.include_router(prices.router)

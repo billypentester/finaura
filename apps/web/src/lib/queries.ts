@@ -1,0 +1,179 @@
+"use client";
+
+import type {
+  CalculationStatus,
+  CandidateList,
+  CandidateStatus,
+  Company,
+  CompanyPage,
+  CompanyResolution,
+  DocumentList,
+  DocumentPage,
+  FactList,
+  IngestionJob,
+  MetricDefinition,
+  Principal,
+  PriceList,
+  Role,
+  SourceDocument,
+  StatementScope,
+} from "@finura/shared-types";
+import { useQuery } from "@tanstack/react-query";
+
+import { apiGet } from "@/lib/api-client";
+
+/** Query keys, grouped so a mutation can invalidate everything about one company. */
+export const queryKeys = {
+  me: ["me"] as const,
+  companies: ["companies"] as const,
+  company: (symbol: string) => ["company", symbol] as const,
+  resolve: (query: string) => ["resolve", query] as const,
+  prices: (symbol: string, limit: number) => ["company", symbol, "prices", limit] as const,
+  facts: (symbol: string, scope: StatementScope) => ["company", symbol, "facts", scope] as const,
+  calculations: (symbol: string, scope: StatementScope) =>
+    ["company", symbol, "calculations", scope] as const,
+  metricDefinitions: ["metric-definitions"] as const,
+  documents: (company: string | undefined) => ["documents", company ?? "all"] as const,
+  document: (id: string) => ["document", id] as const,
+  jobs: (documentId: string) => ["document", documentId, "jobs"] as const,
+  page: (documentId: string, page: number) => ["document", documentId, "page", page] as const,
+  job: (id: string) => ["job", id] as const,
+  candidates: (jobId: string, status: CandidateStatus | undefined, offset: number) =>
+    ["job", jobId, "candidates", status ?? "all", offset] as const,
+};
+
+export function useMe() {
+  return useQuery({
+    queryKey: queryKeys.me,
+    queryFn: ({ signal }) => apiGet<Principal>("/me", { signal }),
+    retry: false,
+  });
+}
+
+export function useHasRole(role: Role): boolean {
+  return useMe().data?.roles.includes(role) ?? false;
+}
+
+export function useCompanies() {
+  return useQuery({
+    queryKey: queryKeys.companies,
+    queryFn: ({ signal }) => apiGet<CompanyPage>("/companies", { signal, params: { limit: 100 } }),
+  });
+}
+
+export function useCompany(symbol: string) {
+  return useQuery({
+    queryKey: queryKeys.company(symbol),
+    queryFn: ({ signal }) => apiGet<Company>(`/companies/${encodeURIComponent(symbol)}`, { signal }),
+  });
+}
+
+export function resolveCompany(query: string, signal?: AbortSignal): Promise<CompanyResolution> {
+  return apiGet<CompanyResolution>("/companies/resolve", { signal, params: { query } });
+}
+
+export function usePrices(symbol: string, limit: number) {
+  return useQuery({
+    queryKey: queryKeys.prices(symbol, limit),
+    queryFn: ({ signal }) =>
+      apiGet<PriceList>(`/companies/${encodeURIComponent(symbol)}/prices`, {
+        signal,
+        params: { limit },
+      }),
+  });
+}
+
+/** Every verified fact in a scope (the API caps a page at 500). */
+export function useFacts(symbol: string, scope: StatementScope) {
+  return useQuery({
+    queryKey: queryKeys.facts(symbol, scope),
+    queryFn: ({ signal }) =>
+      apiGet<FactList>(`/companies/${encodeURIComponent(symbol)}/facts`, {
+        signal,
+        params: { statement_scope: scope, limit: 500 },
+      }),
+  });
+}
+
+export function useCalculationStatus(symbol: string, scope: StatementScope) {
+  return useQuery({
+    queryKey: queryKeys.calculations(symbol, scope),
+    queryFn: ({ signal }) =>
+      apiGet<CalculationStatus>(
+        `/companies/${encodeURIComponent(symbol)}/calculation-runs/latest`,
+        { signal, params: { scope } },
+      ),
+  });
+}
+
+export function useMetricDefinitions() {
+  return useQuery({
+    queryKey: queryKeys.metricDefinitions,
+    queryFn: ({ signal }) => apiGet<MetricDefinition[]>("/metric-definitions", { signal }),
+    staleTime: Infinity,
+  });
+}
+
+export function useDocuments(company: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.documents(company),
+    queryFn: ({ signal }) =>
+      apiGet<DocumentList>("/documents", { signal, params: { company, limit: 100 } }),
+  });
+}
+
+export function useDocument(id: string) {
+  return useQuery({
+    queryKey: queryKeys.document(id),
+    queryFn: ({ signal }) => apiGet<SourceDocument>(`/documents/${id}`, { signal }),
+    enabled: id !== "",
+  });
+}
+
+const ACTIVE_JOB_POLL_MS = 2_000;
+
+function isActive(job: IngestionJob): boolean {
+  return job.status === "queued" || job.status === "running";
+}
+
+export function useJobs(documentId: string) {
+  return useQuery({
+    queryKey: queryKeys.jobs(documentId),
+    queryFn: ({ signal }) => apiGet<IngestionJob[]>(`/documents/${documentId}/ingestion-jobs`, { signal }),
+    // Poll while an extraction is in progress.
+    refetchInterval: (query) =>
+      query.state.data?.some(isActive) ? ACTIVE_JOB_POLL_MS : false,
+  });
+}
+
+export function useJob(id: string) {
+  return useQuery({
+    queryKey: queryKeys.job(id),
+    queryFn: ({ signal }) => apiGet<IngestionJob>(`/ingestion-jobs/${id}`, { signal }),
+    refetchInterval: (query) =>
+      query.state.data && isActive(query.state.data) ? ACTIVE_JOB_POLL_MS : false,
+  });
+}
+
+export function useDocumentPage(documentId: string, page: number | null) {
+  return useQuery({
+    queryKey: queryKeys.page(documentId, page ?? 0),
+    queryFn: ({ signal }) => apiGet<DocumentPage>(`/documents/${documentId}/pages/${page}`, { signal }),
+    enabled: page !== null,
+    staleTime: Infinity,
+  });
+}
+
+export const CANDIDATE_PAGE_SIZE = 100;
+
+export function useCandidates(jobId: string, status: CandidateStatus | undefined, offset: number) {
+  return useQuery({
+    queryKey: queryKeys.candidates(jobId, status, offset),
+    queryFn: ({ signal }) =>
+      apiGet<CandidateList>(`/ingestion-jobs/${jobId}/candidates`, {
+        signal,
+        params: { status, limit: CANDIDATE_PAGE_SIZE, offset },
+      }),
+    placeholderData: (previous) => previous,
+  });
+}

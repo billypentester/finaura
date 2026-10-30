@@ -1,0 +1,11 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Native build scripts stay disabled unless explicitly reviewed.
+allowBuilds:
+  sharp: false
+  unrs-resolver: false
+
+saveExact: true
+engineStrict: true

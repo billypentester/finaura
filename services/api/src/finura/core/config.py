@@ -1,0 +1,101 @@
+"""Environment-based application configuration.
+
+All settings are read from environment variables prefixed with ``FINURA_`` (or a
+local ``.env`` file in development). Secrets are typed as ``SecretStr`` so they
+are never rendered in logs or reprs.
+"""
+
+from enum import StrEnum
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field, PostgresDsn, SecretStr, TypeAdapter
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from finura.core.errors import ConfigurationError
+from finura.core.security import PrincipalConfig
+
+_POSTGRES_DSN = TypeAdapter(PostgresDsn)
+
+
+class Environment(StrEnum):
+    DEVELOPMENT = "development"
+    TEST = "test"
+    PRODUCTION = "production"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="FINURA_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    environment: Environment = Environment.DEVELOPMENT
+    log_level: str = "INFO"
+
+    # Optional so commands that never touch the database (e.g. OpenAPI export)
+    # run without credentials; anything that needs it calls validated_database_url().
+    database_url: SecretStr | None = Field(
+        default=None,
+        description="SQLAlchemy URL, e.g. postgresql+psycopg://user:pass@host:5432/finura",
+    )
+    database_pool_size: int = Field(default=5, ge=1, le=50)
+    database_statement_timeout_ms: int = Field(default=15_000, ge=100)
+
+    # Browsers treat localhost and 127.0.0.1 as different origins; allow both for local use.
+    cors_allowed_origins: list[str] = Field(
+        default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"]
+    )
+
+    # Static API principals (JSON list). Tokens are stored only as SHA-256 hashes;
+    # generate one with `python -m finura.cli token`.
+    api_principals: list[PrincipalConfig] = Field(default_factory=list)
+
+    # Document ingestion.
+    document_storage_dir: Path | None = Field(
+        default=None, description="Directory for content-addressed original documents"
+    )
+    max_upload_bytes: int = Field(default=50 * 1024 * 1024, ge=1024)
+    max_pdf_pages: int = Field(default=600, ge=1)
+    extraction_timeout_seconds: int = Field(default=300, ge=1)
+    extraction_memory_limit_mb: int = Field(default=2048, ge=256)
+
+    # Batch review: a preview must be confirmed within this time, and is capped in size.
+    review_batch_ttl_minutes: int = Field(default=30, ge=1, le=24 * 60)
+    review_batch_max_items: int = Field(default=200, ge=1, le=1000)
+
+    # OCR is optional: digitally generated PDFs never need it.
+    ocr_enabled: bool = False
+    tesseract_command: str = "tesseract"
+    ocr_language: str = "eng"
+
+    # Market prices (sources/sarmaaya.py).
+    sarmaaya_base_url: str = "https://beta-restapi.sarmaaya.pk"
+    market_data_timeout_seconds: float = Field(default=15.0, gt=0, le=120)
+    market_data_retries: int = Field(default=2, ge=0, le=5)
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment is Environment.PRODUCTION
+
+    def validated_database_url(self) -> str:
+        """Return the database URL after checking it is a PostgreSQL DSN."""
+        if self.database_url is None:
+            raise ConfigurationError("FINURA_DATABASE_URL is not set")
+        raw = self.database_url.get_secret_value()
+        _POSTGRES_DSN.validate_python(raw)
+        return raw
+
+    def validated_storage_dir(self) -> Path:
+        """Return the document storage directory, creating it if needed."""
+        if self.document_storage_dir is None:
+            raise ConfigurationError("FINURA_DOCUMENT_STORAGE_DIR is not set")
+        self.document_storage_dir.mkdir(parents=True, exist_ok=True)
+        return self.document_storage_dir
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()

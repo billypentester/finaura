@@ -1,0 +1,61 @@
+name: finura
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-finura}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-finura}
+    ports:
+      - "127.0.0.1:${FINURA_DB_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infrastructure/docker/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: ./services/api
+      dockerfile: ../../infrastructure/docker/api.Dockerfile
+      args:
+        WITH_OCR: ${FINURA_OCR_ENABLED:-false}
+    environment:
+      FINURA_ENVIRONMENT: ${FINURA_ENVIRONMENT:-development}
+      FINURA_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-finura}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-finura}
+      FINURA_CORS_ALLOWED_ORIGINS: '["http://localhost:3000","http://127.0.0.1:3000"]'
+      FINURA_API_PRINCIPALS: ${FINURA_API_PRINCIPALS:-[]}
+      FINURA_OCR_ENABLED: ${FINURA_OCR_ENABLED:-false}
+    volumes:
+      - document-storage:/app/storage
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health/ready')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/web.Dockerfile
+    environment:
+      # The browser only talks to the web app; its server forwards API calls here.
+      FINURA_API_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+
+volumes:
+  postgres-data:
+  document-storage:

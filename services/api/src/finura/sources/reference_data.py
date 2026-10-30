@@ -1,0 +1,98 @@
+"""Registered evidence sources and the outcome of reviewing their terms.
+
+A source may only be used for automated retrieval when its ``access_policy`` is
+``permitted``. See docs/source-policy.md for the review notes behind each entry.
+"""
+
+from dataclasses import dataclass
+
+from finura.sources.models import AccessMethod, AccessPolicy, SourceCategory
+
+
+@dataclass(frozen=True)
+class SourceSeed:
+    code: str
+    name: str
+    provider: str
+    category: SourceCategory
+    access_method: AccessMethod
+    access_policy: AccessPolicy
+    base_url: str | None
+    terms_url: str | None
+    terms_summary: str
+    attribution: str | None
+    supported_data_types: tuple[str, ...]
+
+
+SOURCES: tuple[SourceSeed, ...] = (
+    SourceSeed(
+        code="manual_upload",
+        name="Manual document upload",
+        provider="Finura user",
+        category=SourceCategory.MANUAL_UPLOAD,
+        access_method=AccessMethod.MANUAL_UPLOAD,
+        access_policy=AccessPolicy.PERMITTED,
+        base_url=None,
+        terms_url=None,
+        terms_summary=(
+            "Documents supplied by the user. They pass through the same extraction, "
+            "provenance and validation pipeline as retrieved documents."
+        ),
+        attribution=None,
+        supported_data_types=("financial_statements", "announcements"),
+    ),
+    SourceSeed(
+        code="test_fixture",
+        name="Versioned test fixture",
+        provider="Finura repository",
+        category=SourceCategory.TEST_FIXTURE,
+        access_method=AccessMethod.FIXTURE_FILE,
+        access_policy=AccessPolicy.PERMITTED,
+        base_url=None,
+        terms_url=None,
+        terms_summary=(
+            "Documents committed to the repository for deterministic tests. Facts from "
+            "fixtures are labeled as fixture data and never presented as live data."
+        ),
+        attribution=None,
+        supported_data_types=("financial_statements", "market_data"),
+    ),
+    SourceSeed(
+        code="psx_data_portal",
+        name="PSX Data Portal",
+        provider="Pakistan Stock Exchange Limited",
+        category=SourceCategory.MARKET_DATA,
+        access_method=AccessMethod.HTTP_HTML,
+        access_policy=AccessPolicy.RESTRICTED,
+        base_url="https://dps.psx.com.pk",
+        terms_url="https://dps.psx.com.pk",
+        terms_summary=(
+            "Terms of use (reviewed 2026-10-29) allow a single personal, non-commercial "
+            "copy, prohibit caching and framing, and prohibit dissemination or "
+            "commercial use of market data without a PSX licence. Not used for "
+            "automated retrieval until a licence or written permission is obtained."
+        ),
+        attribution="Pakistan Stock Exchange Limited",
+        supported_data_types=("company_identity", "market_data", "announcements"),
+    ),
+    SourceSeed(
+        code="sarmaaya_price_history",
+        name="Sarmaaya price history API (beta)",
+        provider="Sarmaaya",
+        category=SourceCategory.MARKET_DATA,
+        access_method=AccessMethod.PUBLIC_API,
+        access_policy=AccessPolicy.PERMITTED,
+        base_url="https://beta-restapi.sarmaaya.pk",
+        terms_url=None,
+        terms_summary=(
+            "Used at the project owner's direction (2026-10-30) without a terms review. "
+            "An unauthenticated beta endpoint with no published terms or robots policy "
+            "for the API host; it may change or disappear. Daily prices, volumes and "
+            "market capitalisation for PSX symbols. Prices are third-party market data, "
+            "used for the owner's own analysis and not redistributed. The current "
+            "day's row may be intraday and is stored as not final."
+        ),
+        attribution="Price data: Sarmaaya (sarmaaya.pk)",
+        supported_data_types=("market_data",),
+    ),
+)

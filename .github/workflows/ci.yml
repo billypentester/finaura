@@ -1,0 +1,44 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: finura
+          POSTGRES_PASSWORD: finura-ci
+          POSTGRES_DB: finura_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U finura -d finura_test"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      FINURA_DATABASE_URL: postgresql+psycopg://finura:finura-ci@localhost:5432/finura_test
+      FINURA_TEST_DATABASE_URL: postgresql+psycopg://finura:finura-ci@localhost:5432/finura_test
+      FINURA_REQUIRE_INTEGRATION: "1"
+      FINURA_DOCUMENT_STORAGE_DIR: /tmp/finura-documents
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Tesseract (OCR tests)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.6"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.13.1"
+          cache: pnpm
+      - run: uv sync --frozen
+        working-directory: services/api
+      - run: uv run alembic upgrade head
+        working-directory: services/api
+      - run: pnpm install --frozen-lockfile
+      - run: ./scripts/check.sh

@@ -1,0 +1,13 @@
+{
+  "name": "finura",
+  "private": true,
+  "packageManager": "pnpm@12.6.0",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "web:dev": "pnpm --filter @finura/web dev",
+    "web:check": "pnpm --filter @finura/web typecheck && pnpm --filter @finura/web lint && pnpm --filter @finura/web test",
+    "types:generate": "pnpm --filter @finura/shared-types generate"
+  }
+}
