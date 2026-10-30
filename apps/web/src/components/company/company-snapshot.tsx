@@ -12,6 +12,7 @@ import { headlineMetrics } from "@/lib/analysis";
 import { formatMetric, formatPeriod, humanize } from "@/lib/format";
 import { usePrices } from "@/lib/queries";
 
+import { KeyFinancials } from "./key-financials";
 import { PriceSummary } from "./price-summary";
 
 const MONTHS = [
@@ -106,7 +107,20 @@ export function CompanySnapshot({
 
       <section className="flex flex-col gap-2">
         <h3 className="text-sm font-medium">
-          Calculated metrics{" "}
+          Key financials{" "}
+          <span className="font-normal text-muted-foreground">· annual · {humanize(scope)} statements</span>
+        </h3>
+        <KeyFinancials symbol={company.symbol} scope={scope} />
+        <p className="text-xs text-muted-foreground">
+          <Link href={`${reportHref}?tab=financials`} className="underline underline-offset-2">
+            Full statements, annual and quarterly
+          </Link>
+        </p>
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <h3 className="text-sm font-medium">
+          Key ratios{" "}
           <span className="font-normal text-muted-foreground">
             · {humanize(scope)} statements · {factCount} verified facts
           </span>

@@ -1,4 +1,4 @@
-import type { MetricUnit, PeriodType } from "@finura/shared-types";
+import type { FactUnit, MetricUnit, PeriodType } from "@finura/shared-types";
 
 /*
  * The API sends decimals as strings. They are formatted without converting to
@@ -60,6 +60,20 @@ export function formatMetric(value: string, unit: MetricUnit, currency: string |
       return `${formatDecimal(value, 2, 2)}×`;
     case "monetary":
       return formatMoney(value, currency);
+  }
+}
+
+/** A fact or statement value in its unit: money in millions, per-share amounts in rupees. */
+export function formatFactValue(value: string, unit: FactUnit): string {
+  switch (unit) {
+    case "monetary":
+      return formatMoney(value, null);
+    case "monetary_per_share":
+      return formatDecimal(value, 2, 2);
+    case "percent":
+      return `${formatDecimal(value, 2)}%`;
+    default:
+      return formatDecimal(value, 4);
   }
 }
 

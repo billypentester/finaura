@@ -195,6 +195,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/companies/{symbol}/metric-table": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Metric Table
+         * @description Every defined metric by fiscal period, from the latest stored run, without calculating.
+         */
+        get: operations["get_metric_table_api_v1_companies__symbol__metric_table_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/companies/{symbol}/observations": {
         parameters: {
             query?: never;
@@ -269,6 +289,29 @@ export interface paths {
          * @description Fetch prices from the source and store them (final days are never overwritten).
          */
         post: operations["refresh_prices_api_v1_companies__symbol__prices_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/companies/{symbol}/statements/{statement}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Statement
+         * @description A statement in Finura's standard template, latest period first.
+         *
+         *     Each cell is the verified fact for the line and period or, where there is
+         *     none, a third-party figure marked as such. Empty cells are null.
+         */
+        get: operations["get_statement_api_v1_companies__symbol__statements__statement__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -786,6 +829,37 @@ export interface components {
             /** Values */
             values: components["schemas"]["MetricValueRead"][];
         };
+        /** CalculationRunSummary */
+        CalculationRunSummary: {
+            /** Blocked Count */
+            blocked_count: number;
+            /** Calculation Version */
+            calculation_version: string;
+            /**
+             * Company Id
+             * Format: uuid
+             */
+            company_id: string;
+            /** Computed Count */
+            computed_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /** Fact Count */
+            fact_count: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Input Fingerprint */
+            input_fingerprint: string;
+            statement_scope: components["schemas"]["StatementScope"];
+        };
         /** CalculationStatusRead */
         CalculationStatusRead: {
             /** Fact Count */
@@ -907,6 +981,19 @@ export interface components {
          * @enum {string}
          */
         CheckStatus: "agrees" | "differs" | "other_scope";
+        /** ColumnRead */
+        ColumnRead: {
+            /** Label */
+            label: string;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /** Period Start */
+            period_start: string | null;
+            period_type: components["schemas"]["PeriodType"];
+        };
         /** CompanyPage */
         CompanyPage: {
             /** Items */
@@ -1021,6 +1108,11 @@ export interface components {
          * @enum {string}
          */
         DocumentType: "annual_report" | "half_year_report" | "quarterly_report" | "financial_results_announcement" | "corporate_announcement" | "market_data_snapshot" | "macro_publication" | "other";
+        /**
+         * Emphasis
+         * @enum {string}
+         */
+        Emphasis: "item" | "subtotal" | "total";
         /** ErrorBody */
         ErrorBody: {
             /** Code */
@@ -1158,6 +1250,11 @@ export interface components {
             validation_status: components["schemas"]["EvidenceStatus"];
         };
         /**
+         * Frequency
+         * @enum {string}
+         */
+        Frequency: "annual" | "quarterly";
+        /**
          * HealthState
          * @enum {string}
          */
@@ -1239,6 +1336,13 @@ export interface components {
          * @enum {string}
          */
         MatchType: "symbol" | "alias" | "name";
+        /** MetricCategoryRead */
+        MetricCategoryRead: {
+            /** Category */
+            category: string;
+            /** Rows */
+            rows: components["schemas"]["MetricRowRead"][];
+        };
         /** MetricDefinitionRead */
         MetricDefinitionRead: {
             /** Basis */
@@ -1255,11 +1359,41 @@ export interface components {
             note: string | null;
             unit: components["schemas"]["MetricUnit"];
         };
+        /** MetricRowRead */
+        MetricRowRead: {
+            /** Cells */
+            cells: (components["schemas"]["MetricValueRead"] | null)[];
+            /** Formula */
+            formula: string;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Reason */
+            reason: string | null;
+            unit: components["schemas"]["MetricUnit"];
+        };
         /**
          * MetricStatus
          * @enum {string}
          */
         MetricStatus: "computed" | "blocked" | "not_applicable";
+        /** MetricTableRead */
+        MetricTableRead: {
+            /** Categories */
+            categories: components["schemas"]["MetricCategoryRead"][];
+            /** Columns */
+            columns: components["schemas"]["ColumnRead"][];
+            /** Fact Count */
+            fact_count: number;
+            frequency: components["schemas"]["Frequency"];
+            /** Latest Is Current */
+            latest_is_current: boolean;
+            latest_run: components["schemas"]["CalculationRunSummary"] | null;
+            statement_scope: components["schemas"]["StatementScope"];
+            /** Symbol */
+            symbol: string;
+        };
         /**
          * MetricUnit
          * @enum {string}
@@ -1555,12 +1689,60 @@ export interface components {
          * @enum {string}
          */
         Severity: "error" | "warning";
+        /** StatementCellRead */
+        StatementCellRead: {
+            fact?: components["schemas"]["FinancialFactRead"] | null;
+            third_party?: components["schemas"]["ThirdPartyValueRead"] | null;
+            unit: components["schemas"]["FactUnit"];
+            /** Value */
+            value: string;
+        };
+        /**
+         * StatementKind
+         * @enum {string}
+         */
+        StatementKind: "income_statement" | "balance_sheet" | "cash_flow";
+        /** StatementLineRead */
+        StatementLineRead: {
+            /** Cells */
+            cells: (components["schemas"]["StatementCellRead"] | null)[];
+            /** Concepts */
+            concepts: string[];
+            emphasis: components["schemas"]["Emphasis"];
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+        };
+        /** StatementRead */
+        StatementRead: {
+            /** Columns */
+            columns: components["schemas"]["ColumnRead"][];
+            /** Currency */
+            currency: string;
+            frequency: components["schemas"]["Frequency"];
+            /** Sections */
+            sections: components["schemas"]["StatementSectionRead"][];
+            statement: components["schemas"]["StatementKind"];
+            statement_scope: components["schemas"]["StatementScope"];
+            /** Symbol */
+            symbol: string;
+            /** Title */
+            title: string;
+        };
         /**
          * StatementScope
          * @description Pakistani filings label standalone statements as "unconsolidated".
          * @enum {string}
          */
         StatementScope: "unconsolidated" | "consolidated";
+        /** StatementSectionRead */
+        StatementSectionRead: {
+            /** Lines */
+            lines: components["schemas"]["StatementLineRead"][];
+            /** Title */
+            title: string | null;
+        };
         /**
          * StatementType
          * @enum {string}
@@ -1571,6 +1753,46 @@ export interface components {
          * @enum {string}
          */
         TextSource: "pdf_text" | "ocr" | "none";
+        /** ThirdPartyValueRead */
+        ThirdPartyValueRead: {
+            /** Concept */
+            concept: string | null;
+            /** Currency */
+            currency: string | null;
+            /** Fiscal Label */
+            fiscal_label: string;
+            /** Note */
+            note: string | null;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /** Period Start */
+            period_start: string | null;
+            period_type: components["schemas"]["PeriodType"];
+            /** Precision */
+            precision: string;
+            /**
+             * Retrieved At
+             * Format: date-time
+             */
+            retrieved_at: string;
+            /** Scope Confirmed */
+            scope_confirmed: boolean;
+            /** Source */
+            source: string;
+            /** Source Field */
+            source_field: string;
+            /** Source Label */
+            source_label: string;
+            /** Source Url */
+            source_url: string;
+            statement_scope: components["schemas"]["StatementScope"] | null;
+            unit: components["schemas"]["FactUnit"];
+            /** Value */
+            value: string;
+        };
         /**
          * TransformationStep
          * @description One auditable step between the reported value and the normalized value.
@@ -2120,6 +2342,59 @@ export interface operations {
             };
         };
     };
+    get_metric_table_api_v1_companies__symbol__metric_table_get: {
+        parameters: {
+            query: {
+                scope: components["schemas"]["StatementScope"];
+                frequency?: components["schemas"]["Frequency"];
+                periods?: number | null;
+            };
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricTableRead"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     list_observations_api_v1_companies__symbol__observations_get: {
         parameters: {
             query?: {
@@ -2389,6 +2664,60 @@ export interface operations {
             };
             /** @description Bad Gateway */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_statement_api_v1_companies__symbol__statements__statement__get: {
+        parameters: {
+            query: {
+                scope: components["schemas"]["StatementScope"];
+                frequency?: components["schemas"]["Frequency"];
+                periods?: number | null;
+            };
+            header?: never;
+            path: {
+                symbol: string;
+                statement: components["schemas"]["StatementKind"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementRead"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

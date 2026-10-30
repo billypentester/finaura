@@ -351,31 +351,9 @@ def external_checks(
     items = list(items)
     if not items:
         return {}
-    rows = [
-        (observation, source)
-        for observation, source in session.execute(
-            select(ExternalObservation, Source)
-            .join(Source, Source.id == ExternalObservation.source_id)
-            .where(
-                ExternalObservation.company_id == company_id,
-                ExternalObservation.concept.is_not(None),
-            )
-        ).all()
-    ]
-    observations: dict[_PeriodKey, list[tuple[ExternalObservation, Source]]] = {}
-    for observation, source in rows:
-        if observation.concept is None:  # excluded by the query; narrows the type
-            continue
-        key = (
-            observation.concept,
-            observation.period_type,
-            observation.period_start,
-            observation.period_end,
-        )
-        observations.setdefault(key, []).append((observation, source))
-    concepts = {c for o, _ in rows if o.concept for c in _our_concepts(o.concept)}
-    known = _known_values(session, company_id, concepts | {i.concept for i in items if i.concept})
-    source_scopes = _source_scopes(rows, known)
+    observations, known, source_scopes = _mapped_observations(
+        session, company_id, {i.concept for i in items if i.concept}
+    )
 
     checks: dict[uuid.UUID, list[ExternalCheck]] = {}
     for item in items:
@@ -427,6 +405,73 @@ def external_checks(
 
 
 _Known = dict[_PeriodKey, list[tuple[StatementScope | None, Decimal, Decimal]]]
+_Observed = dict[_PeriodKey, list[tuple[ExternalObservation, Source]]]
+
+
+def _mapped_observations(
+    session: Session, company_id: uuid.UUID, concepts: set[str]
+) -> tuple[_Observed, _Known, dict[str, StatementScope]]:
+    """The company's mapped observations by concept and period, the values we hold
+    for their concepts and ``concepts``, and each source's evident scope."""
+    rows = [
+        (observation, source)
+        for observation, source in session.execute(
+            select(ExternalObservation, Source)
+            .join(Source, Source.id == ExternalObservation.source_id)
+            .where(
+                ExternalObservation.company_id == company_id,
+                ExternalObservation.concept.is_not(None),
+            )
+        ).all()
+    ]
+    observations: _Observed = {}
+    for observation, source in rows:
+        if observation.concept is None:  # excluded by the query; narrows the type
+            continue
+        key = (
+            observation.concept,
+            observation.period_type,
+            observation.period_start,
+            observation.period_end,
+        )
+        observations.setdefault(key, []).append((observation, source))
+    observed = {c for o, _ in rows if o.concept for c in _our_concepts(o.concept)}
+    known = _known_values(session, company_id, observed | concepts)
+    return observations, known, _source_scopes(rows, known)
+
+
+@dataclass(frozen=True)
+class FallbackValue:
+    """A third-party figure that may stand in for a missing fact."""
+
+    observation: ExternalObservation
+    source: Source
+    scope_confirmed: bool
+    """The source states, or evidently reports, the requested scope."""
+
+
+def fallback_values(
+    session: Session, company_id: uuid.UUID, scope: StatementScope
+) -> dict[_PeriodKey, list[FallbackValue]]:
+    """Third-party figures by concept and period for one scope, most precise first.
+
+    Figures from a source that reports the other scope are left out. Figures
+    whose scope is not evident (no fact of the company to compare them with
+    yet) are kept and marked unconfirmed.
+    """
+    observations, _, source_scopes = _mapped_observations(session, company_id, set())
+    found: dict[_PeriodKey, list[FallbackValue]] = {}
+    for key, rows in observations.items():
+        for observation, source in rows:
+            source_scope = observation.statement_scope or source_scopes.get(source.code)
+            if source_scope is not None and source_scope != scope:
+                continue
+            found.setdefault(key, []).append(
+                FallbackValue(observation, source, scope_confirmed=source_scope is not None)
+            )
+    for values in found.values():
+        values.sort(key=lambda v: (v.observation.precision, v.source.code))
+    return found
 
 
 def _known_values(session: Session, company_id: uuid.UUID, concepts: set[str]) -> _Known:

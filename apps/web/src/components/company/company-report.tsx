@@ -1,6 +1,6 @@
 "use client";
 
-import type { CalculationStatus, StatementScope } from "@finura/shared-types";
+import type { CalculationStatus, Frequency, StatementKind, StatementScope } from "@finura/shared-types";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
@@ -14,13 +14,21 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { preferredScope } from "@/lib/analysis";
 import { formatDate, formatDateTime, formatDecimal, humanize } from "@/lib/format";
-import { useCalculationStatus, useCompany, useDocuments, useFacts, usePrices } from "@/lib/queries";
+import {
+  useCalculationStatus,
+  useCompany,
+  useDocuments,
+  useMetricTable,
+  usePrices,
+  useStatement,
+} from "@/lib/queries";
 
 import { RecalculateButton, RefreshPricesButton } from "./company-actions";
 import { CompanyHeading, CompanySnapshot } from "./company-snapshot";
-import { FactsTable } from "./facts-table";
-import { MetricList } from "./metric-list";
+import { FrequencyToggle } from "./frequency-toggle";
+import { MetricTable } from "./metric-table";
 import { PriceSummary } from "./price-summary";
+import { StatementTable } from "./statement-table";
 
 const TABS = ["overview", "financials", "metrics", "prices", "evidence"] as const;
 type Tab = (typeof TABS)[number];
@@ -45,47 +53,86 @@ function useScopes(symbol: string) {
   return { statuses, preferred, query: consolidated.isError ? consolidated : unconsolidated };
 }
 
-function FinancialsPanel({ symbol, scope }: { symbol: string; scope: StatementScope }) {
-  const facts = useFacts(symbol, scope);
-  const documents = useDocuments(symbol);
-  if (facts.isPending || documents.isPending) return <Loading label="Loading verified facts…" />;
-  if (facts.isError) return <QueryError error={facts.error} />;
-  if (documents.isError) return <QueryError error={documents.error} />;
-  if (!facts.data.items.length) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        No {scope} facts have been verified yet. Facts appear here after their candidates are approved
-        on the Documents and review page.
-      </p>
-    );
-  }
+const STATEMENTS: { value: StatementKind; label: string }[] = [
+  { value: "income_statement", label: "Income statement" },
+  { value: "balance_sheet", label: "Balance sheet" },
+  { value: "cash_flow", label: "Cash flow" },
+];
+
+function FinancialsPanel({
+  symbol,
+  scope,
+  frequency,
+  onFrequencyChange,
+}: {
+  symbol: string;
+  scope: StatementScope;
+  frequency: Frequency;
+  onFrequencyChange: (value: Frequency) => void;
+}) {
+  const [kind, setKind] = useState<StatementKind>("income_statement");
+  const statement = useStatement(symbol, kind, scope, frequency);
   return (
-    <div className="flex flex-col gap-2">
-      {facts.data.total > facts.data.items.length ? (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Tabs value={kind} onValueChange={(value) => setKind(STATEMENTS.find((s) => s.value === value)?.value ?? kind)}>
+          <TabsList>
+            {STATEMENTS.map((s) => (
+              <TabsTab key={s.value} value={s.value}>
+                {s.label}
+              </TabsTab>
+            ))}
+          </TabsList>
+        </Tabs>
+        <FrequencyToggle value={frequency} onChange={onFrequencyChange} />
+      </div>
+      {statement.isPending ? <Loading label="Loading statement…" /> : null}
+      {statement.isError ? <QueryError error={statement.error} /> : null}
+      {statement.data ? <StatementTable statement={statement.data} /> : null}
+      {kind === "cash_flow" && frequency === "quarterly" ? (
         <p className="text-xs text-muted-foreground">
-          Showing {facts.data.items.length} of {facts.data.total} verified facts.
+          Interim cash flows are reported year to date (3M, 6M, 9M), as companies publish them.
         </p>
       ) : null}
-      <FactsTable facts={facts.data.items} documents={documents.data.items} />
     </div>
   );
 }
 
-function MetricsPanel({ symbol, scope, status }: { symbol: string; scope: StatementScope; status: CalculationStatus }) {
-  const run = status.latest_run;
+function MetricsPanel({
+  symbol,
+  scope,
+  frequency,
+  onFrequencyChange,
+}: {
+  symbol: string;
+  scope: StatementScope;
+  frequency: Frequency;
+  onFrequencyChange: (value: Frequency) => void;
+}) {
+  const table = useMetricTable(symbol, scope, frequency);
+  const run = table.data?.latest_run;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <p className="text-sm text-muted-foreground">
-          {run
-            ? `Calculated ${formatDateTime(run.created_at)} from ${run.fact_count} verified facts ` +
-              `(${run.calculation_version}).`
-            : `No calculation has been run for ${scope} statements yet.`}
-          {run && !status.latest_is_current ? " Verified facts have changed since." : null}
-        </p>
-        <RecalculateButton symbol={symbol} scope={scope} />
+        {table.data ? (
+          <p className="text-sm text-muted-foreground">
+            {run
+              ? `Calculated ${formatDateTime(run.created_at)} from ${run.fact_count} verified facts ` +
+                `(${run.calculation_version}).`
+              : `No calculation has been run for ${scope} statements yet.`}
+            {run && !table.data.latest_is_current ? " Verified facts have changed since." : null}
+          </p>
+        ) : (
+          <span />
+        )}
+        <div className="flex flex-wrap items-start gap-3">
+          <FrequencyToggle value={frequency} onChange={onFrequencyChange} />
+          <RecalculateButton symbol={symbol} scope={scope} />
+        </div>
       </div>
-      {run ? <MetricList run={run} /> : null}
+      {table.isPending ? <Loading label="Loading metrics…" /> : null}
+      {table.isError ? <QueryError error={table.error} /> : null}
+      {table.data ? <MetricTable table={table.data} /> : null}
     </div>
   );
 }
@@ -176,6 +223,7 @@ export function CompanyReport() {
   const requested = searchParams.get("tab");
   const tab: Tab = isTab(requested) ? requested : "overview";
   const [chosenScope, setChosenScope] = useState<StatementScope | null>(null);
+  const [frequency, setFrequency] = useState<Frequency>("annual");
 
   const company = useCompany(symbol);
   const { statuses, preferred, query: statusQuery } = useScopes(symbol);
@@ -236,11 +284,10 @@ export function CompanyReport() {
           )}
         </TabsPanel>
         <TabsPanel value="financials">
-          <FinancialsPanel symbol={symbol} scope={scope} />
+          <FinancialsPanel symbol={symbol} scope={scope} frequency={frequency} onFrequencyChange={setFrequency} />
         </TabsPanel>
         <TabsPanel value="metrics">
-          {statusQuery.isError ? <QueryError error={statusQuery.error} /> : null}
-          {status ? <MetricsPanel symbol={symbol} scope={scope} status={status} /> : null}
+          <MetricsPanel symbol={symbol} scope={scope} frequency={frequency} onFrequencyChange={setFrequency} />
         </TabsPanel>
         <TabsPanel value="prices">
           <PricesPanel symbol={symbol} />

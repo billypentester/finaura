@@ -57,3 +57,15 @@ export type CheckStatus = Schemas["CheckStatus"];
 export type Observation = Schemas["ObservationRead"];
 export type ObservationList = Schemas["ObservationList"];
 export type ObservationRefresh = Schemas["ObservationRefreshRead"];
+
+export type Statement = Schemas["StatementRead"];
+export type StatementKind = Schemas["StatementKind"];
+export type StatementSection = Schemas["StatementSectionRead"];
+export type StatementLine = Schemas["StatementLineRead"];
+export type StatementCell = Schemas["StatementCellRead"];
+export type ThirdPartyValue = Schemas["ThirdPartyValueRead"];
+export type Emphasis = Schemas["Emphasis"];
+export type Frequency = Schemas["Frequency"];
+export type Column = Schemas["ColumnRead"];
+export type MetricTable = Schemas["MetricTableRead"];
+export type MetricRow = Schemas["MetricRowRead"];

@@ -36,19 +36,8 @@ def list_observations(
     )
     return ObservationList(
         symbol=company.symbol,
-        items=[
-            ObservationRead.model_validate({**_columns(observation), "source": source.code})
-            for observation, source in rows
-        ],
+        items=[ObservationRead.from_row(observation, source.code) for observation, source in rows],
     )
-
-
-def _columns(observation: object) -> dict[str, object]:
-    return {
-        name: getattr(observation, name)
-        for name in ObservationRead.model_fields
-        if name != "source"
-    }
 
 
 @router.post("/refresh", response_model=ObservationRefreshRead, responses=_ERRORS)

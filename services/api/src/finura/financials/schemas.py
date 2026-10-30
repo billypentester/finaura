@@ -22,7 +22,9 @@ from finura.financials.enums import (
     StatementScope,
     StatementType,
 )
-from finura.observations.schemas import ExternalCheckRead
+from finura.financials.fiscal import Frequency
+from finura.financials.statements import Emphasis, StatementKind
+from finura.observations.schemas import ExternalCheckRead, ObservationRead
 
 ConceptKey = Annotated[
     str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$", max_length=128)
@@ -146,3 +148,52 @@ class FinancialFactRead(BaseModel):
     created_at: AwareDatetime
     external_checks: list[ExternalCheckRead] = []
     """Third-party figures for the same item and period (filled by list endpoints)."""
+
+
+class ColumnRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    label: str
+    """Fiscal name: "FY2026", "FY2026 Q1", "FY2026 9M"."""
+    period_type: PeriodType
+    period_start: date | None
+    period_end: date
+
+
+class ThirdPartyValueRead(ObservationRead):
+    scope_confirmed: bool
+    """False when the source's statement scope for the company is not yet evident."""
+
+
+class StatementCellRead(BaseModel):
+    value: Decimal
+    unit: FactUnit
+    fact: FinancialFactRead | None = None
+    """The verified fact shown, when there is one."""
+    third_party: ThirdPartyValueRead | None = None
+    """Otherwise, the third-party figure standing in for it."""
+
+
+class StatementLineRead(BaseModel):
+    key: str
+    label: str
+    concepts: list[str]
+    emphasis: Emphasis
+    cells: list[StatementCellRead | None]
+    """One per column; null when neither a fact nor a third-party figure exists."""
+
+
+class StatementSectionRead(BaseModel):
+    title: str | None
+    lines: list[StatementLineRead]
+
+
+class StatementRead(BaseModel):
+    symbol: str
+    statement: StatementKind
+    title: str
+    statement_scope: StatementScope
+    frequency: Frequency
+    currency: str
+    columns: list[ColumnRead]
+    sections: list[StatementSectionRead]

@@ -1,4 +1,12 @@
-import type { CalculationRun, CalculationStatus, Company, MetricValue, PriceList } from "@finura/shared-types";
+import type {
+  CalculationRun,
+  CalculationStatus,
+  Company,
+  MetricValue,
+  PriceList,
+  Statement,
+  ThirdPartyValue,
+} from "@finura/shared-types";
 
 export const FFC: Company = {
   id: "c-ffc",
@@ -62,3 +70,64 @@ export const PRICES: PriceList = {
     { trade_date: "2026-10-28", price: "549.1", currency: "PKR", volume: 10, market_cap: null, is_final: true, retrieved_at: "2026-10-30T08:00:00Z", source_url: "https://prices.example" },
   ],
 };
+
+export const VENDOR_REVENUE: ThirdPartyValue = {
+  source: "psxterminal",
+  source_field: "Total Revenue",
+  source_label: "Total Revenue",
+  concept: "revenue",
+  statement_scope: null,
+  period_type: "annual",
+  period_start: "2024-01-01",
+  period_end: "2024-12-31",
+  fiscal_label: "FY2024",
+  value: "411250000000",
+  unit: "monetary",
+  currency: "PKR",
+  precision: "10000000",
+  note: null,
+  source_url: "https://vendor.example/FFC",
+  retrieved_at: "2026-10-30T08:00:00Z",
+  scope_confirmed: false,
+};
+
+/** A SYNTHETIC annual income statement: one verified value, one third-party value, one gap. */
+export function statement(overrides: Partial<Statement> = {}): Statement {
+  return {
+    symbol: "FFC",
+    statement: "income_statement",
+    title: "Income statement",
+    statement_scope: "consolidated",
+    frequency: "annual",
+    currency: "PKR",
+    columns: [
+      { label: "FY2025", period_type: "annual", period_start: "2025-01-01", period_end: "2025-12-31" },
+      { label: "FY2024", period_type: "annual", period_start: "2024-01-01", period_end: "2024-12-31" },
+    ],
+    sections: [
+      {
+        title: null,
+        lines: [
+          {
+            key: "revenue",
+            label: "Revenue",
+            concepts: ["revenue"],
+            emphasis: "item",
+            cells: [
+              { value: "483810000000", unit: "monetary", fact: null, third_party: null },
+              { value: VENDOR_REVENUE.value, unit: "monetary", fact: null, third_party: VENDOR_REVENUE },
+            ],
+          },
+          {
+            key: "profit_after_tax",
+            label: "Profit after tax",
+            concepts: ["profit_after_tax"],
+            emphasis: "total",
+            cells: [null, null],
+          },
+        ],
+      },
+    ],
+    ...overrides,
+  };
+}

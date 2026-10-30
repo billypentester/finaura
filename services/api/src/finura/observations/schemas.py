@@ -1,5 +1,6 @@
 from datetime import date
 from decimal import Decimal
+from typing import Self
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
@@ -26,6 +27,16 @@ class ObservationRead(BaseModel):
     note: str | None
     source_url: str
     retrieved_at: AwareDatetime
+
+    @classmethod
+    def from_row(cls, observation: object, source_code: str, **extra: object) -> Self:
+        """From a stored observation and its source's code (the row has only the source id)."""
+        columns = {
+            name: getattr(observation, name)
+            for name in ObservationRead.model_fields
+            if name != "source"
+        }
+        return cls.model_validate({**columns, "source": source_code, **extra})
 
 
 class ObservationList(BaseModel):

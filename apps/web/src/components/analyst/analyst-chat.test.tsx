@@ -2,7 +2,7 @@ import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { routeFetch } from "@/test/fetch-router";
-import { FFC, PRICES, run, status } from "@/test/fixtures";
+import { FFC, PRICES, run, statement, status } from "@/test/fixtures";
 import { renderWithQueryClient } from "@/test/render";
 
 import { AnalystChat } from "./analyst-chat";
@@ -28,6 +28,9 @@ describe("AnalystChat", () => {
       "GET /companies/FFC/calculation-runs/latest": (url) =>
         url.searchParams.get("scope") === "consolidated" ? status() : status({ fact_count: 0, latest_run: null }),
       "GET /companies/FFC/prices": () => PRICES,
+      "GET /companies/FFC/statements/income_statement": () => statement(),
+      "GET /companies/FFC/statements/balance_sheet": () => statement({ columns: [], sections: [] }),
+      "GET /companies/FFC/statements/cash_flow": () => statement({ columns: [], sections: [] }),
     });
     window.HTMLElement.prototype.scrollIntoView = vi.fn();
 
@@ -38,6 +41,10 @@ describe("AnalystChat", () => {
     expect(screen.getByText("37.50%")).toBeDefined();
     expect(await screen.findByText("PKR 561.05")).toBeDefined(); // last final close, not the intraday 563
     expect(screen.getByText("may be intraday")).toBeDefined();
+    expect(await screen.findByText("483,810.0m")).toBeDefined(); // key financials, annual
+    expect(calls.find((c) => c.url.pathname.endsWith("/income_statement"))?.url.searchParams.get("frequency")).toBe(
+      "annual",
+    );
     expect(screen.getByRole("link", { name: "Open full report" }).getAttribute("href")).toBe("/companies/FFC");
     expect(calls.find((c) => c.url.pathname.endsWith("/resolve"))?.url.searchParams.get("query")).toBe("FFC");
     expect(calls.some((c) => c.method === "POST")).toBe(false);

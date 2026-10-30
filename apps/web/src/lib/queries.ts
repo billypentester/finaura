@@ -9,14 +9,17 @@ import type {
   CompanyResolution,
   DocumentList,
   DocumentPage,
-  FactList,
+  Frequency,
   IngestionJob,
   MetricDefinition,
+  MetricTable,
   ObservationList,
   Principal,
   PriceList,
   Role,
   SourceDocument,
+  Statement,
+  StatementKind,
   StatementScope,
 } from "@finura/shared-types";
 import { useQuery } from "@tanstack/react-query";
@@ -30,7 +33,10 @@ export const queryKeys = {
   company: (symbol: string) => ["company", symbol] as const,
   resolve: (query: string) => ["resolve", query] as const,
   prices: (symbol: string, limit: number) => ["company", symbol, "prices", limit] as const,
-  facts: (symbol: string, scope: StatementScope) => ["company", symbol, "facts", scope] as const,
+  statement: (symbol: string, statement: StatementKind, scope: StatementScope, frequency: Frequency) =>
+    ["company", symbol, "statement", statement, scope, frequency] as const,
+  metricTable: (symbol: string, scope: StatementScope, frequency: Frequency) =>
+    ["company", symbol, "metric-table", scope, frequency] as const,
   calculations: (symbol: string, scope: StatementScope) =>
     ["company", symbol, "calculations", scope] as const,
   metricDefinitions: ["metric-definitions"] as const,
@@ -85,14 +91,31 @@ export function usePrices(symbol: string, limit: number) {
   });
 }
 
-/** Every verified fact in a scope (the API caps a page at 500). */
-export function useFacts(symbol: string, scope: StatementScope) {
+/** A statement in the standard template: verified facts, third-party figures where none. */
+export function useStatement(
+  symbol: string,
+  statement: StatementKind,
+  scope: StatementScope,
+  frequency: Frequency,
+) {
   return useQuery({
-    queryKey: queryKeys.facts(symbol, scope),
+    queryKey: queryKeys.statement(symbol, statement, scope, frequency),
     queryFn: ({ signal }) =>
-      apiGet<FactList>(`/companies/${encodeURIComponent(symbol)}/facts`, {
+      apiGet<Statement>(`/companies/${encodeURIComponent(symbol)}/statements/${statement}`, {
         signal,
-        params: { statement_scope: scope, limit: 500 },
+        params: { scope, frequency },
+      }),
+  });
+}
+
+/** Every defined metric by fiscal period, from the latest calculation run. */
+export function useMetricTable(symbol: string, scope: StatementScope, frequency: Frequency) {
+  return useQuery({
+    queryKey: queryKeys.metricTable(symbol, scope, frequency),
+    queryFn: ({ signal }) =>
+      apiGet<MetricTable>(`/companies/${encodeURIComponent(symbol)}/metric-table`, {
+        signal,
+        params: { scope, frequency },
       }),
   });
 }

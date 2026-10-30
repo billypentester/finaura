@@ -1,18 +1,30 @@
+import uuid
 from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
 from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from finura.api.auth import PrincipalDep
 from finura.api.deps import SessionDep
 from finura.api.errors import ErrorResponse
 from finura.companies.service import get_company_by_symbol
 from finura.evidence.enums import EvidenceStatus
+from finura.financials import statements
 from finura.financials.enums import PeriodType, StatementScope
+from finura.financials.fiscal import Frequency
 from finura.financials.models import FinancialFact
-from finura.financials.schemas import FinancialFactRead
+from finura.financials.schemas import (
+    ColumnRead,
+    FinancialFactRead,
+    StatementCellRead,
+    StatementLineRead,
+    StatementRead,
+    StatementSectionRead,
+    ThirdPartyValueRead,
+)
 from finura.observations import service as observations
 from finura.observations.schemas import ExternalCheckRead
 
@@ -62,17 +74,98 @@ def list_verified_facts(
         .limit(limit)
         .offset(offset)
     ).all()
-    checks = observations.checks_by_item(session, list(facts), company.id)
-    reads = []
+    return FactList(
+        items=list(_with_checks(session, list(facts), company.id).values()),
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+def _with_checks(
+    session: Session, facts: list[FinancialFact], company_id: uuid.UUID
+) -> dict[uuid.UUID, FinancialFactRead]:
+    """Facts with what third-party sources report for each, by fact id."""
+    checks = observations.checks_by_item(session, list(facts), company_id)
+    reads: dict[uuid.UUID, FinancialFactRead] = {}
     for fact in facts:
         read = FinancialFactRead.model_validate(fact)
         read.external_checks = [
             ExternalCheckRead.model_validate(c) for c in checks.get(fact.id, [])
         ]
-        reads.append(read)
-    return FactList(
-        items=reads,
-        total=total,
-        limit=limit,
-        offset=offset,
+        reads[fact.id] = read
+    return reads
+
+
+@router.get(
+    "/companies/{symbol}/statements/{statement}",
+    response_model=StatementRead,
+    responses={code: {"model": ErrorResponse} for code in (401, 404)},
+)
+def get_statement(
+    session: SessionDep,
+    _: PrincipalDep,
+    symbol: str,
+    statement: statements.StatementKind,
+    scope: StatementScope,
+    frequency: Frequency = Frequency.ANNUAL,
+    periods: Annotated[int | None, Query(ge=1, le=20)] = None,
+) -> StatementRead:
+    """A statement in Finura's standard template, latest period first.
+
+    Each cell is the verified fact for the line and period or, where there is
+    none, a third-party figure marked as such. Empty cells are null.
+    """
+    company = get_company_by_symbol(session, symbol)
+    table = statements.build_statement(
+        session,
+        company,
+        statement,
+        scope=scope,
+        frequency=frequency,
+        periods=periods or statements.DEFAULT_PERIODS[frequency],
+    )
+    facts = _with_checks(session, table.facts, company.id)
+
+    def cell(found: statements.Cell | None) -> StatementCellRead | None:
+        if found is None:
+            return None
+        third_party = found.third_party
+        return StatementCellRead(
+            value=found.value,
+            unit=found.unit,
+            fact=facts[found.fact.id] if found.fact else None,
+            third_party=ThirdPartyValueRead.from_row(
+                third_party.observation,
+                third_party.source.code,
+                scope_confirmed=third_party.scope_confirmed,
+            )
+            if third_party
+            else None,
+        )
+
+    return StatementRead(
+        symbol=company.symbol,
+        statement=statement,
+        title=table.template.title,
+        statement_scope=scope,
+        frequency=frequency,
+        currency=company.reporting_currency,
+        columns=[ColumnRead.model_validate(c) for c in table.columns],
+        sections=[
+            StatementSectionRead(
+                title=section.title,
+                lines=[
+                    StatementLineRead(
+                        key=line.line.key,
+                        label=line.line.label,
+                        concepts=list(line.line.concepts),
+                        emphasis=line.line.emphasis,
+                        cells=[cell(c) for c in line.cells],
+                    )
+                    for line in section.lines
+                ],
+            )
+            for section in table.sections
+        ],
     )

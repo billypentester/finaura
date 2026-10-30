@@ -645,6 +645,66 @@
         "title": "CalculationRunRead",
         "type": "object"
       },
+      "CalculationRunSummary": {
+        "properties": {
+          "blocked_count": {
+            "title": "Blocked Count",
+            "type": "integer"
+          },
+          "calculation_version": {
+            "title": "Calculation Version",
+            "type": "string"
+          },
+          "company_id": {
+            "format": "uuid",
+            "title": "Company Id",
+            "type": "string"
+          },
+          "computed_count": {
+            "title": "Computed Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "fact_count": {
+            "title": "Fact Count",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "input_fingerprint": {
+            "title": "Input Fingerprint",
+            "type": "string"
+          },
+          "statement_scope": {
+            "$ref": "#/components/schemas/StatementScope"
+          }
+        },
+        "required": [
+          "id",
+          "company_id",
+          "statement_scope",
+          "calculation_version",
+          "input_fingerprint",
+          "fact_count",
+          "computed_count",
+          "blocked_count",
+          "created_by",
+          "created_at"
+        ],
+        "title": "CalculationRunSummary",
+        "type": "object"
+      },
       "CalculationStatusRead": {
         "properties": {
           "fact_count": {
@@ -1079,6 +1139,42 @@
         "title": "CheckStatus",
         "type": "string"
       },
+      "ColumnRead": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "period_type": {
+            "$ref": "#/components/schemas/PeriodType"
+          }
+        },
+        "required": [
+          "label",
+          "period_type",
+          "period_start",
+          "period_end"
+        ],
+        "title": "ColumnRead",
+        "type": "object"
+      },
       "CompanyPage": {
         "properties": {
           "items": {
@@ -1440,6 +1536,15 @@
           "other"
         ],
         "title": "DocumentType",
+        "type": "string"
+      },
+      "Emphasis": {
+        "enum": [
+          "item",
+          "subtotal",
+          "total"
+        ],
+        "title": "Emphasis",
         "type": "string"
       },
       "ErrorBody": {
@@ -1806,6 +1911,14 @@
         "title": "FinancialFactRead",
         "type": "object"
       },
+      "Frequency": {
+        "enum": [
+          "annual",
+          "quarterly"
+        ],
+        "title": "Frequency",
+        "type": "string"
+      },
       "HealthState": {
         "enum": [
           "ok",
@@ -2023,6 +2136,27 @@
         "title": "MatchType",
         "type": "string"
       },
+      "MetricCategoryRead": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/MetricRowRead"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "category",
+          "rows"
+        ],
+        "title": "MetricCategoryRead",
+        "type": "object"
+      },
       "MetricDefinitionRead": {
         "properties": {
           "basis": {
@@ -2079,6 +2213,60 @@
         "title": "MetricDefinitionRead",
         "type": "object"
       },
+      "MetricRowRead": {
+        "properties": {
+          "cells": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/MetricValueRead"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Cells",
+            "type": "array"
+          },
+          "formula": {
+            "title": "Formula",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/MetricUnit"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "unit",
+          "formula",
+          "cells",
+          "reason"
+        ],
+        "title": "MetricRowRead",
+        "type": "object"
+      },
       "MetricStatus": {
         "enum": [
           "computed",
@@ -2087,6 +2275,64 @@
         ],
         "title": "MetricStatus",
         "type": "string"
+      },
+      "MetricTableRead": {
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/MetricCategoryRead"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ColumnRead"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "fact_count": {
+            "title": "Fact Count",
+            "type": "integer"
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/Frequency"
+          },
+          "latest_is_current": {
+            "title": "Latest Is Current",
+            "type": "boolean"
+          },
+          "latest_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CalculationRunSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "statement_scope": {
+            "$ref": "#/components/schemas/StatementScope"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "statement_scope",
+          "frequency",
+          "fact_count",
+          "latest_run",
+          "latest_is_current",
+          "columns",
+          "categories"
+        ],
+        "title": "MetricTableRead",
+        "type": "object"
       },
       "MetricUnit": {
         "enum": [
@@ -2917,6 +3163,148 @@
         "title": "Severity",
         "type": "string"
       },
+      "StatementCellRead": {
+        "properties": {
+          "fact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FinancialFactRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "third_party": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThirdPartyValueRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unit": {
+            "$ref": "#/components/schemas/FactUnit"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "unit"
+        ],
+        "title": "StatementCellRead",
+        "type": "object"
+      },
+      "StatementKind": {
+        "enum": [
+          "income_statement",
+          "balance_sheet",
+          "cash_flow"
+        ],
+        "title": "StatementKind",
+        "type": "string"
+      },
+      "StatementLineRead": {
+        "properties": {
+          "cells": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/StatementCellRead"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Cells",
+            "type": "array"
+          },
+          "concepts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Concepts",
+            "type": "array"
+          },
+          "emphasis": {
+            "$ref": "#/components/schemas/Emphasis"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "concepts",
+          "emphasis",
+          "cells"
+        ],
+        "title": "StatementLineRead",
+        "type": "object"
+      },
+      "StatementRead": {
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ColumnRead"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/Frequency"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/StatementSectionRead"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
+          "statement": {
+            "$ref": "#/components/schemas/StatementKind"
+          },
+          "statement_scope": {
+            "$ref": "#/components/schemas/StatementScope"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "statement",
+          "title",
+          "statement_scope",
+          "frequency",
+          "currency",
+          "columns",
+          "sections"
+        ],
+        "title": "StatementRead",
+        "type": "object"
+      },
       "StatementScope": {
         "description": "Pakistani filings label standalone statements as \"unconsolidated\".",
         "enum": [
@@ -2925,6 +3313,34 @@
         ],
         "title": "StatementScope",
         "type": "string"
+      },
+      "StatementSectionRead": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/StatementLineRead"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "title",
+          "lines"
+        ],
+        "title": "StatementSectionRead",
+        "type": "object"
       },
       "StatementType": {
         "enum": [
@@ -2947,6 +3363,134 @@
         ],
         "title": "TextSource",
         "type": "string"
+      },
+      "ThirdPartyValueRead": {
+        "properties": {
+          "concept": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "fiscal_label": {
+            "title": "Fiscal Label",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "period_type": {
+            "$ref": "#/components/schemas/PeriodType"
+          },
+          "precision": {
+            "title": "Precision",
+            "type": "string"
+          },
+          "retrieved_at": {
+            "format": "date-time",
+            "title": "Retrieved At",
+            "type": "string"
+          },
+          "scope_confirmed": {
+            "title": "Scope Confirmed",
+            "type": "boolean"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_field": {
+            "title": "Source Field",
+            "type": "string"
+          },
+          "source_label": {
+            "title": "Source Label",
+            "type": "string"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          },
+          "statement_scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StatementScope"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unit": {
+            "$ref": "#/components/schemas/FactUnit"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "source_field",
+          "source_label",
+          "concept",
+          "statement_scope",
+          "period_type",
+          "period_start",
+          "period_end",
+          "fiscal_label",
+          "value",
+          "unit",
+          "currency",
+          "precision",
+          "note",
+          "source_url",
+          "retrieved_at",
+          "scope_confirmed"
+        ],
+        "title": "ThirdPartyValueRead",
+        "type": "object"
       },
       "TransformationStep": {
         "description": "One auditable step between the reported value and the normalized value.",
@@ -3834,6 +4378,109 @@
         ]
       }
     },
+    "/api/v1/companies/{symbol}/metric-table": {
+      "get": {
+        "description": "Every defined metric by fiscal period, from the latest stored run, without calculating.",
+        "operationId": "get_metric_table_api_v1_companies__symbol__metric_table_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "title": "Symbol",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/StatementScope"
+            }
+          },
+          {
+            "in": "query",
+            "name": "frequency",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Frequency",
+              "default": "annual"
+            }
+          },
+          {
+            "in": "query",
+            "name": "periods",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 20,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Periods"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricTableRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Metric Table",
+        "tags": [
+          "calculations"
+        ]
+      }
+    },
     "/api/v1/companies/{symbol}/observations": {
       "get": {
         "description": "Stored third-party observations, newest period first.",
@@ -4265,6 +4912,117 @@
         "summary": "Refresh Prices",
         "tags": [
           "prices"
+        ]
+      }
+    },
+    "/api/v1/companies/{symbol}/statements/{statement}": {
+      "get": {
+        "description": "A statement in Finura's standard template, latest period first.\n\nEach cell is the verified fact for the line and period or, where there is\nnone, a third-party figure marked as such. Empty cells are null.",
+        "operationId": "get_statement_api_v1_companies__symbol__statements__statement__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "title": "Symbol",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "statement",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/StatementKind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/StatementScope"
+            }
+          },
+          {
+            "in": "query",
+            "name": "frequency",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Frequency",
+              "default": "annual"
+            }
+          },
+          {
+            "in": "query",
+            "name": "periods",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 20,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Periods"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Statement",
+        "tags": [
+          "facts"
         ]
       }
     },

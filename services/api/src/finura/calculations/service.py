@@ -8,7 +8,15 @@ from sqlalchemy import desc, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from finura.calculations.definitions import CALCULATION_VERSION
+from finura.calculations.definitions import (
+    CALCULATION_VERSION,
+    GROWTH,
+    METRICS,
+    Category,
+    GrowthDefinition,
+    MetricDefinition,
+    MetricUnit,
+)
 from finura.calculations.engine import (
     FactInput,
     FactSet,
@@ -22,7 +30,8 @@ from finura.calculations.models import CalculationRun, MetricValue
 from finura.companies.service import get_company_by_symbol
 from finura.core.errors import NotFoundError
 from finura.evidence.enums import EvidenceStatus
-from finura.financials.enums import StatementScope
+from finura.financials.enums import PeriodType, StatementScope
+from finura.financials.fiscal import Column, Frequency, column, in_frequency
 from finura.financials.models import FinancialFact
 
 
@@ -168,3 +177,70 @@ def calculation_status(
         and latest.calculation_version == CALCULATION_VERSION
         and latest.input_fingerprint == input_fingerprint(facts),
     )
+
+
+@dataclass(frozen=True)
+class MetricRow:
+    key: str
+    name: str
+    unit: MetricUnit
+    formula: str
+    cells: list[MetricValue | None]
+    """One per column."""
+    reason: str | None
+    """Why the metric has no value in any period, when the run says so."""
+
+
+@dataclass(frozen=True)
+class MetricTable:
+    status: CalculationStatus
+    columns: list[Column]
+    categories: list[tuple[Category, list[MetricRow]]]
+
+
+def metric_table(
+    session: Session,
+    *,
+    company_symbol: str,
+    scope: StatementScope,
+    frequency: Frequency,
+    periods: int,
+) -> MetricTable:
+    """Every defined metric by fiscal period, from the latest stored run. Read only.
+
+    Rows are the same for every company: a metric the run could not compute
+    for a period is shown blocked, and one it never reached stays empty.
+    """
+    company = get_company_by_symbol(session, company_symbol)
+    status = calculation_status(session, company_symbol=company.symbol, scope=scope)
+    values = status.latest_run.values if status.latest_run else []
+    year_end = company.fiscal_year_end_month
+    shown = [
+        v
+        for v in values
+        if v.period_type is not None
+        and v.period_end is not None
+        and in_frequency(v.period_type, v.period_end, frequency, year_end)
+    ]
+    # Duration and balance metrics for the same period end share a column.
+    nominal = PeriodType.ANNUAL if frequency is Frequency.ANNUAL else PeriodType.QUARTER
+    ends = sorted({v.period_end for v in shown if v.period_end}, reverse=True)[:periods]
+    columns = [column(nominal, None, end, year_end) for end in ends]
+    by_cell = {(v.metric_key, v.period_end): v for v in reversed(shown)}
+    unplaced = {v.metric_key: v.reason for v in values if v.period_end is None}
+
+    rows: dict[Category, list[MetricRow]] = {category: [] for category in Category}
+    definitions: list[MetricDefinition | GrowthDefinition] = [*METRICS, *GROWTH]
+    for definition in definitions:
+        cells = [by_cell.get((definition.key, end)) for end in ends]
+        rows[definition.category].append(
+            MetricRow(
+                definition.key,
+                definition.name,
+                definition.unit,
+                definition.formula,
+                cells,
+                None if any(cells) else unplaced.get(definition.key),
+            )
+        )
+    return MetricTable(status, columns, [(c, r) for c, r in rows.items() if r])

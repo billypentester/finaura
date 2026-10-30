@@ -1,8 +1,9 @@
 """Deterministic metrics calculated from verified facts."""
 
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Query, Response, status
 
 from finura.api.auth import PrincipalDep
 from finura.api.deps import SessionDep
@@ -11,10 +12,18 @@ from finura.calculations import service
 from finura.calculations.definitions import GROWTH, METRICS
 from finura.calculations.schemas import (
     CalculationRunRead,
+    CalculationRunSummary,
     CalculationStatusRead,
+    MetricCategoryRead,
     MetricDefinitionRead,
+    MetricRowRead,
+    MetricTableRead,
+    MetricValueRead,
 )
 from finura.financials.enums import StatementScope
+from finura.financials.fiscal import Frequency
+from finura.financials.schemas import ColumnRead
+from finura.financials.statements import DEFAULT_PERIODS
 
 router = APIRouter(tags=["calculations"])
 
@@ -64,6 +73,52 @@ def latest_calculation_run(
     """
     return CalculationStatusRead.model_validate(
         service.calculation_status(session, company_symbol=symbol, scope=scope)
+    )
+
+
+@router.get("/companies/{symbol}/metric-table", response_model=MetricTableRead, responses=_ERRORS)
+def get_metric_table(
+    session: SessionDep,
+    _: PrincipalDep,
+    symbol: str,
+    scope: StatementScope,
+    frequency: Frequency = Frequency.ANNUAL,
+    periods: Annotated[int | None, Query(ge=1, le=20)] = None,
+) -> MetricTableRead:
+    """Every defined metric by fiscal period, from the latest stored run, without calculating."""
+    table = service.metric_table(
+        session,
+        company_symbol=symbol,
+        scope=scope,
+        frequency=frequency,
+        periods=periods or DEFAULT_PERIODS[frequency],
+    )
+    run = table.status.latest_run
+    return MetricTableRead(
+        symbol=symbol.upper(),
+        statement_scope=scope,
+        frequency=frequency,
+        fact_count=table.status.fact_count,
+        latest_run=CalculationRunSummary.model_validate(run) if run else None,
+        latest_is_current=table.status.latest_is_current,
+        columns=[ColumnRead.model_validate(c) for c in table.columns],
+        categories=[
+            MetricCategoryRead(
+                category=category.value,
+                rows=[
+                    MetricRowRead(
+                        key=row.key,
+                        name=row.name,
+                        unit=row.unit,
+                        formula=row.formula,
+                        cells=[MetricValueRead.model_validate(c) if c else None for c in row.cells],
+                        reason=row.reason,
+                    )
+                    for row in rows
+                ],
+            )
+            for category, rows in table.categories
+        ],
     )
 
 

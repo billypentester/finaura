@@ -23,7 +23,11 @@ export function RecalculateButton({ symbol, scope }: { symbol: string; scope: St
   const queryClient = useQueryClient();
   const mutation = useMutation({
     mutationFn: () => runCalculations(symbol, scope),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["company", symbol, "calculations"] }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["company", symbol, "calculations"] }),
+        queryClient.invalidateQueries({ queryKey: ["company", symbol, "metric-table"] }),
+      ]),
   });
   return (
     <div className="flex flex-col items-start gap-1">
