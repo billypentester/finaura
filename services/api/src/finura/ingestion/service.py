@@ -74,6 +74,7 @@ from finura.normalization.normalizer import (
     document_scope_fallback,
     normalize_cell,
 )
+from finura.normalization.subtotals import identify_subtotals
 from finura.sources.models import AccessPolicy, Source, SourceCategory
 from finura.validation.candidates import DocumentContext, validate_batch
 from finura.validation.issues import Issue, error
@@ -419,21 +420,20 @@ def _store_results(session: Session, job_id: uuid.UUID, extracted: ExtractedDocu
     scope_fallback = document_scope_fallback(
         table for page in extracted.pages for table in page.tables
     )
-    normalized: list[NormalizedCandidate] = [
-        normalize_cell(
-            cell,
-            table,
-            method=(
-                ExtractionMethod.OCR
-                if page.text_source is TextSource.OCR
-                else ExtractionMethod.PDF_TABLE
-            ),
-            scope_fallback=scope_fallback,
+    normalized: list[NormalizedCandidate] = []
+    for page in extracted.pages:
+        method = (
+            ExtractionMethod.OCR
+            if page.text_source is TextSource.OCR
+            else ExtractionMethod.PDF_TABLE
         )
-        for page in extracted.pages
-        for table in page.tables
-        for cell in table.cells
-    ]
+        for table in page.tables:
+            cells = [
+                normalize_cell(cell, table, method=method, scope_fallback=scope_fallback)
+                for cell in table.cells
+            ]
+            identify_subtotals(table, cells)
+            normalized.extend(cells)
     identity_confirmed = _company_named_in(extracted, company)
     reconciliations = validate_batch(
         normalized,

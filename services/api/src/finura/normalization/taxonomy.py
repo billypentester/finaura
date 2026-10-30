@@ -217,7 +217,13 @@ CONCEPTS: tuple[Concept, ...] = (
     # Financial position
     Concept("total_assets", _FP, _MONEY, _BALANCE, ("total assets",)),
     Concept("total_liabilities", _FP, _MONEY, _BALANCE, ("total liabilities",)),
-    Concept("total_equity", _FP, _MONEY, _BALANCE, ("total equity",)),
+    Concept(
+        "total_equity",
+        _FP,
+        _MONEY,
+        _BALANCE,
+        ("total equity", "total equity and reserves", "total share capital and reserves"),
+    ),
     Concept(
         "total_equity_and_liabilities", _FP, _MONEY, _BALANCE, ("total equity and liabilities",)
     ),

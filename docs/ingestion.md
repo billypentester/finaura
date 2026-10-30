@@ -143,7 +143,8 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/companies/FFC/facts?concept=reve
 | Period | From the column heading. Duration columns must state their length ("Quarter ended", "Nine months ended", "Year ended") and an end date. Quarter = 3 months, half year and nine months = `year_to_date`, year = `annual`. Balance-sheet columns are instants. Opening and closing cash balances become instants. |
 | Scope | From the heading: "unconsolidated" (also "standalone" or "separate") or "consolidated". If a heading states no scope **and** the same document labels other statements "consolidated" (FFC's interim reports do this), the unlabelled statements are read as unconsolidated with a `scope_inferred` warning the reviewer must acknowledge. Without labelled consolidated statements nothing is assumed. |
 | Sign rules | Labels whose wording states a direction ("Net cash used in…", "Net decrease in…") and always-outflow items (dividends paid, capital expenditure, taxes and finance cost paid) must be printed negative. Otherwise `sign_ambiguous` blocks the value. Signs are never flipped. |
-| Layout | Fragments printed with no gap are one token, so "9" + "5,293,909" is 95,293,909. Side-by-side balance sheets (liabilities left, assets right) are split into panels. Labels wrapped onto a lowercase continuation line are joined. Underline dashes outside any column are ignored. |
+| Layout | Fragments printed with no gap are one token, so "9" + "5,293,909" is 95,293,909. Side-by-side balance sheets (liabilities left, assets right) are split into panels. Labels wrapped onto a lowercase continuation line are joined. Underline dashes outside any column, and a stray `=` between figures, are ignored. Each row records its panel and the section heading it sits under ("NON - CURRENT LIABILITIES"). |
+| Unlabelled totals | A balance-sheet figure printed without a label is named only when arithmetic proves it: it equals the sum of the rows directly above it in the same panel and column (nested totals first replace their rows; rounding of one unit per figure is tolerated), and "Total" + its section heading is a section total in the taxonomy (total equity, non-current and current assets, non-current and current liabilities, total liabilities). Side totals are never inferred. The candidate's label reads `[no label] total under '<heading>'` and carries a `subtotal_inferred` warning. A figure that does not add up stays unmapped. |
 
 Every step is recorded in the candidate's `transformation` list.
 
@@ -165,12 +166,13 @@ rejected. Otherwise it is `pending_review`. **Warnings** must be acknowledged
 | `period_after_document_period` | error | Period ends after the document's stated reporting period |
 | `duplicate_in_document` | error | Same item, period and value read twice in the document |
 | `conflicting_values` | error | Another document, the same document or an approved fact reports a different value for the same item and period |
-| `reconciliation_failed` | error | Balance sheet or cash movement does not reconcile (gross profit: warning) |
+| `reconciliation_failed` | error | Balance sheet or cash movement does not reconcile. A warning for gross profit and for total equity and liabilities = equity + liabilities sections, which an item printed between equity and liabilities can break |
 | `fact_contract_violation` | error | Fails the financial-fact contract (for example period length) |
 | `sign_ambiguous` | error | Outflow/decrease label but the value is printed without parentheses |
 | `already_approved` | error | A re-extraction found an item already approved from this document |
 | `nil_value` | warning | A dash was read as 0 |
 | `scope_inferred` | warning | Unlabelled statement read as unconsolidated (see Scope above) |
+| `subtotal_inferred` | warning | A figure printed without a label was named a section total by arithmetic (see Unlabelled totals above). Check the total on the page |
 | `ocr_value` | warning | Read by OCR. Compare with the page image |
 | `fiscal_year_mismatch` | warning | Cumulative period does not start at the company's fiscal year start |
 
@@ -224,6 +226,21 @@ Problems the real reports exposed, now fixed with tests:
 - Underline dashes
 - "September30," with no space
 
+**Extractor 0.3.0 (2026-10-30): unlabelled totals.** The three reports were
+extracted again (the 40 approved facts were kept). Total equity is now a
+candidate at 31 Dec 2025, 31 Mar 2026 and 30 Jun 2026 (both scopes) and at
+30 Sep 2026 (unconsolidated). It is still missing for 30 Sep 2026
+consolidated: OCR lost the "General reserves" figure and split
+"177,495,527" into two tokens, so nothing adds up and nothing is named.
+
+- Consolidated equity (FFC Q1: 276,000,052 at 31 Mar 2026) excludes "Share in
+  revaluation reserve of associates" (366,742), which FFC prints between equity
+  and liabilities. The equity-and-liabilities check fails by exactly that
+  amount, as a warning on the totals involved.
+- In the 9M report FFC prints that reserve inside equity: its 31 Dec 2025
+  consolidated equity is 264,804,952 against 264,438,210 in Q1. If both were
+  approved they would be flagged as conflicting values.
+
 Remaining blocks are deliberate:
 - Unmapped labels. Most are company-specific lines, unlabelled subtotals or OCR-garbled labels.
 - One H1 column headed "2026S" by OCR, so its period is unknown.
@@ -234,9 +251,9 @@ Remaining blocks are deliberate:
 
 - Layout reconstruction has been tested on synthetic PDFs and on these three
   FFC reports. Other companies' layouts may expose new gaps.
-- FFC prints some subtotals (total equity, total current assets) without a
-  label. They stay unmapped. Phase 3 must derive them, with provenance, where
-  needed.
+- Unlabelled totals are named only on balance sheets, and only section
+  totals. Unlabelled subtotals within a section (FFC's revenue reserves) stay
+  unmapped. OCR errors in a component stop the total from being named.
 - No reviewer override: a reviewer cannot correct a concept, period or unit.
   An imperfect candidate can only be rejected. Fix the extractor or taxonomy,
   then re-extract.

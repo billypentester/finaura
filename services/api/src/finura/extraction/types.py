@@ -12,7 +12,7 @@ from pathlib import Path
 
 from finura.financials.enums import StatementScope, StatementType
 
-EXTRACTOR_VERSION = "0.2.0"
+EXTRACTOR_VERSION = "0.3.0"
 
 
 class TextSource(StrEnum):
@@ -70,6 +70,10 @@ class ExtractedCell:
     column_header: str
     confidence: float | None
     """Mean OCR confidence of the line; ``None`` for embedded PDF text."""
+    panel: int = 0
+    """Side of a two-panel statement (0 = left), as laid out on the page."""
+    section: str | None = None
+    """The section heading the row sits under, as printed (e.g. ``CURRENT ASSETS``)."""
 
 
 @dataclass(frozen=True)

@@ -84,6 +84,12 @@ earnings and book value from reviewed statements.
 Needs dividend-per-share facts from the directors' report and notes, which
 the extractor does not read yet, and annual reports for history.
 
+### Unlabelled balance-sheet totals (extractor 0.3.0, 2026-10-30)
+
+- [x] Section totals printed without a label (total equity, current and non-current assets and liabilities) are named when arithmetic proves them, with a `subtotal_inferred` warning. New checks: total assets = non-current + current assets; total equity and liabilities = equity + liabilities sections (warning)
+- [x] The three FFC reports were re-extracted; the 40 approved facts were kept. Total equity is a candidate for every balance-sheet date except 30 Sep 2026 consolidated (OCR damage). See [ingestion.md](ingestion.md#results-on-real-ffc-reports-2026-10-30)
+- [x] Tests: 428 backend
+
 ### More verified facts
 
 Most metrics stay blocked until more of FFC's statements are reviewed. The

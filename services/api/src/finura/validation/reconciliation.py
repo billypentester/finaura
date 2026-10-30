@@ -139,6 +139,43 @@ def reconcile(candidates: list[NormalizedCandidate]) -> list[ReconciliationResul
                         severity=Severity.ERROR,
                     )
                 )
+            if has("total_assets", "total_non_current_assets", "total_current_assets"):
+                results.append(
+                    _result(
+                        check="assets_sections",
+                        description="total assets = non-current assets + current assets",
+                        key=key,
+                        left_terms=[by_concept["total_assets"]],
+                        right_terms=[
+                            by_concept["total_non_current_assets"],
+                            by_concept["total_current_assets"],
+                        ],
+                        severity=Severity.ERROR,
+                    )
+                )
+            if has(
+                "total_equity_and_liabilities",
+                "total_equity",
+                "total_non_current_liabilities",
+                "total_current_liabilities",
+            ):
+                # A warning, not an error: some statements print an item between
+                # equity and liabilities (FFC: share in revaluation reserve of associates).
+                results.append(
+                    _result(
+                        check="equity_and_liabilities_sections",
+                        description="total equity and liabilities = equity + non-current "
+                        "liabilities + current liabilities",
+                        key=key,
+                        left_terms=[by_concept["total_equity_and_liabilities"]],
+                        right_terms=[
+                            by_concept["total_equity"],
+                            by_concept["total_non_current_liabilities"],
+                            by_concept["total_current_liabilities"],
+                        ],
+                        severity=Severity.WARNING,
+                    )
+                )
             if has("total_assets", "total_equity", "total_liabilities"):
                 results.append(
                     _result(

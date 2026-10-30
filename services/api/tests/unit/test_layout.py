@@ -236,3 +236,65 @@ def test_adjacent_year_headings_stay_with_their_own_columns() -> None:
         "Quarter ended June 30, 2026",
         "Quarter ended June 30, 2025",
     ]
+
+
+def test_rows_record_their_panel_and_section_heading() -> None:
+    (table,) = parse_statement_tables(3, _two_panel_balance_sheet())
+    cells = {(cell.label, cell.column_header): cell for cell in table.cells}
+    share_capital = cells[("Share capital", "March 31, 2026")]
+    assert (share_capital.panel, share_capital.section) == (0, None)
+    general = cells[("General reserves", "March 31, 2026")]
+    assert (general.panel, general.section) == (0, "Revenue reserves")
+    # The left panel's heading is not the right panel's section.
+    stock = cells[("Stock trade", "March 31, 2026")]
+    assert (stock.panel, stock.section) == (1, None)
+
+
+def test_a_wrapped_label_is_not_a_section_heading() -> None:
+    words = _line(
+        40,
+        ("STATEMENT", 57, 140),
+        ("OF", 143, 155),
+        ("FINANCIAL", 158, 220),
+        ("POSITION", 223, 280),
+    )
+    words += _line(60, ("March", 300, 330), ("31,", 332, 348), ("2026", 350, 378))
+    words += _line(70, ("(Rupees", 300, 340), ("'000)", 342, 370))
+    words += _line(80, ("EQUITY", 57, 100))
+    words += _line(90, ("Share", 57, 80), ("capital", 83, 120), ("500", 360, 378))
+    words += _line(102, ("Surplus", 57, 95), ("on", 98, 108), ("remeasurement", 111, 180))
+    words += _line(114, ("to", 66, 75), ("fair", 78, 92), ("value", 95, 120), ("44", 366, 378))
+    (table,) = parse_statement_tables(3, words)
+    assert [(cell.label, cell.section) for cell in table.cells] == [
+        ("Share capital", "EQUITY"),
+        ("Surplus on remeasurement to fair value", "EQUITY"),
+    ]
+
+
+def test_a_stray_equals_sign_between_figures_is_ignored() -> None:
+    words = _line(
+        40,
+        ("STATEMENT", 57, 140),
+        ("OF", 143, 155),
+        ("FINANCIAL", 158, 220),
+        ("POSITION", 223, 280),
+    )
+    words += _line(
+        60, ("March", 230, 260), ("31,", 262, 278), ("December", 295, 340), ("31,", 342, 358)
+    )
+    words += _line(70, ("2026", 255, 278), ("2025", 335, 358))
+    words += _line(80, ("(Rupees", 280, 320), ("'000)", 322, 350))
+    words += _line(
+        90,
+        ("Deposits", 57, 100),
+        ("and", 103, 120),
+        ("prepayments", 123, 190),
+        ("1,773", 250, 278),
+        ("=", 290, 296),
+        ("1,515", 330, 358),
+    )
+    (table,) = parse_statement_tables(3, words)
+    assert [(c.label, c.value_text) for c in table.cells] == [
+        ("Deposits and prepayments", "1,773"),
+        ("Deposits and prepayments", "1,515"),
+    ]

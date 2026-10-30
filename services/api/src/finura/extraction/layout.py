@@ -55,6 +55,8 @@ _PERIOD_HINT = re.compile(
     re.IGNORECASE,
 )
 _NOTE_REFERENCE = re.compile(r"^\d{1,2}(?:\.\d{1,2})*$")
+_STRAY_MARKS = frozenset({"="})
+"""Glyphs printed between figures (FFC's "1,773,032 = 1,515,730") that are neither."""
 _TABLE_END = re.compile(
     r"annexed notes|integral part of th|chief executive|chief financial officer|"
     r"^\s*director\s*$",
@@ -351,13 +353,17 @@ def _parse_segment(
     boundaries = _panel_boundaries(data_lines, columns)
     cells: list[ExtractedCell] = []
     grid = _Grid(page_number, title, columns, headers, note_right)
-    pending_labels: list[str | None] = [None] * (len(boundaries) + 1)
+    panels = [_PanelState() for _ in range(len(boundaries) + 1)]
+    for line in _headings_above_rows(header_lines):
+        for panel, words in enumerate(_split_panels(line, boundaries)):
+            if words:
+                panels[panel].pending = " ".join(w.text for w in words)
     for line in data_lines:
         if not _is_data_line(line) and find_unit_declaration([line.text]):
             continue  # a repeated unit line, e.g. above a second panel
         for panel, words in enumerate(_split_panels(line, boundaries)):
             if words:
-                cells.extend(_panel_cells(grid, words, pending_labels, panel))
+                cells.extend(_panel_cells(grid, words, panels[panel], panel))
     return table(tuple(cells))
 
 
@@ -372,18 +378,35 @@ class _Grid:
     note_right: float | None
 
 
+def _headings_above_rows(header_lines: list[Line]) -> list[Line]:
+    """Section headings printed after the unit line but before the first row ("EQUITY")."""
+    unit_lines = [i for i, line in enumerate(header_lines) if find_unit_declaration([line.text])]
+    return header_lines[unit_lines[-1] + 1 :] if unit_lines else []
+
+
+@dataclass
+class _PanelState:
+    """What one panel has read so far."""
+
+    pending: str | None = None
+    """A line without values: a section heading or the first part of a wrapped label."""
+    section: str | None = None
+    """The heading the panel's rows currently sit under."""
+
+
 def _panel_cells(
-    grid: _Grid, words: list[Word], pending_labels: list[str | None], panel: int
+    grid: _Grid, words: list[Word], state: _PanelState, panel: int
 ) -> list[ExtractedCell]:
-    """Cells of one row of one panel; updates the panel's pending label."""
+    """Cells of one row of one panel; updates the panel's pending label and section."""
+    words = [w for w in words if w.text not in _STRAY_MARKS]
     label_words, tail = _split_tail(words)
     text = " ".join(w.text for w in words)
     if not tail:
-        pending_labels[panel] = text  # section heading or a label wrapped onto the next line
+        state.pending = text  # section heading or a label wrapped onto the next line
         return []
     label = " ".join(w.text for w in label_words)
     line_text = text
-    pending = pending_labels[panel]
+    pending = state.pending
     if pending is not None and not label:
         # Values printed on the line below their label.
         label = pending
@@ -393,7 +416,10 @@ def _panel_cells(
         # "to fair value - net"): a continuation never starts with a capital.
         label = f"{pending} {label}"
         line_text = f"{pending} / {text}"
-    pending_labels[panel] = None
+    elif pending is not None:
+        # Not part of this row's label, so it was a heading for the rows below it.
+        state.section = pending
+    state.pending = None
 
     note_reference: str | None = None
     values: list[tuple[Word, int | None]] = []
@@ -416,6 +442,8 @@ def _panel_cells(
             value_text=token.text,
             column_header=grid.headers[column] if column is not None else "",
             confidence=statistics.fmean(scores) if scores else None,
+            panel=panel,
+            section=state.section,
         )
         for token, column in values
     ]
