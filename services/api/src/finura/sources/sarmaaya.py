@@ -12,7 +12,6 @@ for how this source may be used.
 
 import json
 import re
-import time
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -21,12 +20,12 @@ from typing import Any
 import httpx
 
 from finura.core.errors import UpstreamError
+from finura.sources import http
 
 SOURCE_CODE = "sarmaaya_price_history"
 MAX_DAYS = 3650
 PSX_TIME = timezone(timedelta(hours=5), "PKT")
 _SYMBOL = re.compile(r"^[A-Z0-9]{1,12}$")
-_RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
 
 
 class MarketDataError(UpstreamError):
@@ -133,29 +132,19 @@ def fetch_price_history(
     if not 1 <= days <= MAX_DAYS:
         raise MarketDataError(f"days must be between 1 and {MAX_DAYS}")
     url = f"{base_url.rstrip('/')}/api/stocks/price-history/{symbol}"
-    headers = {"Accept": "application/json", "User-Agent": "Finura/0.1 (research tool)"}
-    last_error = "no attempt made"
-    with httpx.Client(timeout=timeout_seconds, transport=transport, headers=headers) as client:
-        for attempt in range(retries + 1):
-            if attempt:
-                time.sleep(min(2**attempt, 8))
-            try:
-                response = client.get(url, params={"days": days})
-            except httpx.TimeoutException:
-                last_error = "the price source did not respond in time"
-                continue
-            except httpx.HTTPError:
-                last_error = "the price source could not be reached"
-                continue
-            if response.status_code in _RETRYABLE_STATUS:
-                last_error = f"the price source answered HTTP {response.status_code}"
-                continue
-            if response.status_code != httpx.codes.OK:
-                raise MarketDataError(f"the price source answered HTTP {response.status_code}")
-            return PriceHistory(
-                symbol=symbol,
-                url=str(response.url),
-                retrieved_at=datetime.now(UTC),
-                rows=tuple(parse_response(response.content, symbol)),
-            )
-    raise MarketDataError(f"{last_error} (after {retries + 1} attempts)")
+    response = http.get(
+        url,
+        params={"days": days},
+        accept="application/json",
+        timeout_seconds=timeout_seconds,
+        retries=retries,
+        error=MarketDataError,
+        source_name="the price source",
+        transport=transport,
+    )
+    return PriceHistory(
+        symbol=symbol,
+        url=str(response.url),
+        retrieved_at=datetime.now(UTC),
+        rows=tuple(parse_response(response.content, symbol)),
+    )

@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from finura.companies.models import Company, CompanyAlias
+from finura.companies.reference_data import COMPANIES
 from finura.core.errors import (
     ConflictError,
     DomainValidationError,
@@ -34,8 +35,10 @@ ACTOR = "test:suite"
 def test_seeding_twice_does_not_duplicate_rows(db_session: Session) -> None:
     seed_reference_data(db_session)
     seed_reference_data(db_session)
-    assert db_session.scalar(select(func.count()).select_from(Company)) == 2
-    assert db_session.scalar(select(func.count()).select_from(CompanyAlias)) == 4
+    assert db_session.scalar(select(func.count()).select_from(Company)) == len(COMPANIES)
+    assert db_session.scalar(select(func.count()).select_from(CompanyAlias)) == sum(
+        len(c.aliases) for c in COMPANIES
+    )
 
 
 # --- financial facts --------------------------------------------------------
@@ -74,7 +77,7 @@ def test_duplicate_fact_raises_conflict_and_keeps_session_usable(
         record_fact(seeded_session, payload, actor=ACTOR)
 
     # The savepoint rollback leaves the outer transaction intact.
-    assert seeded_session.scalar(select(func.count()).select_from(Company)) == 2
+    assert seeded_session.scalar(select(func.count()).select_from(Company)) == len(COMPANIES)
 
 
 def test_fact_for_missing_document_is_a_validation_error_not_a_duplicate(

@@ -95,4 +95,43 @@ SOURCES: tuple[SourceSeed, ...] = (
         attribution="Price data: Sarmaaya (sarmaaya.pk)",
         supported_data_types=("market_data",),
     ),
+    SourceSeed(
+        code="tickeranalysts",
+        name="Ticker Analysts company pages",
+        provider="Ticker Analysts",
+        category=SourceCategory.MARKET_DATA,
+        access_method=AccessMethod.HTTP_HTML,
+        access_policy=AccessPolicy.PERMITTED,
+        base_url="https://tickeranalysts.com",
+        terms_url=None,
+        terms_summary=(
+            "Used at the project owner's direction (2026-10-30) without a terms review. "
+            "robots.txt allows /stocks/ pages and disallows /api/; only the company page is "
+            "fetched, and its statements are read from the data embedded in that page. "
+            "Third-party figures, rounded to PKR million and as originally reported: used to "
+            "corroborate facts from company documents, and only where no official figure "
+            "exists as clearly labelled third-party data."
+        ),
+        attribution="Financial data: Ticker Analysts (tickeranalysts.com)",
+        supported_data_types=("financial_statements",),
+    ),
+    SourceSeed(
+        code="psxterminal",
+        name="PSX Terminal financials pages",
+        provider="PSX Terminal",
+        category=SourceCategory.MARKET_DATA,
+        access_method=AccessMethod.HTTP_HTML,
+        access_policy=AccessPolicy.PERMITTED,
+        base_url="https://psxterminal.com",
+        terms_url=None,
+        terms_summary=(
+            "Used at the project owner's direction (2026-10-30) without a terms review. "
+            "robots.txt allows /financials/ pages and disallows /api/financials and other "
+            "/api/ paths; only the HTML page is fetched. Annual figures printed to two "
+            "decimals of a billion or million, with the vendor's own line-item groupings: "
+            "used for corroboration of clearly defined totals."
+        ),
+        attribution="Financial data: PSX Terminal (psxterminal.com)",
+        supported_data_types=("financial_statements",),
+    ),
 )

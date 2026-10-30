@@ -14,6 +14,7 @@ from finura.ingestion.models import (
     ReviewBatchItem,
 )
 from finura.market.models import MarketPrice
+from finura.observations.models import ExternalObservation
 from finura.research.models import ResearchRun
 from finura.sources.models import Source
 
@@ -25,6 +26,7 @@ __all__ = [
     "Company",
     "CompanyAlias",
     "DocumentPage",
+    "ExternalObservation",
     "FactVerificationEvent",
     "FinancialFact",
     "IngestionJob",

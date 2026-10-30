@@ -75,6 +75,11 @@ class Settings(BaseSettings):
     sarmaaya_base_url: str = "https://beta-restapi.sarmaaya.pk"
     market_data_timeout_seconds: float = Field(default=15.0, gt=0, le=120)
     market_data_retries: int = Field(default=2, ge=0, le=5)
+    # Third-party fundamentals (corroboration, and a labelled fallback).
+    tickeranalysts_base_url: str = "https://tickeranalysts.com"
+    psxterminal_base_url: str = "https://psxterminal.com"
+    external_data_timeout_seconds: float = Field(default=30.0, gt=0, le=120)
+    external_data_retries: int = Field(default=2, ge=0, le=5)
 
     @property
     def is_production(self) -> bool:

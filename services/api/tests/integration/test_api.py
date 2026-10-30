@@ -1,6 +1,8 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from finura.companies.reference_data import COMPANIES
+
 pytestmark = pytest.mark.integration
 
 
@@ -39,7 +41,7 @@ def test_unknown_company_returns_structured_404(client: TestClient) -> None:
 def test_list_companies_paginates(client: TestClient) -> None:
     response = client.get("/api/v1/companies", params={"limit": 1, "offset": 1})
     body = response.json()
-    assert body["total"] == 2
+    assert body["total"] == len(COMPANIES)
     assert [c["symbol"] for c in body["items"]] == ["FFC"]
 
 

@@ -4,6 +4,7 @@ import type { FactUnit, FinancialFact, SourceDocument, StatementType } from "@fi
 import Link from "next/link";
 import { useState } from "react";
 
+import { ExternalCheckList } from "@/components/evidence/external-checks";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDecimal, formatMoney, formatPeriod, humanize } from "@/lib/format";
 
@@ -64,6 +65,10 @@ function FactProvenance({ fact, document }: { fact: FinancialFact; document: Sou
         <dt className="text-muted-foreground">Extraction</dt>
         <dd>{humanize(fact.extraction_method)}</dd>
       </dl>
+      <div className="flex flex-col gap-1">
+        <h5 className="font-medium">Third-party sources</h5>
+        <ExternalCheckList checks={fact.external_checks} />
+      </div>
       {fact.transformation.length ? (
         <ol className="list-decimal pl-5 text-muted-foreground">
           {fact.transformation.map((step) => (

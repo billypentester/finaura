@@ -23,6 +23,7 @@ from finura.ingestion.models import (
     JobStatus,
     ReviewAction,
 )
+from finura.observations.schemas import ExternalCheckRead
 from finura.validation.issues import Severity
 
 ReviewText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
@@ -165,6 +166,8 @@ class CandidateRead(BaseModel):
     reviewed_at: AwareDatetime | None
     review_note: str | None
     review_events: list[ReviewEventRead]
+    external_checks: list[ExternalCheckRead] = []
+    """Third-party figures for the same item and period (filled by list endpoints)."""
 
 
 class CandidateList(BaseModel):

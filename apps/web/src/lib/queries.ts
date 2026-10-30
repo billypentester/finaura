@@ -12,6 +12,7 @@ import type {
   FactList,
   IngestionJob,
   MetricDefinition,
+  ObservationList,
   Principal,
   PriceList,
   Role,
@@ -33,6 +34,7 @@ export const queryKeys = {
   calculations: (symbol: string, scope: StatementScope) =>
     ["company", symbol, "calculations", scope] as const,
   metricDefinitions: ["metric-definitions"] as const,
+  observations: (symbol: string) => ["company", symbol, "observations"] as const,
   documents: (company: string | undefined) => ["documents", company ?? "all"] as const,
   document: (id: string) => ["document", id] as const,
   jobs: (documentId: string) => ["document", documentId, "jobs"] as const,
@@ -103,6 +105,18 @@ export function useCalculationStatus(symbol: string, scope: StatementScope) {
         `/companies/${encodeURIComponent(symbol)}/calculation-runs/latest`,
         { signal, params: { scope } },
       ),
+  });
+}
+
+/** Third-party figures stored for a company (most recent periods first). */
+export function useObservations(symbol: string) {
+  return useQuery({
+    queryKey: queryKeys.observations(symbol),
+    queryFn: ({ signal }) =>
+      apiGet<ObservationList>(`/companies/${encodeURIComponent(symbol)}/observations`, {
+        signal,
+        params: { limit: 2000 },
+      }),
   });
 }
 

@@ -5,6 +5,7 @@ import { useParams, usePathname, useRouter, useSearchParams } from "next/navigat
 import { useState } from "react";
 
 import { DocumentTable } from "@/components/documents/document-table";
+import { ThirdPartyPanel } from "@/components/evidence/third-party-panel";
 import { Loading } from "@/components/loading";
 import { QueryError } from "@/components/query-error";
 import { Card, CardContent } from "@/components/ui/card";
@@ -141,6 +142,7 @@ function EvidencePanel({ symbol, status }: { symbol: string; status: Calculation
         {documents.isError ? <QueryError error={documents.error} /> : null}
         {documents.data ? <DocumentTable documents={documents.data.items} /> : null}
       </section>
+      <ThirdPartyPanel symbol={symbol} />
       <section className="flex flex-col gap-1 text-sm">
         <h3 className="font-medium">Market data</h3>
         <p className="text-muted-foreground">

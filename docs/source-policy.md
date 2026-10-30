@@ -74,10 +74,37 @@ Sarmaaya price-history API (beta),
   - The underlying data is PSX market data, so it is used for the owner's own analysis and not redistributed (see the PSX notice above).
 - **Cross-check (2026-10-30):** market capitalisation ÷ price gives 1,439,023,262 FFC shares on every one of 249 days, matching the PSX company page.
 
-### psxterminal.com (assessed, not integrated)
-- `robots.txt` **disallows** `/api/financials`, `/api/fundamentals`, `/api/dividends`, `/api/companies` and other `/api/` paths. Finura does not call them.
-- The page `https://psxterminal.com/financials/{SYMBOL}` is allowed. Its HTML contains annual FY2025 and FY2024 statements, ratios, dividend per share and TTM figures. The quarterly and five-year views load through the disallowed API.
-- The figures are a vendor's standardisation: rounded to two decimals in billions, with reclassified lines (FFC FY2025 "Cash & Equivalents" 2.18B, against 13.97B "cash and bank balances" in FFC's own consolidated statement). Suitable only as a **secondary cross-check** of well-defined totals (total assets, revenue, EPS, dividend per share), never as evidence for facts.
+### Third-party fundamentals (permitted at the project owner's direction, 2026-10-30)
+
+The owner supplied these sources and asked for them to be used without a terms
+review. robots.txt is still respected. Their figures are stored as **external
+observations** (`external_observations`), never as facts: they corroborate or
+contradict values read from company documents, and stand in for them only where
+no official figure exists, labelled as third-party data.
+
+#### `tickeranalysts` (permitted)
+- `robots.txt` allows `/stocks/` pages and **disallows `/api/`**. Finura fetches only `https://tickeranalysts.com/stocks/{SYMBOL}` and reads the statements embedded in that page.
+- Contents (FFC): consolidated income statements and balance sheets from 2003 to Q2 2026 (quarterly and annual), annual cash flows 2013–2025, broker target prices.
+- Precision: rupees rounded to the nearest million (cash flows are given in millions). Quarters are discrete. Figures are **as originally reported**: FFC's Q2 2025 EPS is 14.28 there and 13.83 as restated in FFC's H1 2026 report.
+- Definitions: total equity includes non-controlling interest and the revaluation reserve FFC prints outside its equity subtotal; profit before tax and tax are grouped differently around levies (profit after tax agrees). Only items that matched FFC's statement are mapped to concepts; "inventory" (FFC: stores and spares) and "long-term debt" (includes leases) are kept unmapped.
+
+#### `psxterminal` (permitted)
+- `robots.txt` **disallows** `/api/financials`, `/api/fundamentals`, `/api/dividends`, `/api/companies` and other `/api/` paths. Finura fetches only the HTML page `https://psxterminal.com/financials/{SYMBOL}`.
+- Contents: the last two fiscal years of income statement, balance sheet and cash flows, plus ratios, valuation, dividends and TTM panels (not yet read).
+- Precision: two decimals of the printed scale ("483.81B" is ±PKR 5m, "1.85T" ±PKR 5bn). Vendor groupings differ from company statements (FFC FY2025 "Cash & Equivalents" 2.18B against 13.97B cash and bank balances), so only clearly defined totals are mapped. Its FY2025 figures for FFC also differ from tickeranalysts' (gross profit 141.6bn against 148.9bn).
+
+#### `scstrade.com` (assessed, not integrated)
+- No `robots.txt` (no restriction). The company snapshot page is server-rendered and holds derived figures (EPS by period, P/E, book value per share, margins, returns). Planned for cross-checking calculated metrics rather than facts.
+
+#### `finhisaab.com` (not used)
+- `robots.txt` explicitly disallows Anthropic's agents (`ClaudeBot`, `Claude-Web`, `anthropic-ai`) and forbids AI training through content signals. Not fetched and not integrated.
+
+#### Sarmaaya stocks list and results announcements (assessed, not integrated)
+- `https://beta-restapi.sarmaaya.pk/api/stocks` lists 511 PSX symbols with ISIN and Shariah status; `/api/announcements/result-announcements?from=&to=` lists results announcements with links to the official PDFs on `dps.psx.com.pk`.
+- The PSX PDF for FFC's 9M 2026 results is byte-identical to the report the owner supplied, so it is the same evidence, not a second source. Automatic retrieval of these PDFs is planned (step 3); `dps.psx.com.pk` publishes no robots.txt, and the PSX terms above restrict automated use, which the owner has chosen to accept.
+
+#### Owner's market database (pending)
+- A MySQL database on Aiven was offered. It is not connected yet: Aiven signs its TLS certificate with a per-project CA, and connecting without verifying it (or without TLS, as the supplied URL requested) would expose the credentials. The project CA certificate is needed. The connection URL is not stored in the repository.
 
 ## Sources still to assess (Phase 2 and Phase 6)
 

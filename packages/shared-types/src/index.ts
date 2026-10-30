@@ -51,3 +51,9 @@ export type ReviewBatchCreate = Schemas["BatchCreate"];
 export type ReviewBatchFilters = Schemas["BatchFilters"];
 export type ReviewBatchApply = Schemas["BatchApply"];
 export type BatchDecision = Schemas["BatchDecision"];
+
+export type ExternalCheck = Schemas["ExternalCheckRead"];
+export type CheckStatus = Schemas["CheckStatus"];
+export type Observation = Schemas["ObservationRead"];
+export type ObservationList = Schemas["ObservationList"];
+export type ObservationRefresh = Schemas["ObservationRefreshRead"];

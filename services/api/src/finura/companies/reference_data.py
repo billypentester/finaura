@@ -28,9 +28,13 @@ class CompanySeed:
     aliases: tuple[str, ...]
 
 
-SECTORS: tuple[SectorSeed, ...] = (SectorSeed(code="FERTILIZER", name="Fertilizer"),)
+SECTORS: tuple[SectorSeed, ...] = (
+    SectorSeed(code="FERTILIZER", name="Fertilizer"),
+    SectorSeed(code="OIL_GAS_EXPLORATION", name="Oil & Gas Exploration Companies"),
+)
 
 _VERIFIED_2026_10_29 = datetime(2026, 10, 29, tzinfo=UTC)
+_VERIFIED_2026_10_30 = datetime(2026, 10, 30, tzinfo=UTC)
 
 COMPANIES: tuple[CompanySeed, ...] = (
     CompanySeed(
@@ -54,5 +58,42 @@ COMPANIES: tuple[CompanySeed, ...] = (
         identity_source_url="https://dps.psx.com.pk/company/EFERT",
         verified_at=_VERIFIED_2026_10_29,
         aliases=("engro fertilizers", "engro fertilizers limited"),
+    ),
+    CompanySeed(
+        symbol="OGDC",
+        name="Oil & Gas Development Company Limited",
+        sector_code="OIL_GAS_EXPLORATION",
+        fiscal_year_end_month=6,
+        reporting_currency="PKR",
+        website="http://www.ogdcl.com",
+        identity_source_url="https://dps.psx.com.pk/company/OGDC",
+        verified_at=_VERIFIED_2026_10_30,
+        aliases=(
+            "oil and gas development company",
+            "oil and gas development company limited",
+            "ogdcl",
+        ),
+    ),
+    CompanySeed(
+        symbol="MARI",
+        name="Mari Energies Limited",
+        sector_code="OIL_GAS_EXPLORATION",
+        fiscal_year_end_month=6,
+        reporting_currency="PKR",
+        website="http://www.marienergies.com.pk",
+        identity_source_url="https://dps.psx.com.pk/company/MARI",
+        verified_at=_VERIFIED_2026_10_30,
+        aliases=("mari energies", "mari energies limited"),
+    ),
+    CompanySeed(
+        symbol="PPL",
+        name="Pakistan Petroleum Limited",
+        sector_code="OIL_GAS_EXPLORATION",
+        fiscal_year_end_month=6,
+        reporting_currency="PKR",
+        website="http://www.ppl.com.pk",
+        identity_source_url="https://dps.psx.com.pk/company/PPL",
+        verified_at=_VERIFIED_2026_10_30,
+        aliases=("pakistan petroleum", "pakistan petroleum limited"),
     ),
 )

@@ -6,6 +6,7 @@ import { Check, X } from "lucide-react";
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
 
+import { ExternalCheckBadges, ExternalCheckList } from "@/components/evidence/external-checks";
 import { errorMessage } from "@/components/query-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -144,6 +145,7 @@ export function CandidateItem({ candidate, canReview }: { candidate: Candidate; 
           {candidate.issues.map((issue) => (
             <IssueBadge key={issue.code} issue={issue} />
           ))}
+          <ExternalCheckBadges checks={candidate.external_checks} />
         </span>
       </summary>
       <div className="mt-2 flex flex-col gap-3 border-t pt-2 text-sm">
@@ -188,6 +190,10 @@ export function CandidateItem({ candidate, canReview }: { candidate: Candidate; 
             ))}
           </ul>
         ) : null}
+        <section aria-label="Third-party sources" className="flex flex-col gap-1">
+          <h4 className="font-medium">Third-party sources</h4>
+          <ExternalCheckList checks={candidate.external_checks} />
+        </section>
         {candidate.review_events.length ? (
           <ul className="flex flex-col gap-1 text-muted-foreground">
             {candidate.review_events.map((event) => (

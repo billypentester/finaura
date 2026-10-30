@@ -13,6 +13,8 @@ from finura.evidence.enums import EvidenceStatus
 from finura.financials.enums import PeriodType, StatementScope
 from finura.financials.models import FinancialFact
 from finura.financials.schemas import FinancialFactRead
+from finura.observations import service as observations
+from finura.observations.schemas import ExternalCheckRead
 
 router = APIRouter(tags=["facts"])
 
@@ -60,8 +62,16 @@ def list_verified_facts(
         .limit(limit)
         .offset(offset)
     ).all()
+    checks = observations.checks_by_item(session, list(facts), company.id)
+    reads = []
+    for fact in facts:
+        read = FinancialFactRead.model_validate(fact)
+        read.external_checks = [
+            ExternalCheckRead.model_validate(c) for c in checks.get(fact.id, [])
+        ]
+        reads.append(read)
     return FactList(
-        items=[FinancialFactRead.model_validate(f) for f in facts],
+        items=reads,
         total=total,
         limit=limit,
         offset=offset,

@@ -19,6 +19,9 @@ from finura.ingestion.schemas import (
     ReconciliationRead,
     RejectRequest,
 )
+from finura.observations import service as observations
+from finura.observations.schemas import ExternalCheckRead
+from finura.observations.service import ExternalCheck
 
 router = APIRouter(tags=["ingestion"])
 
@@ -72,8 +75,9 @@ def list_candidates(
         .limit(limit)
         .offset(offset)
     ).all()
+    checks = observations.checks_by_item(session, list(rows), rows[0].company_id if rows else None)
     return CandidateList(
-        items=[CandidateRead.model_validate(r) for r in rows],
+        items=[candidate_read(r, checks.get(r.id, [])) for r in rows],
         total=total,
         limit=limit,
         offset=offset,
@@ -82,7 +86,15 @@ def list_candidates(
 
 @router.get("/candidate-facts/{candidate_id}", response_model=CandidateRead, responses=_ERRORS)
 def get_candidate(session: SessionDep, _: PrincipalDep, candidate_id: uuid.UUID) -> CandidateRead:
-    return CandidateRead.model_validate(review.get_candidate(session, candidate_id))
+    candidate = review.get_candidate(session, candidate_id)
+    checks = observations.checks_by_item(session, [candidate], candidate.company_id)
+    return candidate_read(candidate, checks.get(candidate.id, []))
+
+
+def candidate_read(candidate: CandidateFact, checks: list[ExternalCheck]) -> CandidateRead:
+    read = CandidateRead.model_validate(candidate)
+    read.external_checks = [ExternalCheckRead.model_validate(c) for c in checks]
+    return read
 
 
 @router.post(

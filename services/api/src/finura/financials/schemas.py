@@ -22,6 +22,7 @@ from finura.financials.enums import (
     StatementScope,
     StatementType,
 )
+from finura.observations.schemas import ExternalCheckRead
 
 ConceptKey = Annotated[
     str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$", max_length=128)
@@ -143,3 +144,5 @@ class FinancialFactRead(BaseModel):
     restates_fact_id: uuid.UUID | None
     transformation: list[TransformationStep]
     created_at: AwareDatetime
+    external_checks: list[ExternalCheckRead] = []
+    """Third-party figures for the same item and period (filled by list endpoints)."""

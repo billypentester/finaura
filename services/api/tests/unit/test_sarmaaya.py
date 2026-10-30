@@ -100,7 +100,7 @@ def test_fetch_builds_the_documented_request(monkeypatch: pytest.MonkeyPatch) ->
 
 
 def test_transient_failures_are_retried(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("finura.sources.sarmaaya.time.sleep", lambda _: None)
+    monkeypatch.setattr("finura.sources.http.time.sleep", lambda _: None)
     responses = iter(
         [httpx.Response(503), httpx.Response(200, content=raw_json([row("2026-10-29")]))]
     )
@@ -116,7 +116,7 @@ def test_transient_failures_are_retried(monkeypatch: pytest.MonkeyPatch) -> None
 
 
 def test_persistent_failures_give_a_safe_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("finura.sources.sarmaaya.time.sleep", lambda _: None)
+    monkeypatch.setattr("finura.sources.http.time.sleep", lambda _: None)
 
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("connection refused to 10.0.0.1", request=request)
@@ -131,7 +131,7 @@ def test_persistent_failures_give_a_safe_error(monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_timeouts_are_reported(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("finura.sources.sarmaaya.time.sleep", lambda _: None)
+    monkeypatch.setattr("finura.sources.http.time.sleep", lambda _: None)
 
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("slow", request=request)

@@ -195,6 +195,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/companies/{symbol}/observations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Observations
+         * @description Stored third-party observations, newest period first.
+         */
+        get: operations["list_observations_api_v1_companies__symbol__observations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/companies/{symbol}/observations/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh Observations
+         * @description Fetch the company's figures from a third-party source and store them.
+         */
+        post: operations["refresh_observations_api_v1_companies__symbol__observations_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/companies/{symbol}/prices": {
         parameters: {
             query?: never;
@@ -798,6 +838,11 @@ export interface components {
              * Format: uuid
              */
             document_id: string;
+            /**
+             * External Checks
+             * @default []
+             */
+            external_checks: components["schemas"]["ExternalCheckRead"][];
             /** Extraction Confidence */
             extraction_confidence: string | null;
             extraction_method: components["schemas"]["ExtractionMethod"];
@@ -856,6 +901,12 @@ export interface components {
          * @enum {string}
          */
         CandidateStatus: "pending_review" | "blocked" | "approved" | "rejected" | "superseded";
+        /**
+         * CheckStatus
+         * @description How a third-party figure compares with ours.
+         * @enum {string}
+         */
+        CheckStatus: "agrees" | "differs" | "other_scope";
         /** CompanyPage */
         CompanyPage: {
             /** Items */
@@ -993,6 +1044,36 @@ export interface components {
          */
         EvidenceStatus: "verified" | "provisional" | "conflicted" | "stale" | "rejected";
         /**
+         * ExternalCheckRead
+         * @description A third-party figure for the same item and period, compared with ours.
+         */
+        ExternalCheckRead: {
+            /** Attribution */
+            attribution: string | null;
+            /** Difference */
+            difference: string;
+            /** Fiscal Label */
+            fiscal_label: string;
+            /** Label */
+            label: string;
+            /** Note */
+            note: string | null;
+            /** Precision */
+            precision: string;
+            /**
+             * Retrieved At
+             * Format: date-time
+             */
+            retrieved_at: string;
+            /** Source */
+            source: string;
+            /** Source Url */
+            source_url: string;
+            status: components["schemas"]["CheckStatus"];
+            /** Value */
+            value: string;
+        };
+        /**
          * ExtractionMethod
          * @enum {string}
          */
@@ -1029,6 +1110,11 @@ export interface components {
             created_at: string;
             /** Currency */
             currency: string | null;
+            /**
+             * External Checks
+             * @default []
+             */
+            external_checks: components["schemas"]["ExternalCheckRead"][];
             /** Extraction Confidence */
             extraction_confidence: string | null;
             extraction_method: components["schemas"]["ExtractionMethod"];
@@ -1208,6 +1294,77 @@ export interface components {
             unit: components["schemas"]["MetricUnit"];
             /** Value */
             value: string | null;
+        };
+        /** ObservationList */
+        ObservationList: {
+            /** Items */
+            items: components["schemas"]["ObservationRead"][];
+            /** Symbol */
+            symbol: string;
+        };
+        /** ObservationRead */
+        ObservationRead: {
+            /** Concept */
+            concept: string | null;
+            /** Currency */
+            currency: string | null;
+            /** Fiscal Label */
+            fiscal_label: string;
+            /** Note */
+            note: string | null;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /** Period Start */
+            period_start: string | null;
+            period_type: components["schemas"]["PeriodType"];
+            /** Precision */
+            precision: string;
+            /**
+             * Retrieved At
+             * Format: date-time
+             */
+            retrieved_at: string;
+            /** Source */
+            source: string;
+            /** Source Field */
+            source_field: string;
+            /** Source Label */
+            source_label: string;
+            /** Source Url */
+            source_url: string;
+            statement_scope: components["schemas"]["StatementScope"] | null;
+            unit: components["schemas"]["FactUnit"];
+            /** Value */
+            value: string;
+        };
+        /** ObservationRefreshRead */
+        ObservationRefreshRead: {
+            /** Inconsistent */
+            inconsistent: string[];
+            /** Inserted */
+            inserted: number;
+            /** Mapped */
+            mapped: number;
+            /** Received */
+            received: number;
+            /**
+             * Retrieved At
+             * Format: date-time
+             */
+            retrieved_at: string;
+            /** Source */
+            source: string;
+            /** Source Url */
+            source_url: string;
+            /** Symbol */
+            symbol: string;
+            /** Unchanged */
+            unchanged: number;
+            /** Updated */
+            updated: number;
         };
         /** PageRead */
         PageRead: {
@@ -1954,6 +2111,146 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_observations_api_v1_companies__symbol__observations_get: {
+        parameters: {
+            query?: {
+                source?: string | null;
+                concept?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObservationList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    refresh_observations_api_v1_companies__symbol__observations_refresh_post: {
+        parameters: {
+            query: {
+                source: string;
+            };
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObservationRefreshRead"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

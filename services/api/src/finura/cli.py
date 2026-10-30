@@ -31,6 +31,7 @@ from finura.financials.enums import StatementScope
 from finura.ingestion import service
 from finura.ingestion.models import CandidateFact, CandidateStatus
 from finura.market import service as market_service
+from finura.observations import service as observation_service
 from finura.sources import sarmaaya
 
 
@@ -233,6 +234,36 @@ def _prices(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
+def _observations(args: argparse.Namespace, settings: Settings) -> int:
+    sources = sorted(observation_service.FETCHERS) if args.source == "all" else [args.source]
+    for source in sources:
+        if not args.save:
+            page = observation_service.fetch(source, args.symbol, settings)
+            mapped = [v for v in page.values if v.concept]
+            print(
+                f"{page.symbol} from {source}: {len(page.values)} values, {len(mapped)} mapped "
+                f"({page.url}, not stored)"
+            )
+            for value in mapped[: args.limit]:
+                print(
+                    f"  FY{value.fiscal_year} {value.fiscal_period:<2}  {value.concept:<36} "
+                    f"{value.value:>22,}  (precision {value.precision:,})"
+                )
+            continue
+        with session_scope() as session:
+            summary = observation_service.refresh_observations(
+                session, args.symbol, source, settings=settings, actor=_actor()
+            )
+            print(
+                f"{summary.symbol} from {source}: received {summary.received} "
+                f"({summary.mapped} mapped), stored {summary.inserted} new, "
+                f"updated {summary.updated}, {summary.unchanged} unchanged"
+            )
+            for item in summary.inconsistent:
+                print(f"  NOT STORED (reported twice with different values): {item}")
+    return 0
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="finura")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -275,6 +306,18 @@ def _build_parser() -> argparse.ArgumentParser:
         "--save", action="store_true", help="store them (registered companies only)"
     )
 
+    observations = commands.add_parser(
+        "observations", help="third-party figures for cross-checking (tickeranalysts, psxterminal)"
+    )
+    observations.add_argument("--symbol", required=True, help="PSX symbol, e.g. FFC")
+    observations.add_argument(
+        "--source", default="all", choices=["all", *sorted(observation_service.FETCHERS)]
+    )
+    observations.add_argument("--save", action="store_true", help="store them (registered only)")
+    observations.add_argument(
+        "--limit", type=int, default=40, help="values to print without --save"
+    )
+
     metrics = commands.add_parser("metrics", help="calculate metrics from verified facts")
     metrics.add_argument("--company", required=True, help="PSX symbol, e.g. FFC")
     metrics.add_argument("--scope", required=True, choices=[s.value for s in StatementScope])
@@ -297,6 +340,7 @@ COMMANDS: dict[str, Callable[[argparse.Namespace, Settings], int]] = {
     "review": cli_review.run,
     "metrics": _metrics,
     "prices": _prices,
+    "observations": _observations,
 }
 
 

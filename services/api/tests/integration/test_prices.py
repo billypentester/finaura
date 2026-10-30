@@ -157,7 +157,7 @@ def test_prices_api(client: TestClient, mocked_fetch: FakeSource) -> None:
 def test_source_failure_is_a_bad_gateway(
     client: TestClient, source: FakeSource, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("finura.sources.sarmaaya.time.sleep", lambda _: None)
+    monkeypatch.setattr("finura.sources.http.time.sleep", lambda _: None)
 
     def failing(symbol: str, days: int, settings: Settings, transport: object = None) -> object:
         return sarmaaya.fetch_price_history(

@@ -41,6 +41,7 @@ function candidate(overrides: Partial<Candidate> = {}): Candidate {
     reviewed_at: null,
     review_note: null,
     review_events: [],
+    external_checks: [],
     ...overrides,
   };
 }
@@ -77,6 +78,40 @@ describe("CandidateItem", () => {
 
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ note: "Matches page 4", acknowledge_warnings: true });
+  });
+
+  it("shows what third-party sources report for the same item", () => {
+    const check = {
+      source: "tickeranalysts",
+      attribution: "Financial data: Ticker Analysts",
+      label: "Total equity",
+      fiscal_label: "FY2026 Q1",
+      precision: "1000000",
+      retrieved_at: "2026-10-30T10:00:00Z",
+      source_url: "https://tickeranalysts.com/stocks/FFC",
+    };
+    renderWithQueryClient(
+      <CandidateItem
+        candidate={candidate({
+          external_checks: [
+            { ...check, value: "613298000000", status: "agrees", difference: "162000", note: null },
+            {
+              ...check,
+              source: "psxterminal",
+              value: "613300000000",
+              status: "differs",
+              difference: "-1838000",
+              note: "Vendor definition differs.",
+            },
+          ],
+        })}
+        canReview
+      />,
+    );
+    expect(screen.getByTitle("Ticker Analysts agrees")).toBeDefined();
+    expect(screen.getByTitle("PSX Terminal differs")).toBeDefined();
+    expect(screen.getByText("Vendor definition differs.")).toBeDefined();
+    expect(screen.getByText("(ours − theirs: PKR -1.8m)")).toBeDefined();
   });
 
   it("never offers approval for a candidate with errors", () => {

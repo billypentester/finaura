@@ -90,6 +90,18 @@ the extractor does not read yet, and annual reports for history.
 - [x] The three FFC reports were re-extracted; the 40 approved facts were kept. Total equity is a candidate for every balance-sheet date except 30 Sep 2026 consolidated (OCR damage). See [ingestion.md](ingestion.md#results-on-real-ffc-reports-2026-10-30)
 - [x] Tests: 428 backend
 
+### Third-party observations (step 1 of multi-source validation, 2026-10-30)
+
+- [x] Companies: OGDC, MARI and PPL added (identities from their PSX pages, June fiscal year), with FFC and EFERT
+- [x] `external_observations`: vendor figures with source, fiscal label, dated period, precision and definitional notes, kept apart from facts. Adapters for tickeranalysts (embedded page data) and psxterminal (HTML tables); both sites' `/api/` paths are disallowed and not used
+- [x] Comparison on every candidate and verified fact: agrees within both figures' precision, differs, or matches the other scope. A source's scope for a company is inferred from at least three agreeing values. Shown in review rows, fact provenance and the company Evidence tab
+- [x] API `GET/POST /companies/{symbol}/observations[/refresh]`, CLI `finura.cli observations --symbol X [--source] [--save]`
+- [x] psxterminal stored for all five companies (722 values). tickeranalysts could not be reached from the development sandbox at the time; a dry run on a saved FFC page gave 42 agreements and 11 explained differences (equity definition, levies grouping, restated EPS)
+- [x] Tests: 452 backend, 68 frontend
+- [ ] Step 2: automatic approval by corroboration (owner approved for new documents and the backlog)
+- [ ] Step 3: any-stock coverage via the Sarmaaya results feed (owner chose FFC, EFERT, OGDC, MARI, PPL)
+- [ ] Step 4: dividends; third-party figures as a labelled fallback for metrics (owner approved)
+
 ### More verified facts
 
 Most metrics stay blocked until more of FFC's statements are reviewed. The

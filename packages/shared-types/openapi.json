@@ -788,6 +788,14 @@
             "title": "Document Id",
             "type": "string"
           },
+          "external_checks": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ExternalCheckRead"
+            },
+            "title": "External Checks",
+            "type": "array"
+          },
           "extraction_confidence": {
             "anyOf": [
               {
@@ -1059,6 +1067,16 @@
           "superseded"
         ],
         "title": "CandidateStatus",
+        "type": "string"
+      },
+      "CheckStatus": {
+        "description": "How a third-party figure compares with ours.",
+        "enum": [
+          "agrees",
+          "differs",
+          "other_scope"
+        ],
+        "title": "CheckStatus",
         "type": "string"
       },
       "CompanyPage": {
@@ -1478,6 +1496,84 @@
         "title": "EvidenceStatus",
         "type": "string"
       },
+      "ExternalCheckRead": {
+        "description": "A third-party figure for the same item and period, compared with ours.",
+        "properties": {
+          "attribution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribution"
+          },
+          "difference": {
+            "title": "Difference",
+            "type": "string"
+          },
+          "fiscal_label": {
+            "title": "Fiscal Label",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "precision": {
+            "title": "Precision",
+            "type": "string"
+          },
+          "retrieved_at": {
+            "format": "date-time",
+            "title": "Retrieved At",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CheckStatus"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "attribution",
+          "label",
+          "fiscal_label",
+          "value",
+          "precision",
+          "status",
+          "difference",
+          "note",
+          "retrieved_at",
+          "source_url"
+        ],
+        "title": "ExternalCheckRead",
+        "type": "object"
+      },
       "ExtractionMethod": {
         "enum": [
           "pdf_text",
@@ -1559,6 +1655,14 @@
               }
             ],
             "title": "Currency"
+          },
+          "external_checks": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ExternalCheckRead"
+            },
+            "title": "External Checks",
+            "type": "array"
           },
           "extraction_confidence": {
             "anyOf": [
@@ -2121,6 +2225,212 @@
           "inputs"
         ],
         "title": "MetricValueRead",
+        "type": "object"
+      },
+      "ObservationList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ObservationRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "items"
+        ],
+        "title": "ObservationList",
+        "type": "object"
+      },
+      "ObservationRead": {
+        "properties": {
+          "concept": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "fiscal_label": {
+            "title": "Fiscal Label",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "period_type": {
+            "$ref": "#/components/schemas/PeriodType"
+          },
+          "precision": {
+            "title": "Precision",
+            "type": "string"
+          },
+          "retrieved_at": {
+            "format": "date-time",
+            "title": "Retrieved At",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_field": {
+            "title": "Source Field",
+            "type": "string"
+          },
+          "source_label": {
+            "title": "Source Label",
+            "type": "string"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          },
+          "statement_scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StatementScope"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unit": {
+            "$ref": "#/components/schemas/FactUnit"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "source_field",
+          "source_label",
+          "concept",
+          "statement_scope",
+          "period_type",
+          "period_start",
+          "period_end",
+          "fiscal_label",
+          "value",
+          "unit",
+          "currency",
+          "precision",
+          "note",
+          "source_url",
+          "retrieved_at"
+        ],
+        "title": "ObservationRead",
+        "type": "object"
+      },
+      "ObservationRefreshRead": {
+        "properties": {
+          "inconsistent": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Inconsistent",
+            "type": "array"
+          },
+          "inserted": {
+            "title": "Inserted",
+            "type": "integer"
+          },
+          "mapped": {
+            "title": "Mapped",
+            "type": "integer"
+          },
+          "received": {
+            "title": "Received",
+            "type": "integer"
+          },
+          "retrieved_at": {
+            "format": "date-time",
+            "title": "Retrieved At",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "unchanged": {
+            "title": "Unchanged",
+            "type": "integer"
+          },
+          "updated": {
+            "title": "Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source",
+          "symbol",
+          "source_url",
+          "retrieved_at",
+          "received",
+          "mapped",
+          "inserted",
+          "updated",
+          "unchanged",
+          "inconsistent"
+        ],
+        "title": "ObservationRefreshRead",
         "type": "object"
       },
       "PageRead": {
@@ -3521,6 +3831,240 @@
         "summary": "List Verified Facts",
         "tags": [
           "facts"
+        ]
+      }
+    },
+    "/api/v1/companies/{symbol}/observations": {
+      "get": {
+        "description": "Stored third-party observations, newest period first.",
+        "operationId": "list_observations_api_v1_companies__symbol__observations_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "title": "Symbol",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "pattern": "^[a-z][a-z0-9_]*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          {
+            "in": "query",
+            "name": "concept",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Concept"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 2000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObservationList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Observations",
+        "tags": [
+          "observations"
+        ]
+      }
+    },
+    "/api/v1/companies/{symbol}/observations/refresh": {
+      "post": {
+        "description": "Fetch the company's figures from a third-party source and store them.",
+        "operationId": "refresh_observations_api_v1_companies__symbol__observations_refresh_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "title": "Symbol",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "title": "Source",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObservationRefreshRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Refresh Observations",
+        "tags": [
+          "observations"
         ]
       }
     },
