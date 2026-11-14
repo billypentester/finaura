@@ -295,6 +295,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/companies/{symbol}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Reports
+         * @description Results announcements with a PDF, oldest first, and the document holding each.
+         */
+        get: operations["list_reports_api_v1_companies__symbol__reports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/companies/{symbol}/reports/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fetch Reports
+         * @description Download and register every report not stored yet, and queue its extraction.
+         *
+         *     Scanned reports need OCR (``FINURA_OCR_ENABLED``); without it their pages
+         *     are reported as unread.
+         */
+        post: operations["fetch_reports_api_v1_companies__symbol__reports_fetch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/companies/{symbol}/statements/{statement}": {
         parameters: {
             query?: never;
@@ -592,6 +635,22 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AnnouncementRead */
+        AnnouncementRead: {
+            /** Pdf Url */
+            pdf_url: string;
+            /** Period End */
+            period_end: string | null;
+            /**
+             * Posted On
+             * Format: date
+             */
+            posted_on: string;
+            /** Reference */
+            reference: string;
+            /** Title */
+            title: string;
+        };
         /** ApproveRequest */
         ApproveRequest: {
             /**
@@ -1204,6 +1263,29 @@ export interface components {
             reason: string;
             to_status: components["schemas"]["EvidenceStatus"];
         };
+        /**
+         * FetchOutcome
+         * @enum {string}
+         */
+        FetchOutcome: "registered" | "duplicate" | "failed";
+        /** FetchResult */
+        FetchResult: {
+            /** Items */
+            items: components["schemas"]["FetchedReportRead"][];
+            /** Symbol */
+            symbol: string;
+        };
+        /** FetchedReportRead */
+        FetchedReportRead: {
+            announcement: components["schemas"]["AnnouncementRead"];
+            /** Document Id */
+            document_id: string | null;
+            /** Job Id */
+            job_id: string | null;
+            /** Message */
+            message: string | null;
+            outcome: components["schemas"]["FetchOutcome"];
+        };
         /** FinancialFactRead */
         FinancialFactRead: {
             /**
@@ -1649,6 +1731,21 @@ export interface components {
         RejectRequest: {
             /** Reason */
             reason: string;
+        };
+        /** ReportList */
+        ReportList: {
+            /** Items */
+            items: components["schemas"]["ReportRead"][];
+            /** Source */
+            source: string;
+            /** Symbol */
+            symbol: string;
+        };
+        /** ReportRead */
+        ReportRead: {
+            announcement: components["schemas"]["AnnouncementRead"];
+            /** Document Id */
+            document_id: string | null;
         };
         /**
          * ResolutionStatus
@@ -2523,6 +2620,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_reports_api_v1_companies__symbol__reports_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportList"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    fetch_reports_api_v1_companies__symbol__reports_fetch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FetchResult"];
                 };
             };
             /** @description Not Found */

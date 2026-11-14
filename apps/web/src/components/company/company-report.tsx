@@ -24,6 +24,7 @@ import {
 } from "@/lib/queries";
 
 import { RecalculateButton, RefreshPricesButton } from "./company-actions";
+import { PsxReports } from "./psx-reports";
 import { CompanyHeading, CompanySnapshot } from "./company-snapshot";
 import { FrequencyToggle } from "./frequency-toggle";
 import { MetricTable } from "./metric-table";
@@ -189,6 +190,7 @@ function EvidencePanel({ symbol, status }: { symbol: string; status: Calculation
         {documents.isError ? <QueryError error={documents.error} /> : null}
         {documents.data ? <DocumentTable documents={documents.data.items} /> : null}
       </section>
+      <PsxReports symbol={symbol} />
       <ThirdPartyPanel symbol={symbol} />
       <section className="flex flex-col gap-1 text-sm">
         <h3 className="font-medium">Market data</h3>

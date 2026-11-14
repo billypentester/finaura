@@ -57,6 +57,11 @@ export type Observation = Schemas["ObservationRead"];
 export type ObservationList = Schemas["ObservationList"];
 export type ObservationRefresh = Schemas["ObservationRefreshRead"];
 
+export type PsxReportList = Schemas["ReportList"];
+export type PsxReport = Schemas["ReportRead"];
+export type PsxReportFetch = Schemas["FetchResult"];
+export type PsxFetchedReport = Schemas["FetchedReportRead"];
+
 export type Statement = Schemas["StatementRead"];
 export type StatementKind = Schemas["StatementKind"];
 export type StatementSection = Schemas["StatementSectionRead"];

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from finura.financials.enums import StatementScope, StatementType
 
-EXTRACTOR_VERSION = "0.3.0"
+EXTRACTOR_VERSION = "0.4.0"
 
 
 class TextSource(StrEnum):

@@ -180,3 +180,88 @@ def test_other_statements_are_left_alone() -> None:
         (0, None, "", "1,250"),
     ]
     assert _by_value(_run(rows, StatementType.PROFIT_OR_LOSS), "1,250").concept is None
+
+
+# The other common layout (OGDC-style): equity and liabilities on the left, assets on
+# the right, a fixed-assets subtotal inside non-current assets, and both side totals
+# printed bare on the last line.
+SIDE_BY_SIDE: list[Row] = [
+    (0, "SHARE CAPITAL AND RESERVES", "Share capital", "1,000"),
+    (1, NCA, "Property, plant and equipment", "2,000"),
+    (1, NCA, "Development and production assets", "1,500"),
+    (0, "SHARE CAPITAL AND RESERVES", "Unappropriated profit", "3,000"),
+    (0, "SHARE CAPITAL AND RESERVES", "", "4,000"),
+    (1, NCA, "", "3,500"),  # fixed assets: a partial sum of the section
+    (1, NCA, "Long term investments", "500"),
+    (1, NCA, "", "4,000"),
+    (0, NCL, "Deferred taxation", "700"),
+    (0, NCL, "Provision for decommissioning cost", "300"),
+    (0, NCL, "", "1,000"),
+    (1, CA, "Trade debts", "1,800"),
+    (0, CL, "Trade and other payables", "1,200"),
+    (1, CA, "Cash and bank balances", "500"),
+    (0, CL, "Unpaid dividend", "100"),
+    (0, CL, "", "1,300"),
+    (1, CA, "", "2,300"),
+    (0, CL, "TOTAL LIABILITIES", "2,300"),
+    (0, CL, "", "6,300"),
+    (1, CA, "", "6,300"),
+]
+
+
+def test_only_the_outer_of_two_totals_of_one_section_is_named() -> None:
+    candidates = _run(SIDE_BY_SIDE)
+    assert _by_value(candidates, "3,500").concept is None
+    assert "unmapped_label" in {i.code for i in _by_value(candidates, "3,500").issues}
+    four_thousands = {c.concept for c in candidates if c.original_value == "4,000"}
+    assert four_thousands == {"total_equity", "total_non_current_assets"}
+
+
+def test_side_totals_are_named_from_the_section_totals_they_add_up() -> None:
+    candidates = _run(SIDE_BY_SIDE)
+    named = sorted(
+        (c.original_value, c.concept)
+        for c in candidates
+        if c.mapping_method == "subtotal_arithmetic"
+    )
+    assert named == [
+        ("1,000", "total_non_current_liabilities"),
+        ("1,300", "total_current_liabilities"),
+        ("2,300", "total_current_assets"),
+        ("4,000", "total_equity"),
+        ("4,000", "total_non_current_assets"),
+        ("6,300", "total_assets"),
+        ("6,300", "total_equity_and_liabilities"),
+    ]
+    assets = [c for c in candidates if c.concept == "total_assets"]
+    assert assets[0].original_label == "[no label] total assets"
+    assert "total_non_current_assets + total_current_assets" in assets[0].issues[-1].message
+    results = {r.check: r.status for r in reconcile(candidates)}
+    assert results["balance_sheet_totals"] is CheckStatus.PASSED
+    assert results["balance_sheet_components"] is CheckStatus.PASSED
+
+
+def test_liabilities_sections_add_up_to_total_liabilities() -> None:
+    rows: list[Row] = [
+        (0, NCL, "Deferred taxation", "700"),
+        (0, NCL, "Provision for decommissioning cost", "300"),
+        (0, NCL, "", "1,000"),
+        (0, CL, "Trade and other payables", "1,200"),
+        (0, CL, "Unpaid dividend", "100"),
+        (0, CL, "", "1,300"),
+        (0, CL, "", "2,300"),
+    ]
+    assert _by_value(_run(rows), "2,300").concept == "total_liabilities"
+
+
+def test_a_sum_of_sections_that_proves_no_total_stays_unmapped() -> None:
+    rows: list[Row] = [
+        (0, EQUITY, "Share capital", "1,000"),
+        (0, EQUITY, "Unappropriated profit", "3,000"),
+        (0, EQUITY, "", "4,000"),
+        (0, NCL, "Deferred taxation", "700"),
+        (0, NCL, "Provision for decommissioning cost", "300"),
+        (0, NCL, "", "1,000"),
+        (0, NCL, "", "5,000"),  # equity + non-current liabilities is no line item
+    ]
+    assert _by_value(_run(rows), "5,000").concept is None

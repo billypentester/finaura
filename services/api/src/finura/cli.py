@@ -16,7 +16,7 @@ from pathlib import Path
 
 from sqlalchemy import select
 
-from finura import cli_review
+from finura import cli_reports, cli_review
 from finura.calculations import service as calculation_service
 from finura.calculations.definitions import MetricUnit
 from finura.calculations.engine import MetricStatus
@@ -274,6 +274,7 @@ def _build_parser() -> argparse.ArgumentParser:
     extract.add_argument("--ocr", action="store_true", help="enable OCR for pages without text")
 
     cli_review.register(commands)
+    cli_reports.register(commands)
 
     prices = commands.add_parser("prices", help="daily prices from the Sarmaaya API")
     prices.add_argument("--symbol", required=True, help="any PSX symbol, e.g. FFC")
@@ -313,6 +314,7 @@ COMMANDS: dict[str, Callable[[argparse.Namespace, Settings], int]] = {
     "extract": _extract,
     "candidates": _candidates,
     "review": cli_review.run,
+    "reports": cli_reports.run,
     "metrics": _metrics,
     "prices": _prices,
     "observations": _observations,

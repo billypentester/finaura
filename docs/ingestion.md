@@ -111,6 +111,33 @@ curl -s -H "Content-Type: application/json" \
 curl -s "$API/companies/FFC/facts?concept=revenue"
 ```
 
+## Option C: fetch reports announced on PSX
+
+Finura can find and fetch the financial-results PDFs FFC, EFERT, OGDC, MARI
+and PPL file with PSX. The announcements (title, date, period, PDF link) come
+from the owner's market database (`FINURA_MARKET_DATABASE_URL` and
+`FINURA_MARKET_DATABASE_CA` in `.env`); the PDFs from `dps.psx.com.pk`. See
+[source-policy.md](source-policy.md#psx_announcements-permitted-at-the-project-owners-direction-2026-11-14).
+
+```bash
+cd services/api
+# Lists every results announcement with a PDF, and the document already holding it
+uv run --env-file ../../.env python -m finura.cli reports discover --symbol EFERT
+# Downloads, registers and extracts the ones not stored yet; most PSX copies are scans
+uv run --env-file ../../.env python -m finura.cli reports fetch --symbol EFERT --ocr
+```
+
+- A report counts as stored when a document with the same link, or the same
+  company and period end, is registered. The owner's uploads of FFC's reports
+  are therefore not fetched again: the PSX copy is the same evidence.
+- Each report is registered on its own (`retrieved`, with its PSX link,
+  announcement date and period end), so one failure does not stop the others.
+  Identical bytes under another link are reported as `duplicate`.
+- The corroboration policy ([review.md](review.md#automatic-approval-by-corroboration))
+  runs after each extraction.
+- In the web app: company page, Evidence tab, "Find new reports". The API
+  container reads scans only when built and run with `FINURA_OCR_ENABLED=true`.
+
 ## What gets extracted
 
 - **Primary statements only**: financial position, profit or loss,
@@ -131,12 +158,12 @@ curl -s "$API/companies/FFC/facts?concept=revenue"
 | Concept | Exact match of the printed label against `normalization/taxonomy.py`, within the statement type. No fuzzy matching. Unlisted labels stay unmapped. |
 | Sign | `(1,234)` is −1,234. Labels whose wording carries the sign ("Net cash used in…", "Net decrease in…") are not mapped, because the printed number is positive. |
 | Nil | `-` is read as 0 with a `nil_value` warning. |
-| Scale and currency | From the table's unit line ("Rupees in thousand" gives PKR × 1,000). Per-share rows need their own unit on the row ("(Rupees)") and are never multiplied by the table's scale. |
-| Period | From the column heading. Duration columns must state their length ("Quarter ended", "Nine months ended", "Year ended") and an end date. Quarter = 3 months, half year and nine months = `year_to_date`, year = `annual`. Balance-sheet columns are instants. Opening and closing cash balances become instants. |
+| Scale and currency | From the table's unit line ("Rupees in thousand" gives PKR × 1,000), also when it is drawn inside a dash rule ("----(Rupees '000)----"). A unit line that states only a scale ("Amounts in thousand", as in EFERT's reports) is read in the company's reporting currency with a `currency_inferred` warning. Per-share rows need their own unit on the row ("(Rupees)") and are never multiplied by the table's scale. |
+| Period | From the column heading. Duration columns must state their length ("Quarter ended", "Nine months ended", "Year ended") and an end date ("September 30, 2026", "30 September 2026", or day-first numeric "30.09.2026" and "30-09-2026"). The day of a printed date is never a value, so "AS AT 30 SEPTEMBER 2026" stays a heading. A column headed only by a year ("2026", common in annual results) takes its month and day from the statement's title or "As at …" line, only when that states exactly one date (recorded as a `period_date_from_title` step). Quarter = 3 months, half year and nine months = `year_to_date`, year = `annual`. Balance-sheet columns are instants. Opening and closing cash balances become instants. |
 | Scope | From the heading: "unconsolidated" (also "standalone" or "separate") or "consolidated". If a heading states no scope **and** the same document labels other statements "consolidated" (FFC's interim reports do this), the unlabelled statements are read as unconsolidated with a `scope_inferred` warning the reviewer must acknowledge. Without labelled consolidated statements nothing is assumed. |
 | Sign rules | Labels whose wording states a direction ("Net cash used in…", "Net decrease in…") and always-outflow items (dividends paid, capital expenditure, taxes and finance cost paid) must be printed negative. Otherwise `sign_ambiguous` blocks the value. Signs are never flipped. |
-| Layout | Fragments printed with no gap are one token, so "9" + "5,293,909" is 95,293,909. Side-by-side balance sheets (liabilities left, assets right) are split into panels. Labels wrapped onto a lowercase continuation line are joined. Underline dashes outside any column, and a stray `=` between figures, are ignored. Each row records its panel and the section heading it sits under ("NON - CURRENT LIABILITIES"). |
-| Unlabelled totals | A balance-sheet figure printed without a label is named only when arithmetic proves it: it equals the sum of the rows directly above it in the same panel and column (nested totals first replace their rows; rounding of one unit per figure is tolerated), and "Total" + its section heading is a section total in the taxonomy (total equity, non-current and current assets, non-current and current liabilities, total liabilities). Side totals are never inferred. The candidate's label reads `[no label] total under '<heading>'` and carries a `subtotal_inferred` warning. A figure that does not add up stays unmapped. |
+| Layout | Fragments printed with no gap are one token, so "9" + "5,293,909" is 95,293,909. Side-by-side balance sheets (liabilities left, assets right) are split into panels. Labels wrapped onto a lowercase continuation line are joined. Underline dashes outside any column, and a stray `=` between figures, are ignored. Note references are recognised under every "Note" heading and, where the heading is unreadable (OGDC draws it inside a rule), as a column of nothing but small reference numbers left of the value columns. Each row records its panel and the section heading it sits under ("NON - CURRENT LIABILITIES"). |
+| Unlabelled totals | A balance-sheet figure printed without a label is named only when arithmetic proves it: it equals the sum of the rows directly above it in the same panel and column (nested totals first replace their rows; rounding of one unit per figure is tolerated), and "Total" + its section heading is a section total in the taxonomy (total equity, non-current and current assets, non-current and current liabilities, total liabilities). When a later figure of the same section adds up an earlier one (OGDC's fixed-assets subtotal inside non-current assets), only the outer one is the section total. A figure that adds up totals of different sections is named only when they prove it: non-current + current liabilities = total liabilities, non-current + current assets = total assets, equity + liabilities = total equity and liabilities. Headings never name those. The candidate's label reads `[no label] total under '<heading>'` (or `[no label] total assets`) and carries a `subtotal_inferred` warning. A figure that does not add up stays unmapped. |
 
 Every step is recorded in the candidate's `transformation` list.
 
@@ -160,13 +187,14 @@ rejected. Otherwise it is `pending_review`. **Warnings** must be acknowledged
 | `conflicting_values` | error | Another document, the same document or an approved fact reports a different value for the same item and period |
 | `reconciliation_failed` | error | Balance sheet or cash movement does not reconcile. A warning for gross profit and for total equity and liabilities = equity + liabilities sections, which an item printed between equity and liabilities can break |
 | `fact_contract_violation` | error | Fails the financial-fact contract (for example period length) |
-| `sign_ambiguous` | error | Outflow/decrease label but the value is printed without parentheses |
+| `sign_ambiguous` | error | Outflow/decrease label but the value is printed without parentheses, or revenue printed in parentheses (OCR can pair a revenue label with the next line's figures) |
 | `already_approved` | error | A re-extraction found an item already approved from this document |
 | `nil_value` | warning | A dash was read as 0 |
 | `scope_inferred` | warning | Unlabelled statement read as unconsolidated (see Scope above) |
 | `subtotal_inferred` | warning | A figure printed without a label was named a section total by arithmetic (see Unlabelled totals above). Check the total on the page |
 | `ocr_value` | warning | Read by OCR. Compare with the page image |
 | `fiscal_year_mismatch` | warning | Cumulative period does not start at the company's fiscal year start |
+| `currency_inferred` | warning | The unit line states only a scale ("Amounts in thousand"); the company's reporting currency was assumed |
 
 Conflicts are re-evaluated whenever evidence changes. Rejecting the wrong
 one of two conflicting values unblocks the other, and that re-evaluation is
@@ -241,11 +269,16 @@ Remaining blocks are deliberate:
 
 ## Known limitations
 
-- Layout reconstruction has been tested on synthetic PDFs and on these three
-  FFC reports. Other companies' layouts may expose new gaps.
-- Unlabelled totals are named only on balance sheets, and only section
-  totals. Unlabelled subtotals within a section (FFC's revenue reserves) stay
-  unmapped. OCR errors in a component stop the total from being named.
+- Layout reconstruction has been tested on synthetic PDFs, FFC's three
+  reports and the 13 PSX results reports of EFERT, OGDC, MARI and PPL
+  (extractor 0.4.0). OCR of scanned pages can still split a line so a label
+  meets the wrong figures (seen once, on PPL's December 2025 quarter); the
+  reconciliation checks, cross-report arithmetic and the revenue sign rule
+  catch the cases seen so far, but check OCR values against the page.
+- Unlabelled totals are named only on balance sheets: section totals, and
+  totals of sections their components prove. Unlabelled subtotals within a
+  section (FFC's revenue reserves, OGDC's fixed assets) stay unmapped. OCR
+  errors in a component stop the total from being named.
 - No reviewer override: a reviewer cannot correct a concept, period or unit.
   An imperfect candidate can only be rejected. Fix the extractor or taxonomy,
   then re-extract.

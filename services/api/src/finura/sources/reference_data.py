@@ -134,4 +134,22 @@ SOURCES: tuple[SourceSeed, ...] = (
         attribution="Financial data: PSX Terminal (psxterminal.com)",
         supported_data_types=("financial_statements",),
     ),
+    SourceSeed(
+        code="psx_announcements",
+        name="PSX company announcements (result PDFs)",
+        provider="Pakistan Stock Exchange Limited",
+        category=SourceCategory.COMPANY_DISCLOSURE,
+        access_method=AccessMethod.HTTP_DOCUMENT,
+        access_policy=AccessPolicy.PERMITTED,
+        base_url="https://dps.psx.com.pk/download/document/",
+        terms_url="https://dps.psx.com.pk",
+        terms_summary=(
+            "The financial-results PDFs companies file with PSX (the same documents as their "
+            "published reports). Links come from the owner's market database. The PSX terms "
+            "restrict automated use; the project owner accepted that (2026-11-14). "
+            "dps.psx.com.pk publishes no robots.txt. Downloaded one at a time, only when asked."
+        ),
+        attribution="Pakistan Stock Exchange Limited",
+        supported_data_types=("financial_statements",),
+    ),
 )

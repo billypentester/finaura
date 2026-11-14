@@ -22,6 +22,9 @@ _MONTH = "|".join(sorted(_MONTHS, key=len, reverse=True))
 # OCR sometimes drops the space between month and day ("September30, 2026").
 _MONTH_DAY_YEAR = re.compile(rf"\b({_MONTH})\.?\s*(\d{{1,2}}),?\s+((?:19|20)\d{{2}})\b", re.I)
 _DAY_MONTH_YEAR = re.compile(rf"\b(\d{{1,2}})\s+({_MONTH})\.?,?\s+((?:19|20)\d{{2}})\b", re.I)
+# "30.09.2026", "30-06-2026": Pakistani filings print numeric dates day first.
+_YEAR = re.compile(r"\b((?:19|20)\d{2})\b")
+_NUMERIC_DATE = re.compile(r"\b(\d{1,2})([.-])(\d{1,2})\2((?:19|20)\d{2})\b")
 
 # "three months", "three month period", "three-month", "3 months".
 _DURATIONS: tuple[tuple[re.Pattern[str], int], ...] = (
@@ -48,6 +51,8 @@ class ColumnPeriod:
     months: int | None
     length_from_title: bool = False
     """The column heading gave only a date; the length is the one the title states."""
+    date_from_title: bool = False
+    """The column heading gave only a year; the month and day are the title's."""
 
 
 def _dates(text: str) -> set[date]:
@@ -56,6 +61,8 @@ def _dates(text: str) -> set[date]:
         found.add(_make_date(int(year), _MONTHS[month.lower()], int(day)))
     for day, month, year in _DAY_MONTH_YEAR.findall(text):
         found.add(_make_date(int(year), _MONTHS[month.lower()], int(day)))
+    for day, _, month, year in _NUMERIC_DATE.findall(text):
+        found.add(_make_date(int(year), int(month), int(day)))
     return found
 
 
@@ -97,14 +104,30 @@ def _title_length(title: str | None, end: date) -> int | None:
     return next(iter(lengths))
 
 
+def _date_from_title(header: str, title: str | None) -> date | None:
+    """A column headed only by a year ("2026") under a title stating one date
+    ("for the year ended June 30, 2026"): that day and month in the column's year."""
+    if not title:
+        return None
+    years, dates = set(_YEAR.findall(header)), _dates(title)
+    if len(years) != 1 or len(dates) != 1:
+        return None
+    stated = next(iter(dates))
+    return _make_date(int(years.pop()), stated.month, stated.day)
+
+
 def parse_column_period(
     header: str, statement_type: StatementType, *, title: str | None = None
 ) -> ColumnPeriod:
     if not header.strip():
         raise AmbiguousPeriodError("the value is not under any column heading")
     dates = _dates(header)
+    date_from_title = False
     if not dates:
-        raise AmbiguousPeriodError(f"no date found in column heading '{header}'")
+        from_title_date = _date_from_title(header, title)
+        if from_title_date is None:
+            raise AmbiguousPeriodError(f"no date found in column heading '{header}'")
+        dates, date_from_title = {from_title_date}, True
     if len(dates) > 1:
         raise AmbiguousPeriodError(f"more than one date in column heading '{header}'")
     end = dates.pop()
@@ -115,7 +138,7 @@ def parse_column_period(
             raise AmbiguousPeriodError(
                 f"balance-sheet column heading '{header}' describes a duration"
             )
-        return ColumnPeriod(PeriodType.INSTANT, None, end, None)
+        return ColumnPeriod(PeriodType.INSTANT, None, end, None, date_from_title=date_from_title)
 
     from_title = False
     if not durations:
@@ -129,4 +152,6 @@ def parse_column_period(
     period_type = {3: PeriodType.QUARTER, 12: PeriodType.ANNUAL}.get(
         months, PeriodType.YEAR_TO_DATE
     )
-    return ColumnPeriod(period_type, months_before(end, months), end, months, from_title)
+    return ColumnPeriod(
+        period_type, months_before(end, months), end, months, from_title, date_from_title
+    )

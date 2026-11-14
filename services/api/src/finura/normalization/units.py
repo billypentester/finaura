@@ -16,16 +16,26 @@ _SCALES: tuple[tuple[re.Pattern[str], Decimal], ...] = (
 class Unit:
     currency: str
     scale: Decimal
+    currency_stated: bool = True
+    """False when the declaration states only a scale and the currency was assumed."""
 
 
-def parse_unit_declaration(text: str | None) -> Unit | None:
-    """``Rupees in thousand`` -> PKR x 1000; ``(Rupees)`` -> PKR x 1; else ``None``."""
-    if not text or not _CURRENCY.search(text):
+def parse_unit_declaration(text: str | None, *, assumed_currency: str | None = None) -> Unit | None:
+    """``Rupees in thousand`` -> PKR x 1000; ``(Rupees)`` -> PKR x 1; else ``None``.
+
+    A declaration that states a scale but no currency ("Amounts in thousand") is
+    read in ``assumed_currency`` when one is given, and marked as assumed.
+    """
+    if not text:
         return None
     scales = {scale for pattern, scale in _SCALES if pattern.search(text)}
     if len(scales) > 1:
         return None
-    return Unit(currency="PKR", scale=scales.pop() if scales else Decimal(1))
+    if _CURRENCY.search(text):
+        return Unit(currency="PKR", scale=scales.pop() if scales else Decimal(1))
+    if scales and assumed_currency:
+        return Unit(currency=assumed_currency, scale=scales.pop(), currency_stated=False)
+    return None
 
 
 def row_currency_marker(label: str) -> Unit | None:

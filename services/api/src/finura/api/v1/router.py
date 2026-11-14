@@ -10,6 +10,7 @@ from finura.api.v1 import (
     ingestion,
     observations,
     prices,
+    reports,
     review_batches,
 )
 
@@ -28,3 +29,4 @@ api_router.include_router(review_batches.router)
 api_router.include_router(calculations.router)
 api_router.include_router(prices.router)
 api_router.include_router(observations.router)
+api_router.include_router(reports.router)

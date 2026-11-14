@@ -33,6 +33,7 @@ apps/web  (Next.js, port 3000) ──HTTP/JSON──▶  services/api  (FastAPI,
 | `validation/` | Issues and severities, batch validation (provenance, identity, periods, duplicates, fact contract), statement reconciliation |
 | `calculations/` | Metric definitions (formulas as data), the deterministic engine over verified facts, and stored calculation runs |
 | `ingestion/` | Content-addressed document storage, registration, ingestion jobs, candidate facts, cross-document conflict state, reviewer decisions, automatic approval by corroboration |
+| `reports/` | Finding results reports: read-only market-database adapter (announcements and PSX PDF links) and download, register and queue extraction |
 | `main.py`, `cli.py` | App factory, and operational commands (`seed`, `openapi`, `ingest`, `candidates`, `recover-jobs`) |
 
 Conventions:

@@ -34,7 +34,9 @@ _CONSOLIDATED = re.compile(r"(?<!un)(?<!un-)\bconsolidated\b")
 
 _UNIT_DECLARATION = re.compile(
     r"\(?\s*(?:amounts?\s+in\s+)?\b(?:rupees|rs|pkr)\b\.?\s*(?:in\s*)?"
-    r"(?:'?\s*000'?|thousands?|millions?|mn|billions?)?\s*\)?",
+    r"(?:'?\s*000'?|thousands?|millions?|mn|billions?)?\s*\)?"
+    # A scale without a currency: "(Amounts in thousand)".
+    r"|\(?\s*\bamounts?\s+in\s+(?:'?\s*000'?|thousands?|millions?|billions?)\b\)?",
     re.IGNORECASE,
 )
 _SCALED_UNIT = re.compile(r"'?\s*000|thousand|million|\bmn\b|billion", re.IGNORECASE)

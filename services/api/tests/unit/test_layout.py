@@ -298,3 +298,49 @@ def test_a_stray_equals_sign_between_figures_is_ignored() -> None:
         ("Deposits and prepayments", "1,773"),
         ("Deposits and prepayments", "1,515"),
     ]
+
+
+def test_day_first_dates_a_ruled_unit_line_and_unheaded_notes() -> None:
+    # OGDC-style: "AS AT 30 SEPTEMBER 2026", day-first column dates, the unit inside
+    # a dash rule with a mangled "Note" heading, and note numbers in their own column.
+    words = _line(
+        40,
+        ("STATEMENT", 44, 110),
+        ("OF", 113, 125),
+        ("FINANCIAL", 128, 180),
+        ("POSITION", 183, 230),
+    )
+    words += _line(
+        50,
+        ("AS", 44, 55),
+        ("AT", 57, 69),
+        ("30", 71, 79),
+        ("SEPTEMBER", 81, 133),
+        ("2026", 136, 153),
+    )
+    words += _line(
+        60, ("30", 284, 292), ("September", 295, 333), ("30", 363, 371), ("June", 373, 391)
+    )
+    words += _line(70, ("2026", 304, 321), ("2026", 368, 385))
+    words += _line(80, ("--------N---o-t-e------(Rupees", 50, 350), ("'000)----------", 352, 400))
+    words += _line(
+        90, ("Share", 44, 63), ("capital", 65, 87), ("43,009", 300, 338), ("43,009", 364, 402)
+    )
+    words += _line(
+        100, ("Reserves", 44, 74), ("4", 267, 271), ("35,210", 300, 338), ("35,293", 364, 402)
+    )
+    words += _line(
+        110, ("Provisions", 44, 80), ("5", 267, 271), ("62,186", 300, 338), ("60,720", 364, 402)
+    )
+
+    (table,) = parse_statement_tables(2, words)
+
+    assert table.unit_text == "(Rupees '000)"
+    assert [(c.label, c.value_text, c.column_header, c.note_reference) for c in table.cells] == [
+        ("Share capital", "43,009", "30 September 2026", None),
+        ("Share capital", "43,009", "30 June 2026", None),
+        ("Reserves", "35,210", "30 September 2026", "4"),
+        ("Reserves", "35,293", "30 June 2026", "4"),
+        ("Provisions", "62,186", "30 September 2026", "5"),
+        ("Provisions", "60,720", "30 June 2026", "5"),
+    ]

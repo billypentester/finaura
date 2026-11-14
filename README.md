@@ -6,7 +6,8 @@ traceable analysis built from official financial statements, deterministic
 calculations, a transparent valuation and a plain-English explanation.
 
 **Current status: Phase 3 (financial engine) is in progress.** You can
-register a financial-statement PDF, extract its statements into candidate facts
+register a financial-statement PDF (or fetch the results reports FFC, EFERT,
+OGDC, MARI and PPL file with PSX), extract its statements into candidate facts
 with page-level provenance, review them into verified facts (values another
 official report confirms are approved automatically), calculate metrics
 from those facts, and store daily market prices. All of it is available in the
@@ -24,7 +25,7 @@ follow-up questions) are **not built yet**. See [docs/progress.md](docs/progress
 - [Financial calculations](docs/calculations.md): metrics from verified facts, rules and formulas
 - [Source policy](docs/source-policy.md): which sources may be used, and why
 - [Progress](docs/progress.md): what works today
-- [Pending work](docs/pending.md): what is left, in order, starting with step 3 (reports for all five companies)
+- [Pending work](docs/pending.md): what is left, in order, starting with step 3 follow-ups (older reports) and step 4 (dividends)
 
 ## Prerequisites
 

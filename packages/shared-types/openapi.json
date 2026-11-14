@@ -1,6 +1,48 @@
 {
   "components": {
     "schemas": {
+      "AnnouncementRead": {
+        "properties": {
+          "pdf_url": {
+            "title": "Pdf Url",
+            "type": "string"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "posted_on": {
+            "format": "date",
+            "title": "Posted On",
+            "type": "string"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference",
+          "title",
+          "posted_on",
+          "period_end",
+          "pdf_url"
+        ],
+        "title": "AnnouncementRead",
+        "type": "object"
+      },
       "ApproveRequest": {
         "properties": {
           "acknowledge_warnings": {
@@ -1835,6 +1877,90 @@
         "title": "FactVerificationEventRead",
         "type": "object"
       },
+      "FetchOutcome": {
+        "enum": [
+          "registered",
+          "duplicate",
+          "failed"
+        ],
+        "title": "FetchOutcome",
+        "type": "string"
+      },
+      "FetchResult": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FetchedReportRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "items"
+        ],
+        "title": "FetchResult",
+        "type": "object"
+      },
+      "FetchedReportRead": {
+        "properties": {
+          "announcement": {
+            "$ref": "#/components/schemas/AnnouncementRead"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/FetchOutcome"
+          }
+        },
+        "required": [
+          "announcement",
+          "outcome",
+          "document_id",
+          "job_id",
+          "message"
+        ],
+        "title": "FetchedReportRead",
+        "type": "object"
+      },
       "FinancialFactRead": {
         "properties": {
           "company_id": {
@@ -3126,6 +3252,57 @@
           "reason"
         ],
         "title": "RejectRequest",
+        "type": "object"
+      },
+      "ReportList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReportRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "source",
+          "items"
+        ],
+        "title": "ReportList",
+        "type": "object"
+      },
+      "ReportRead": {
+        "properties": {
+          "announcement": {
+            "$ref": "#/components/schemas/AnnouncementRead"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          }
+        },
+        "required": [
+          "announcement",
+          "document_id"
+        ],
+        "title": "ReportRead",
         "type": "object"
       },
       "ResolutionStatus": {
@@ -4791,6 +4968,132 @@
         "summary": "Refresh Prices",
         "tags": [
           "prices"
+        ]
+      }
+    },
+    "/api/v1/companies/{symbol}/reports": {
+      "get": {
+        "description": "Results announcements with a PDF, oldest first, and the document holding each.",
+        "operationId": "list_reports_api_v1_companies__symbol__reports_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "title": "Symbol",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "List Reports",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/companies/{symbol}/reports/fetch": {
+      "post": {
+        "description": "Download and register every report not stored yet, and queue its extraction.\n\nScanned reports need OCR (``FINURA_OCR_ENABLED``); without it their pages\nare reported as unread.",
+        "operationId": "fetch_reports_api_v1_companies__symbol__reports_fetch_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "title": "Symbol",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FetchResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Fetch Reports",
+        "tags": [
+          "reports"
         ]
       }
     },

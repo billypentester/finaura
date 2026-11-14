@@ -54,6 +54,8 @@ class Concept:
     Accepted only when the value is printed negative as well."""
     outflow: bool = False
     """Always a payment (dividends paid, capital expenditure): must be printed negative."""
+    inflow: bool = False
+    """Never negative (revenue): a value printed negative belongs to another line."""
 
 
 def normalize_label(label: str) -> str:
@@ -92,6 +94,7 @@ CONCEPTS: tuple[Concept, ...] = (
             "turnover - net",
             "net turnover",
         ),
+        inflow=True,
     ),
     Concept("cost_of_sales", _PL, _MONEY, _FLOW, ("cost of sales", "cost of goods sold")),
     Concept(
@@ -103,6 +106,7 @@ CONCEPTS: tuple[Concept, ...] = (
             "share of profit of associates",
             "share of profit of associates and joint venture",
             "share of profit of associates and joint ventures",
+            "share of profit in associates - net of taxation",
         ),
     ),
     Concept("gross_profit", _PL, _MONEY, _FLOW, ("gross profit",)),
@@ -123,9 +127,32 @@ CONCEPTS: tuple[Concept, ...] = (
         _PL,
         _MONEY,
         _FLOW,
-        ("administrative expenses", "general and administrative expenses"),
+        (
+            "administrative expenses",
+            "general and administrative expenses",
+            "general and administration expenses",
+        ),
     ),
     Concept("other_income", _PL, _MONEY, _FLOW, ("other income",)),
+    Concept("finance_and_other_income", _PL, _MONEY, _FLOW, ("finance and other income",)),
+    # Exploration and production companies (OGDC, MARI, PPL).
+    Concept("royalty", _PL, _MONEY, _FLOW, ("royalty",)),
+    Concept("operating_expenses", _PL, _MONEY, _FLOW, ("operating expenses",)),
+    Concept("transportation_charges", _PL, _MONEY, _FLOW, ("transportation charges",)),
+    Concept(
+        "exploration_expenditure",
+        _PL,
+        _MONEY,
+        _FLOW,
+        ("exploration and prospecting expenditure",),
+    ),
+    Concept(
+        "workers_profit_participation_fund",
+        _PL,
+        _MONEY,
+        _FLOW,
+        ("workers' profit participation fund",),
+    ),
     Concept("other_expenses", _PL, _MONEY, _FLOW, ("other expenses", "other operating expenses")),
     Concept(
         "finance_costs",
@@ -149,6 +176,7 @@ CONCEPTS: tuple[Concept, ...] = (
         _FLOW,
         (
             "profit before income tax and final tax",
+            "profit before income tax and final taxes",
             "profit before levies and income tax",
             "profit before levy and income tax",
         ),
@@ -176,6 +204,7 @@ CONCEPTS: tuple[Concept, ...] = (
             "profit after taxation",
             "profit after tax",
             "profit for the period",
+            "profit for the quarter",
             "profit for the year",
             "net profit for the period",
             "net profit for the year",
@@ -211,6 +240,7 @@ CONCEPTS: tuple[Concept, ...] = (
         (
             "total comprehensive income",
             "total comprehensive income for the period",
+            "total comprehensive income for the quarter",
             "total comprehensive income for the year",
         ),
     ),
@@ -244,8 +274,31 @@ CONCEPTS: tuple[Concept, ...] = (
             "issued, subscribed and paid-up capital",
         ),
     ),
+    Concept("reserves", _FP, _MONEY, _BALANCE, ("reserves",)),
     Concept(
         "property_plant_and_equipment", _FP, _MONEY, _BALANCE, ("property, plant and equipment",)
+    ),
+    Concept(
+        "development_and_production_assets",
+        _FP,
+        _MONEY,
+        _BALANCE,
+        ("development and production assets",),
+    ),
+    Concept(
+        "exploration_and_evaluation_assets",
+        _FP,
+        _MONEY,
+        _BALANCE,
+        ("exploration and evaluation assets",),
+    ),
+    Concept("deferred_employee_benefits", _FP, _MONEY, _BALANCE, ("deferred employee benefits",)),
+    Concept(
+        "provision_for_decommissioning_cost",
+        _FP,
+        _MONEY,
+        _BALANCE,
+        ("provision for decommissioning cost",),
     ),
     Concept("stock_in_trade", _FP, _MONEY, _BALANCE, ("stock in trade", "stock-in-trade")),
     Concept("trade_debts", _FP, _MONEY, _BALANCE, ("trade debts", "trade receivables")),
@@ -298,7 +351,7 @@ CONCEPTS: tuple[Concept, ...] = (
         _FP,
         _MONEY,
         _BALANCE,
-        ("stores, spares and loose tools",),
+        ("stores, spares and loose tools", "stores, spare parts and loose tools"),
     ),
     Concept("unappropriated_profit", _FP, _MONEY, _BALANCE, ("unappropriated profit",)),
     Concept(
@@ -365,6 +418,7 @@ CONCEPTS: tuple[Concept, ...] = (
         (
             "effect of exchange rate changes",
             "effect of exchange rate changes on cash and cash equivalents",
+            "effect of movements in exchange rate on cash and cash equivalents",
         ),
     ),
     Concept(
@@ -431,6 +485,7 @@ CONCEPTS: tuple[Concept, ...] = (
         PeriodNature.OPENING_BALANCE,
         (
             "cash and cash equivalents at beginning of the period",
+            "cash and cash equivalents at beginning of the quarter",
             "cash and cash equivalents at the beginning of the period",
             "cash and cash equivalents at beginning of the year",
             "cash and cash equivalents at the beginning of the year",
@@ -443,12 +498,15 @@ CONCEPTS: tuple[Concept, ...] = (
         PeriodNature.CLOSING_BALANCE,
         (
             "cash and cash equivalents at end of the period",
+            "cash and cash equivalents at end of the quarter",
             "cash and cash equivalents at the end of the period",
             "cash and cash equivalents at end of the year",
             "cash and cash equivalents at the end of the year",
         ),
     ),
 )
+
+CONCEPTS_BY_KEY: dict[str, Concept] = {concept.key: concept for concept in CONCEPTS}
 
 _INDEX: dict[tuple[StatementType, str], Concept] = {}
 _NEGATIVE_WORDING: set[tuple[StatementType, str]] = set()

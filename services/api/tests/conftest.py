@@ -109,6 +109,9 @@ def unit_settings(storage_dir: Path) -> Settings:
         # Tests of manual review expect nothing to be approved on ingestion;
         # tests of the corroboration policy turn it on.
         auto_approval_enabled=False,
+        # Never the owner's market database, even when .env is loaded into the environment.
+        market_database_url=None,
+        market_database_ca=None,
     )
 
 

@@ -118,6 +118,13 @@ class DocumentRegistration:
     usage_restrictions: str | None = None
 
 
+_ORIGINS = {
+    SourceCategory.TEST_FIXTURE: DocumentOrigin.FIXTURE,
+    SourceCategory.MANUAL_UPLOAD: DocumentOrigin.UPLOADED,
+}
+"""Documents from any other source were retrieved by Finura."""
+
+
 def document_store(settings: Settings) -> DocumentStore:
     return DocumentStore(settings.validated_storage_dir())
 
@@ -150,11 +157,7 @@ def register_document(
         source_id=source.id,
         company_id=company.id,
         document_type=registration.document_type,
-        origin=(
-            DocumentOrigin.FIXTURE
-            if source.category is SourceCategory.TEST_FIXTURE
-            else DocumentOrigin.UPLOADED
-        ),
+        origin=_ORIGINS.get(source.category, DocumentOrigin.RETRIEVED),
         title=registration.title,
         source_url=registration.source_url,
         original_filename=registration.original_filename,
@@ -457,7 +460,13 @@ def _store_results(session: Session, job_id: uuid.UUID, extracted: ExtractedDocu
         )
         for table in page.tables:
             cells = [
-                normalize_cell(cell, table, method=method, scope_fallback=scope_fallback)
+                normalize_cell(
+                    cell,
+                    table,
+                    method=method,
+                    scope_fallback=scope_fallback,
+                    reporting_currency=company.reporting_currency,
+                )
                 for cell in table.cells
             ]
             identify_subtotals(table, cells)

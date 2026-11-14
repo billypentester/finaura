@@ -161,6 +161,14 @@ def test_outflow_printed_positive_is_sign_ambiguous() -> None:
     assert negative.normalized_value == Decimal(-15_000_000)
 
 
+def test_revenue_printed_negative_is_sign_ambiguous() -> None:
+    # OCR can pair a revenue label with the expense figures of the next line.
+    negative = _normalize("Revenue", "(16,090)", NINE_MONTHS)
+    positive = _normalize("Revenue", "16,090", NINE_MONTHS)
+    assert "sign_ambiguous" in _codes(negative)
+    assert "sign_ambiguous" not in _codes(positive)
+
+
 def test_missing_scope_is_inferred_only_with_document_evidence() -> None:
     inferred = normalize_cell(
         _cell("Turnover - net", "40,000"),

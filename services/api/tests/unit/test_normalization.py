@@ -251,3 +251,73 @@ def test_concept_keys_satisfy_the_fact_contract() -> None:
     pattern = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$")
     assert all(pattern.match(c.key) for c in CONCEPTS)
     assert len({c.key for c in CONCEPTS}) == len(CONCEPTS)
+
+
+@pytest.mark.parametrize(
+    "header", ["Three months period ended 30.09.2026", "Quarter ended 30-09-2026"]
+)
+def test_numeric_dates_are_read_day_first(header: str) -> None:
+    period = parse_column_period(header, StatementType.PROFIT_OR_LOSS)
+    assert (period.period_type, period.start, period.end) == (
+        PeriodType.QUARTER,
+        date(2026, 7, 1),
+        date(2026, 9, 30),
+    )
+
+
+def test_an_impossible_numeric_date_is_refused() -> None:
+    with pytest.raises(AmbiguousPeriodError):
+        parse_column_period("(Audited) 31.06.2026", StatementType.FINANCIAL_POSITION)
+
+
+def test_a_scale_without_a_currency_needs_an_assumed_currency() -> None:
+    assert parse_unit_declaration("(Amounts in thousand)") is None
+    unit = parse_unit_declaration("(Amounts in thousand)", assumed_currency="PKR")
+    assert unit is not None
+    assert (unit.currency, unit.scale, unit.currency_stated) == ("PKR", Decimal(1000), False)
+    stated = parse_unit_declaration("(Rupees in thousand)", assumed_currency="USD")
+    assert stated is not None
+    assert (stated.currency, stated.currency_stated) == ("PKR", True)
+    # A currency is only ever assumed for a stated scale.
+    assert parse_unit_declaration("(Amounts)", assumed_currency="PKR") is None
+
+
+def test_a_year_only_column_takes_its_day_and_month_from_the_title() -> None:
+    title = "STATEMENT OF PROFIT OR LOSS FOR THE YEAR ENDED JUNE 30, 2026"
+    current = parse_column_period("2026", StatementType.PROFIT_OR_LOSS, title=title)
+    prior = parse_column_period("2025", StatementType.PROFIT_OR_LOSS, title=title)
+    assert (current.period_type, current.start, current.end) == (
+        PeriodType.ANNUAL,
+        date(2025, 7, 1),
+        date(2026, 6, 30),
+    )
+    assert prior.end == date(2025, 6, 30)
+    assert current.date_from_title
+    assert current.length_from_title
+    position = parse_column_period(
+        "2025", StatementType.FINANCIAL_POSITION, title="AS AT JUNE 30, 2026"
+    )
+    assert (position.period_type, position.end) == (PeriodType.INSTANT, date(2025, 6, 30))
+
+
+@pytest.mark.parametrize(
+    ("header", "title"),
+    [
+        ("2026", None),
+        ("2026", "STATEMENT OF PROFIT OR LOSS"),  # the title states no date
+        ("2026 2025", "FOR THE YEAR ENDED JUNE 30, 2026"),  # two years in one heading
+        ("2026", "AS AT JUNE 30, 2026 AND DECEMBER 31, 2025"),  # two dates in the title
+        ("Note", "FOR THE YEAR ENDED JUNE 30, 2026"),
+    ],
+)
+def test_a_year_only_column_needs_one_year_and_one_title_date(
+    header: str, title: str | None
+) -> None:
+    with pytest.raises(AmbiguousPeriodError):
+        parse_column_period(header, StatementType.FINANCIAL_POSITION, title=title)
+
+
+def test_revenue_is_never_negative() -> None:
+    (revenue,) = [c for c in CONCEPTS if c.key == "revenue"]
+    assert revenue.inflow
+    assert not any(c.inflow and c.outflow for c in CONCEPTS)

@@ -86,6 +86,17 @@ class Settings(BaseSettings):
     external_data_timeout_seconds: float = Field(default=30.0, gt=0, le=120)
     external_data_retries: int = Field(default=2, ge=0, le=5)
 
+    # The owner's market database (read-only; reports/market_database.py): result
+    # announcements with links to the PSX PDFs. TLS is verified against this CA.
+    market_database_url: SecretStr | None = Field(
+        default=None, description="e.g. mysql://finura_ro:pass@host:port/market"
+    )
+    market_database_ca: Path | None = None
+    market_database_timeout_seconds: int = Field(default=20, ge=1, le=120)
+    # Report PDFs are only downloaded from here, whatever link the database holds.
+    psx_documents_url_prefix: str = "https://dps.psx.com.pk/download/document/"
+    report_download_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
+
     @property
     def is_production(self) -> bool:
         return self.environment is Environment.PRODUCTION
@@ -102,6 +113,17 @@ class Settings(BaseSettings):
         raw = self.database_url.get_secret_value()
         _POSTGRES_DSN.validate_python(raw)
         return raw
+
+    def validated_market_database(self) -> tuple[str, Path]:
+        """Return the market database URL and its CA file; both are required."""
+        url = self.market_database_url.get_secret_value() if self.market_database_url else ""
+        if not url:
+            raise ConfigurationError("FINURA_MARKET_DATABASE_URL is not set")
+        if self.market_database_ca is None or not self.market_database_ca.is_file():
+            raise ConfigurationError(
+                "FINURA_MARKET_DATABASE_CA must name the database's CA certificate file"
+            )
+        return url, self.market_database_ca
 
     def validated_storage_dir(self) -> Path:
         """Return the document storage directory, creating it if needed."""

@@ -30,8 +30,13 @@ services:
       FINURA_CORS_ALLOWED_ORIGINS: '["http://localhost:3000","http://127.0.0.1:3000"]'
       FINURA_OPERATOR_NAME: ${FINURA_OPERATOR_NAME:-owner}
       FINURA_OCR_ENABLED: ${FINURA_OCR_ENABLED:-false}
+      # The owner's market database (finding results reports); optional.
+      FINURA_MARKET_DATABASE_URL: ${FINURA_MARKET_DATABASE_URL:-}
+      FINURA_MARKET_DATABASE_CA: /app/certs/market-ca.pem
     volumes:
       - document-storage:/app/storage
+      # storage/certs is git-ignored and not in the image; without a CA the API says so.
+      - ${FINURA_MARKET_DATABASE_CA:-/dev/null}:/app/certs/market-ca.pem:ro
     depends_on:
       db:
         condition: service_healthy

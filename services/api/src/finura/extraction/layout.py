@@ -48,13 +48,18 @@ _DASH = re.compile(r"^[-\u2013\u2014]+$")
 _YEAR = re.compile(r"^\(?(?:19|20)\d{2}\)?$")
 _CONTAINS_YEAR = re.compile(r"(?:19|20)\d{2}")
 _NOTE_HEADER = re.compile(r"^notes?$", re.IGNORECASE)
-_PERIOD_LINE = re.compile(r"^\s*for the\b.*\bended\b", re.IGNORECASE)
+_RULE = re.compile(r"-{5,}")
+_PERIOD_LINE = re.compile(r"^\s*(?:for the\b.*\bended\b|as (?:at|on)\b)", re.IGNORECASE)
 _PERIOD_HINT = re.compile(
     r"\b(?:ended|months?|quarter|year|audited|un-?audited|"
     r"jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*|\b(?:19|20)\d{2}\b",
     re.IGNORECASE,
 )
 _NOTE_REFERENCE = re.compile(r"^\d{1,2}(?:\.\d{1,2})*$")
+_MONTH_WORD = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?"
+# The day of a printed date ("30 September 2026", "September 30, 2026") is not a value.
+_DAY_BEFORE_MONTH = re.compile(rf"\b\d{{1,2}}\s+(?={_MONTH_WORD}(?:\s|$))", re.IGNORECASE)
+_DAY_AFTER_MONTH = re.compile(rf"\b({_MONTH_WORD})\s+\d{{1,2}}\b(?![,.]?\d)", re.IGNORECASE)
 _STRAY_MARKS = frozenset({"="})
 """Glyphs printed between figures (FFC's "1,773,032 = 1,515,730") that are neither."""
 _TABLE_END = re.compile(
@@ -149,9 +154,16 @@ def _value_candidates(line: Line) -> list[Word]:
 
 
 def _is_data_line(line: Line) -> bool:
-    """A line with at least one value that is not a bare year or a unit declaration."""
-    tokens = without_unit_declarations(line.text).split()
-    return any(is_value_token(t) and not _YEAR.match(t) for t in tokens)
+    """A line with at least one value that is not a bare year, the day of a date or a
+    unit declaration."""
+    text = _DAY_AFTER_MONTH.sub(r"\1", _DAY_BEFORE_MONTH.sub("", line.text))
+    stripped = without_unit_declarations(text)
+    # Dashes around a unit declaration ("----(Rupees '000)----") are a rule, not nil values.
+    unit_line = stripped != text
+    return any(
+        is_value_token(t) and not _YEAR.match(t) and not (unit_line and _DASH.match(t))
+        for t in stripped.split()
+    )
 
 
 @dataclass
@@ -243,8 +255,8 @@ def _column_headers(header_lines: list[Line], columns: list[_Column]) -> list[st
             text = " ".join(w.text for w in phrase)
             if x1 < table_left - PHRASE_GAP:
                 continue  # left of the value columns: a label-area heading
-            if find_unit_declaration([text]) == text.strip(" -"):
-                continue  # the table's unit line, not a period heading
+            if find_unit_declaration([text]) == text.strip(" -") or _RULE.search(text):
+                continue  # the table's unit line or a rule drawn with dashes, not a heading
             overlapping = [
                 i for i, c in enumerate(columns) if x0 <= c.right + 2 and x1 >= c.left - 2
             ]
@@ -333,13 +345,9 @@ def _parse_segment(
         )
         return table(())
 
-    note_right = _note_header_right_edge(header_lines)
-    value_tokens = [
-        w
-        for line in data_lines
-        for w in _value_candidates(line)
-        if not _is_note_reference(w, note_right)
-    ]
+    candidates = [w for line in data_lines for w in _value_candidates(line)]
+    note_edges = _note_edges(header_lines, candidates)
+    value_tokens = [w for w in candidates if not _is_note_reference(w, note_edges)]
     columns = _cluster_columns(value_tokens)
     if not columns:
         warnings.append(f"page {page_number}: no value columns found under '{title.text}'")
@@ -352,7 +360,7 @@ def _parse_segment(
     )
     boundaries = _panel_boundaries(data_lines, columns)
     cells: list[ExtractedCell] = []
-    grid = _Grid(page_number, title, columns, headers, note_right)
+    grid = _Grid(page_number, title, columns, headers, note_edges)
     panels = [_PanelState() for _ in range(len(boundaries) + 1)]
     for line in _headings_above_rows(header_lines):
         for panel, words in enumerate(_split_panels(line, boundaries)):
@@ -375,7 +383,7 @@ class _Grid:
     title: Line
     columns: list[_Column]
     headers: list[str]
-    note_right: float | None
+    note_edges: tuple[float, ...]
 
 
 def _headings_above_rows(header_lines: list[Line]) -> list[Line]:
@@ -425,7 +433,7 @@ def _panel_cells(
     values: list[tuple[Word, int | None]] = []
     for token in tail:
         column = _nearest_column(token, grid.columns)
-        if _is_note_reference(token, grid.note_right):
+        if _is_note_reference(token, grid.note_edges):
             note_reference = token.text
         elif column is None and _DASH.match(token.text):
             continue  # a rule line under a total, not a nil value: nil dashes sit in a column
@@ -449,18 +457,31 @@ def _panel_cells(
     ]
 
 
-def _note_header_right_edge(header_lines: list[Line]) -> float | None:
-    for line in header_lines:
-        for word in line.words:
-            if _NOTE_HEADER.match(word.text):
-                return word.x1
-    return None
+def _note_edges(header_lines: list[Line], candidates: list[Word]) -> tuple[float, ...]:
+    """Right edges of the note-reference columns.
+
+    Each "Note" heading marks one (a side-by-side balance sheet has one per
+    panel). So does a column of nothing but small reference numbers ("4", "17",
+    "5.1") with value columns to its right, which covers headings drawn inside
+    a rule ("N---o-t-e") or printed off the column.
+    """
+    edges = [
+        word.x1 for line in header_lines for word in line.words if _NOTE_HEADER.match(word.text)
+    ]
+    columns = _cluster_columns(candidates)
+    for index, column in enumerate(columns):
+        members = [w for w in candidates if _nearest_column(w, [column]) is not None]
+        if (
+            index + 1 < len(columns)
+            and members
+            and all(_NOTE_REFERENCE.match(w.text) for w in members)
+        ):
+            edges.append(column.right)
+    return tuple(edges)
 
 
-def _is_note_reference(token: Word, note_right: float | None) -> bool:
-    """A small number printed under the "Note" heading refers to a note, not a value."""
-    return (
-        note_right is not None
-        and abs(token.x1 - note_right) <= COLUMN_SNAP
-        and bool(_NOTE_REFERENCE.match(token.text))
+def _is_note_reference(token: Word, note_edges: tuple[float, ...]) -> bool:
+    """A small number printed in a note column refers to a note, not a value."""
+    return bool(_NOTE_REFERENCE.match(token.text)) and any(
+        abs(token.x1 - edge) <= COLUMN_SNAP for edge in note_edges
     )

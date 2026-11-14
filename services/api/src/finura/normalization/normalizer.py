@@ -77,12 +77,15 @@ def normalize_cell(
     *,
     method: ExtractionMethod,
     scope_fallback: StatementScope | None = None,
+    reporting_currency: str | None = None,
 ) -> NormalizedCandidate:
     """Normalize one cell.
 
     ``scope_fallback`` is the scope to assume for a heading that states none,
     when the document itself supplies the evidence (see ``document_scope_fallback``).
-    The assumption is recorded as a warning the reviewer must acknowledge.
+    ``reporting_currency`` (the company's) is assumed for a unit line that states
+    only a scale ("Amounts in thousand"). Each assumption is recorded as a
+    warning the reviewer must acknowledge.
     """
     candidate = NormalizedCandidate(
         page_number=cell.page_number,
@@ -150,7 +153,7 @@ def normalize_cell(
         candidate.mapping_method = MAPPING_METHOD
         candidate.unit = concept.unit
 
-    _normalize_value(candidate, cell, table, concept.unit if concept else None)
+    _normalize_value(candidate, cell, table, concept.unit if concept else None, reporting_currency)
     if (
         concept is not None
         and candidate.normalized_value is not None
@@ -164,6 +167,19 @@ def normalize_cell(
                 "printed without parentheses; the sign cannot be determined",
             )
         )
+    if (
+        concept is not None
+        and concept.inflow
+        and candidate.normalized_value is not None
+        and candidate.normalized_value < 0
+    ):
+        issues.append(
+            error(
+                "sign_ambiguous",
+                f"'{cell.label}' is never negative but '{cell.value_text}' is printed in "
+                "parentheses; the value probably belongs to another line",
+            )
+        )
     _normalize_period(candidate, cell, table, concept.nature if concept else None)
     return candidate
 
@@ -173,6 +189,7 @@ def _normalize_value(
     cell: ExtractedCell,
     table: StatementTable,
     unit: FactUnit | None,
+    reporting_currency: str | None,
 ) -> None:
     try:
         parsed = parse_reported_number(cell.value_text)
@@ -185,7 +202,7 @@ def _normalize_value(
             warning("nil_value", f"'{cell.value_text}' was read as 0 (nil); confirm on the page")
         )
 
-    declared = _declared_unit(cell, table, unit)
+    declared = _declared_unit(cell, table, unit, reporting_currency)
     if declared is None:
         if unit in MONETARY_UNITS or unit is None:
             candidate.issues.append(
@@ -201,6 +218,14 @@ def _normalize_value(
             )
         return
 
+    if not declared.currency_stated:
+        candidate.issues.append(
+            warning(
+                "currency_inferred",
+                f"'{table.unit_text}' states no currency; read as {declared.currency}, the "
+                "company's reporting currency. Check the statement's currency on the page",
+            )
+        )
     candidate.currency = declared.currency
     candidate.original_scale = declared.scale
     candidate.normalized_value = parsed.value * declared.scale
@@ -214,12 +239,15 @@ def _normalize_value(
 
 
 def _declared_unit(
-    cell: ExtractedCell, table: StatementTable, unit: FactUnit | None
+    cell: ExtractedCell,
+    table: StatementTable,
+    unit: FactUnit | None,
+    reporting_currency: str | None,
 ) -> Unit | None:
     if unit is FactUnit.MONETARY_PER_SHARE:
         # Per-share rows are not in the table's thousands; they must say so themselves.
         return row_currency_marker(cell.label)
-    return parse_unit_declaration(table.unit_text)
+    return parse_unit_declaration(table.unit_text, assumed_currency=reporting_currency)
 
 
 def _normalize_period(
@@ -242,6 +270,15 @@ def _normalize_period(
         candidate.period_type = period.period_type
         candidate.period_start = period.start
         candidate.period_end = period.end
+        if period.date_from_title:
+            candidate.transformation.append(
+                TransformationStep(
+                    operation="period_date_from_title",
+                    description=f"column '{cell.column_header}' gives only a year; "
+                    f"month and day stated by the title, so the period ends "
+                    f"{period.end.isoformat()}",
+                )
+            )
         if period.length_from_title:
             candidate.transformation.append(
                 TransformationStep(

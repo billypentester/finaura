@@ -1,58 +1,47 @@
 # Pending work
 
-Last updated: 2026-11-14. What is done is in [progress.md](progress.md); this
+Last updated: 2026-11-15. What is done is in [progress.md](progress.md); this
 file lists what is left, in the recommended order. Each item says what it
 needs, what it unlocks and when it counts as done.
 
 Step 2 (automatic approval by corroboration) is done: policy
 `corroboration-v1` approved 122 of the 537 pending FFC candidates and now runs
 after every ingestion. See [review.md](review.md#automatic-approval-by-corroboration).
+Step 3 (reports for all five companies) is done: 13 PSX results reports were
+fetched for EFERT, OGDC, MARI and PPL; see [progress.md](progress.md).
 
 | # | Item | Depends on | Unlocks |
 |---|---|---|---|
-| 1 | [Step 3: reports for all five companies](#1-step-3-reports-for-all-five-companies) | Step 2 (done) | EFERT, OGDC, MARI, PPL facts; new FFC quarters |
-| 2 | [Step 4: dividends and third-party fallback in metrics](#2-step-4-dividends-and-third-party-fallback-in-metrics) | Market database adapter | 3c dividend analysis, fewer blocked metrics |
+| 1 | [Step 3 follow-ups](#1-step-3-follow-ups-more-history-more-layouts) | — | History before 2026, oil and gas lines in the templates |
+| 2 | [Step 4: dividends and third-party fallback in metrics](#2-step-4-dividends-and-third-party-fallback-in-metrics) | Market database adapter (done in step 3) | 3c dividend analysis, fewer blocked metrics |
 | 3 | [3b: valuation](#3-3b-valuation) | Verified earnings and book value (steps 2 and 3) | Fair value ranges in the report and analyst |
 | 4 | [3c: dividend analysis](#4-3c-dividend-analysis) | Step 4 | Yield, payout and coverage history |
 | 5 | [Review backlog decisions](#5-review-backlog-decisions-owner) | Owner | Standalone statements, the last balance-sheet gaps |
 | 6 | [Phases 4 to 8](#6-phases-4-to-8) | Phase 3 | Research runs, AI analyst, more companies |
 | 7 | [Engineering loose ends](#7-engineering-loose-ends) | — | Confidence that the app keeps working |
 
-## 1. Step 3: reports for all five companies
+## 1. Step 3 follow-ups: more history, more layouts
 
-**Goal:** Finura finds and ingests the quarterly and annual reports of FFC,
-EFERT, OGDC, MARI and PPL itself, instead of waiting for uploads.
+Step 3 is done for every results report announced since Feb 2026 (see
+[progress.md](progress.md#step-3-reports-for-all-five-companies-complete-2026-11-15)).
+What it did not cover:
 
-- **Where the links come from:** the owner's market database
-  (`corporate_announcements` → `result_announcements` +
-  `corporate_announcement_attachments`). It has result announcements since
-  Feb 2026, each with links to the PSX PDFs on `dps.psx.com.pk`.
-- **Older reports:** annual reports for history come from company investor
-  relations pages or PSX.
-- **Code needed:**
-  - **Market database adapter:** read-only, SQLAlchemy plus a MySQL driver
-    such as PyMySQL. Uses `FINURA_MARKET_DATABASE_URL` and
-    `FINURA_MARKET_DATABASE_CA` with verified TLS.
-  - **Docker:** the API container needs the CA file mounted, since
-    `storage/certs/` is not in the image.
-  - **Retrieval:** download the PDF, register it with its source URL and
-    announcement date, and ingest it. Downloads are deduplicated by SHA-256,
-    which already exists, so re-running is safe.
-  - **Commands:**
-    - `finura.cli reports discover --symbol X` lists announcements and whether each PDF is already stored.
-    - `finura.cli reports fetch --symbol X` downloads and ingests the new ones.
-  - **Web app:** a "Find new reports" action on the company page.
-- **Extractor work expected:**
-  - The extractor was tuned on FFC's layouts.
-  - EFERT, OGDC, MARI and PPL will have different headings and line items.
-  - The exploration and production companies have a June fiscal year and
-    sector-specific lines (exploration costs, royalties).
-  - Expect taxonomy additions and new layout fixes. Bump `EXTRACTOR_VERSION`
-    each time.
-- **Policy:** the PSX terms restrict automated use. The owner accepted this
-  (see [source-policy.md](source-policy.md)).
-- **Done when:** each of the five companies has its 2026 reports ingested,
-  reconciliations pass or are explained, and step 2 has run on them.
+- **Older reports:** the market database lists announcements from Feb 2026
+  only, so MARI's and OGDC's earlier FY2026 quarters and every company's
+  previous annual reports are missing. They come from company investor
+  relations pages or PSX, by upload or a new retriever.
+- **Statement templates for oil and gas:** the new concepts (royalty,
+  exploration expenditure, development and production assets, ...) are
+  extracted but the standard company template doesn't show them yet, and no
+  metric uses them.
+- **OCR line splits:** on PPL's scanned December 2025 quarter, OCR paired the
+  "Revenue" label with the operating-expenses figures. The revenue sign rule
+  blocks those values; a layout fix would recover them.
+- **The OGDC annual report** ran no reconciliation check: its totals print
+  without labels in a layout the subtotal rules don't name yet.
+- **New reports:** run `finura.cli reports fetch --symbol X --ocr` after each
+  results season, or use "Find new reports" on the company page. There is no
+  schedule (Phase 4).
 
 ## 2. Step 4: dividends and third-party fallback in metrics
 
@@ -125,6 +114,16 @@ These need a person because the right answer is a judgement:
     version, and a place to record the acceptance).
   - That unlocks the 115 standalone values that are already corroborated and
     blocked by nothing else (profit or loss 58, balance sheet 51, cash flows 6).
+- **`currency_inferred` (all 466 pending EFERT values):** EFERT's statements
+  say "Amounts in thousand" without a currency; Finura reads them as PKR, the
+  company's reporting currency, and asks a person to confirm. If you accept
+  that once (EFERT reports in PKR), it can be added to the policy's
+  allowlist for EFERT, and its corroborated values approve automatically.
+- **Cross-report sums that fail (EFERT 12, PPL 45):** EFERT's 2025 nine-month
+  administrative expenses and other income in the 9M 2026 report differ from
+  H1 + Q3 of the earlier reports by about PKR 556 million (a reclassified
+  comparative or an OCR misread; check page 5). PPL's are the OCR line split
+  above.
 - **`subtotal_inferred` (28):** section totals named by arithmetic. Approve in
   the review page after checking the page.
 - **Total equity at 30 Sep 2026 (consolidated):** OCR damage on the scanned 9M

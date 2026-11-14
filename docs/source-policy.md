@@ -105,7 +105,7 @@ no official figure exists, labelled as third-party data.
 
 #### Sarmaaya stocks list and results announcements (assessed, not integrated)
 - `https://beta-restapi.sarmaaya.pk/api/stocks` lists 511 PSX symbols with ISIN and Shariah status; `/api/announcements/result-announcements?from=&to=` lists results announcements with links to the official PDFs on `dps.psx.com.pk`.
-- The PSX PDF for FFC's 9M 2026 results is byte-identical to the report the owner supplied, so it is the same evidence, not a second source. Automatic retrieval of these PDFs is planned (step 3); `dps.psx.com.pk` publishes no robots.txt, and the PSX terms above restrict automated use, which the owner has chosen to accept.
+- The PSX PDF for FFC's 9M 2026 results is byte-identical to the report the owner supplied, so it is the same evidence, not a second source. Finura now retrieves these PDFs, with the links taken from the owner's market database rather than this API (see `psx_announcements` below).
 
 ### Owner market database (permitted at the project owner's direction, 2026-11-14)
 
@@ -136,9 +136,28 @@ is **third-party data**: it can corroborate or stand in for official figures
   - FFC's three 2026 result announcements carry no dividend fields.
   - The result PDFs are the same PSX documents as the uploaded reports
     (see above), so they are not independent evidence.
-- **Intended use:** dividend history for 3c and step 4, and result
-  announcements (period ended, PDF links) to find new reports for step 3.
-  Not integrated in code yet.
+- **Use:** `reports/market_database.py` reads result announcements (title,
+  posting date, period ended, PDF links) to find new reports (step 3), over
+  verified TLS and in read-only sessions. Dividend history (3c, step 4) is not
+  read yet. Tests never connect to it: the test settings clear its URL.
+
+### `psx_announcements` (permitted at the project owner's direction, 2026-11-14)
+
+The financial-results PDFs companies file with PSX
+(`https://dps.psx.com.pk/download/document/<number>.pdf`). They are the
+companies' own reports, so they are official evidence, registered as
+`retrieved` documents with their PSX link, announcement date and period end.
+
+- **Terms:** the PSX terms (see `psx_data_portal`) restrict automated use. The
+  owner accepted that for this purpose. `dps.psx.com.pk` publishes no
+  robots.txt.
+- **How:** only on request (`finura.cli reports fetch`, or "Find new reports"
+  on the company page), one PDF at a time, and only from the
+  `dps.psx.com.pk/download/document/` path, whatever link the database holds.
+- **Not a second source:** a report already on file for the same company and
+  period end (for example the owner's upload) is not downloaded again, because
+  the PSX copy of a report is the same evidence. Identical bytes are refused
+  anyway.
 
 ## Sources still to assess (Phase 2 and Phase 6)
 

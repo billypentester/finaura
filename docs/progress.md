@@ -101,7 +101,7 @@ the extractor does not read yet, and annual reports for history.
 - [x] psxterminal stored for all five companies (722 values). tickeranalysts could not be reached from the development sandbox at the time; a dry run on a saved FFC page gave 42 agreements and 11 explained differences (equity definition, levies grouping, restated EPS)
 - [x] Tests: 452 backend, 68 frontend
 - [x] Step 2: automatic approval by corroboration (2026-11-14, see [below](#step-2-automatic-approval-by-corroboration-complete-2026-11-14))
-- [ ] Step 3: any-stock coverage via the Sarmaaya results feed (owner chose FFC, EFERT, OGDC, MARI, PPL)
+- [x] Step 3: reports for all five companies (2026-11-15, see [below](#step-3-reports-for-all-five-companies-complete-2026-11-15))
 - [ ] Step 4: dividends; third-party figures as a labelled fallback for metrics (owner approved)
 
 ### Step 2: automatic approval by corroboration (complete, 2026-11-14)
@@ -112,6 +112,17 @@ the extractor does not read yet, and annual reports for history.
 - [x] Web app: the review page shows each pending candidate's corroborations and why it wasn't approved automatically; fact provenance shows who verified the fact and the approval note (API: `auto_approval` on candidates, `verification_history` on facts)
 - [x] Tests: 506 backend (29 unit tests of the rules, 10 integration tests on PostgreSQL: preview, apply and audit rows, idempotency, rollback, document and vendor disagreement, cross-report arithmetic, the ingestion hook and its failure, the API), 67 frontend
 - [x] FFC backlog previewed, then applied: 122 of 537 approved (balance sheet 34, profit or loss 86, cash flows 2). FFC metrics recalculated
+
+### Step 3: reports for all five companies (complete, 2026-11-15)
+
+- [x] Market database adapter (`reports/market_database.py`): PyMySQL over verified TLS (project CA), read-only sessions, a safe `market_database_unavailable` error. Tests never connect to it
+- [x] `finura.cli reports discover|fetch --symbol X [--ocr]`, API `GET /companies/{symbol}/reports` and `POST /companies/{symbol}/reports/fetch`, and "Find new reports" in the company page's Evidence tab. A report already on file for the same company and period end (the owner's FFC uploads) is not fetched again; PDFs only from `dps.psx.com.pk/download/document/`. New source `psx_announcements`; documents are `retrieved` with their PSX link, date and period
+- [x] Docker: the API container gets the market database URL and the CA file (read-only mount)
+- [x] Extractor 0.4.0 for the new layouts: day-first dates ("30 September 2026", "30.09.2026"), unit lines inside dash rules, note columns without a readable heading, column headings of only a year (date from the title), "Amounts in thousand" (`currency_inferred`), nested and combined unlabelled totals (side-by-side balance sheets), revenue never negative, and oil and gas concepts in the taxonomy. FFC's three reports extract exactly as before (checked value by value)
+- [x] Fetched: EFERT 4 (FY2025, Q1, H1, 9M 2026), OGDC 3 (Q3 FY26, FY26, Q1 FY27), MARI 2 (FY26, Q1 FY27), PPL 4 (H1, Q3 FY26, FY26, Q1 FY27). 126 reconciliation checks ran; none failed (the OGDC annual report ran none)
+- [x] The corroboration policy approved 189 values on ingestion: PPL 107, OGDC 50, MARI 32 (balance sheets and opening cash repeated across reports). EFERT 0: every value carries `currency_inferred`, which needs the owner (see [pending.md](pending.md#5-review-backlog-decisions-owner))
+- [x] Tests: 542 backend (market database query on SQLite, title dates, fetch with a mocked PSX, API, layout and subtotal rules), 70 frontend
+- [ ] Reports before Feb 2026 and oil and gas lines in the statement templates: see [pending.md](pending.md)
 
 ### Standard company template (2026-10-30)
 
@@ -166,7 +177,7 @@ The owner decided Finura has no login: it is a single-user local tool.
 - [x] Read-only user `finura_ro`: `SELECT` on market tables only, TLS required. Checked that it can't read user tables, can't write and can't connect without TLS
 - [x] `FINURA_MARKET_DATABASE_URL` and `FINURA_MARKET_DATABASE_CA` in `.env` (not committed)
 - [x] Contents and caveats documented in [source-policy.md](source-policy.md#owner-market-database-permitted-at-the-project-owners-direction-2026-11-14): dividends back to 2015 for all five companies, result, board-meeting and insider announcements from Feb 2026 with PSX PDF links, sectors, daily closes
-- [ ] No code reads it yet. It feeds step 3 (finding new reports) and step 4 / 3c (dividends)
+- [x] Read by step 3 to find results reports (2026-11-15). Dividends (step 4 / 3c) are not read yet
 
 ## Phases 4 to 8
 
