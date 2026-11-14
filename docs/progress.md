@@ -100,9 +100,18 @@ the extractor does not read yet, and annual reports for history.
 - [x] API `GET/POST /companies/{symbol}/observations[/refresh]`, CLI `finura.cli observations --symbol X [--source] [--save]`
 - [x] psxterminal stored for all five companies (722 values). tickeranalysts could not be reached from the development sandbox at the time; a dry run on a saved FFC page gave 42 agreements and 11 explained differences (equity definition, levies grouping, restated EPS)
 - [x] Tests: 452 backend, 68 frontend
-- [ ] Step 2: automatic approval by corroboration (owner approved for new documents and the backlog)
+- [x] Step 2: automatic approval by corroboration (2026-11-14, see [below](#step-2-automatic-approval-by-corroboration-complete-2026-11-14))
 - [ ] Step 3: any-stock coverage via the Sarmaaya results feed (owner chose FFC, EFERT, OGDC, MARI, PPL)
 - [ ] Step 4: dividends; third-party figures as a labelled fallback for metrics (owner approved)
+
+### Step 2: automatic approval by corroboration (complete, 2026-11-14)
+
+- [x] Policy `corroboration-v1` (`ingestion/auto_approval.py`): no errors; only `ocr_value` and `nil_value` warnings; the statement reconciles; corroborated by the same value in another document or a verified fact, or by an exact cross-report flow equation (Q1 + Q2 = H1); nothing disagrees (documents, facts, failed equations, vendors). Vendor agreement never corroborates. Rules in [review.md](review.md#automatic-approval-by-corroboration)
+- [x] Approves through the existing single-candidate path as `policy:corroboration-v1`, with a note naming every corroboration and the usual evidence snapshot and fact history. All or nothing per run; a second run approves nothing new
+- [x] Runs after every successful ingestion job (`FINURA_AUTO_APPROVAL_ENABLED`, on by default; a failure leaves candidates pending and the job succeeded) and from `finura.cli review auto --company X [--apply]`
+- [x] Web app: the review page shows each pending candidate's corroborations and why it wasn't approved automatically; fact provenance shows who verified the fact and the approval note (API: `auto_approval` on candidates, `verification_history` on facts)
+- [x] Tests: 506 backend (29 unit tests of the rules, 10 integration tests on PostgreSQL: preview, apply and audit rows, idempotency, rollback, document and vendor disagreement, cross-report arithmetic, the ingestion hook and its failure, the API), 67 frontend
+- [x] FFC backlog previewed, then applied: 122 of 537 approved (balance sheet 34, profit or loss 86, cash flows 2). FFC metrics recalculated
 
 ### Standard company template (2026-10-30)
 
@@ -113,12 +122,19 @@ the extractor does not read yet, and annual reports for history.
 
 ### More verified facts
 
-As of 2026-11-14: **106 verified FFC facts**, all consolidated, from the Q1
-2026 report: balance sheet at 31 Mar 2026 and 31 Dec 2025 (50), profit or loss
-for Q1 2026 and Q1 2025 (26), and cash flows for the same quarters (30,
-including opening and closing cash). 537 candidates are still pending review,
-mostly from the H1 and 9M reports and the standalone statements. Step 2
-(automatic approval by corroboration) is meant to clear most of them.
+As of 2026-11-14: **228 verified FFC facts**, all consolidated.
+
+- 106 reviewed by the owner from the Q1 2026 report: balance sheet at 31 Mar
+  2026 and 31 Dec 2025 (50), profit or loss for Q1 2026 and Q1 2025 (26), and
+  cash flows for the same quarters (30, including opening and closing cash).
+- 122 approved by the corroboration policy from the H1 and 9M reports: the
+  31 Dec 2025 balance sheet (34), profit or loss for Q2, H1, Q3 and 9M of 2026
+  and 2025 (86), and opening cash (2).
+
+415 candidates are still pending review: the standalone statements
+(`scope_inferred`), inferred subtotals, and values only one report states (the
+balance sheets at 30 Jun and 30 Sep 2026, H1 and 9M cash flows). The FFC
+consolidated metric run now computes 93 values from these facts (38 before).
 
 ## Phase 7 (started early): web app connected to the backend (2026-10-30)
 

@@ -148,6 +148,8 @@ class FinancialFactRead(BaseModel):
     created_at: AwareDatetime
     external_checks: list[ExternalCheckRead] = []
     """Third-party figures for the same item and period (filled by list endpoints)."""
+    verification_history: list[FactVerificationEventRead] = []
+    """Who changed the fact's status and why, oldest first (filled by list endpoints)."""
 
 
 class ColumnRead(BaseModel):

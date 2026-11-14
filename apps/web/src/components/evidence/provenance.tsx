@@ -11,6 +11,7 @@ export function FactProvenance({ fact }: { fact: FinancialFact }) {
   const href = fact.page_number
     ? `/documents/${fact.source_document_id}?page=${fact.page_number}`
     : `/documents/${fact.source_document_id}`;
+  const verified = fact.verification_history.findLast((event) => event.to_status === "verified");
   return (
     <section aria-label="Fact provenance" className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-3 text-sm">
       <h4 className="font-medium">
@@ -37,7 +38,16 @@ export function FactProvenance({ fact }: { fact: FinancialFact }) {
         </dd>
         <dt className="text-muted-foreground">Extraction</dt>
         <dd>{humanize(fact.extraction_method)}</dd>
+        {verified ? (
+          <>
+            <dt className="text-muted-foreground">Verified by</dt>
+            <dd>
+              <span className="font-mono text-xs">{verified.actor}</span>, {formatDateTime(verified.created_at)}
+            </dd>
+          </>
+        ) : null}
       </dl>
+      {verified ? <p className="text-muted-foreground">{verified.reason}</p> : null}
       <div className="flex flex-col gap-1">
         <h5 className="font-medium">Third-party sources</h5>
         <ExternalCheckList checks={fact.external_checks} />

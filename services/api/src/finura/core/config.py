@@ -67,6 +67,9 @@ class Settings(BaseSettings):
     # Batch review: a preview must be confirmed within this time, and is capped in size.
     review_batch_ttl_minutes: int = Field(default=30, ge=1, le=24 * 60)
     review_batch_max_items: int = Field(default=200, ge=1, le=1000)
+    # Approve values another official document corroborates after each ingestion
+    # (policy in ingestion/auto_approval.py).
+    auto_approval_enabled: bool = True
 
     # OCR is optional: digitally generated PDFs never need it.
     ocr_enabled: bool = False

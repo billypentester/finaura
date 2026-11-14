@@ -1,6 +1,6 @@
 "use client";
 
-import type { Candidate, CandidateIssue } from "@finura/shared-types";
+import type { AutoApproval, Candidate, CandidateIssue } from "@finura/shared-types";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, X } from "lucide-react";
 import Link from "next/link";
@@ -117,6 +117,37 @@ function Decision({ candidate }: { candidate: Candidate }) {
   );
 }
 
+/** Why the corroboration policy did, or did not, approve a pending value on its own. */
+function AutoApprovalAssessment({ assessment }: { assessment: AutoApproval }) {
+  return (
+    <section aria-label="Automatic approval" className="flex flex-col gap-1">
+      <h4 className="font-medium">Automatic approval ({assessment.policy})</h4>
+      <p className="text-muted-foreground">
+        {assessment.eligible
+          ? "Another official document confirms this value; the policy approves it on its next run."
+          : "Not approved automatically:"}
+      </p>
+      {assessment.reasons.length ? (
+        <ul className="list-disc pl-5">
+          {assessment.reasons.map((reason) => (
+            <li key={`${reason.code}-${reason.message}`}>{reason.message}</li>
+          ))}
+        </ul>
+      ) : null}
+      {assessment.corroborations.length ? (
+        <>
+          <p className="text-muted-foreground">Corroborated by:</p>
+          <ul className="list-disc pl-5 text-muted-foreground">
+            {assessment.corroborations.map((corroboration) => (
+              <li key={corroboration.message}>{corroboration.message}</li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+    </section>
+  );
+}
+
 function normalized(candidate: Candidate): string {
   if (candidate.normalized_value === null) return "not normalized";
   return candidate.unit === "monetary"
@@ -194,6 +225,7 @@ export function CandidateItem({ candidate }: { candidate: Candidate }) {
           <h4 className="font-medium">Third-party sources</h4>
           <ExternalCheckList checks={candidate.external_checks} />
         </section>
+        {candidate.auto_approval ? <AutoApprovalAssessment assessment={candidate.auto_approval} /> : null}
         {candidate.review_events.length ? (
           <ul className="flex flex-col gap-1 text-muted-foreground">
             {candidate.review_events.map((event) => (

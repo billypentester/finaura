@@ -53,7 +53,7 @@ def candidate_identity(candidate: CandidateFact) -> Identity | None:
     )
 
 
-def _fact_identity(fact: FinancialFact) -> Identity:
+def fact_identity(fact: FinancialFact) -> Identity:
     return (
         fact.concept,
         fact.statement_type,
@@ -113,7 +113,7 @@ def refresh_conflicts(
             FinancialFact.concept.in_(concepts),
         )
     ):
-        facts_by_identity[_fact_identity(fact)].append((fact, title))
+        facts_by_identity[fact_identity(fact)].append((fact, title))
     document_ids = {c.document_id for group in candidates_by_identity.values() for c in group}
     titles: dict[uuid.UUID, str] = dict(
         session.execute(

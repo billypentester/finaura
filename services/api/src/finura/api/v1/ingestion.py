@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Sequence
 from typing import Annotated
 
 from fastapi import APIRouter, Query
@@ -7,10 +8,11 @@ from sqlalchemy.orm import Session
 
 from finura.api.deps import ActorDep, SessionDep
 from finura.api.errors import ErrorResponse
-from finura.ingestion import review, service
+from finura.ingestion import auto_approval, review, service
 from finura.ingestion.models import CandidateFact, CandidateStatus, IngestionJob
 from finura.ingestion.schemas import (
     ApproveRequest,
+    AutoApprovalRead,
     CandidateCounts,
     CandidateList,
     CandidateRead,
@@ -74,8 +76,9 @@ def list_candidates(
         .offset(offset)
     ).all()
     checks = observations.checks_by_item(session, list(rows), rows[0].company_id if rows else None)
+    assessments = _assessments(session, rows)
     return CandidateList(
-        items=[candidate_read(r, checks.get(r.id, [])) for r in rows],
+        items=[candidate_read(r, checks.get(r.id, []), assessments.get(r.id)) for r in rows],
         total=total,
         limit=limit,
         offset=offset,
@@ -86,12 +89,34 @@ def list_candidates(
 def get_candidate(session: SessionDep, candidate_id: uuid.UUID) -> CandidateRead:
     candidate = review.get_candidate(session, candidate_id)
     checks = observations.checks_by_item(session, [candidate], candidate.company_id)
-    return candidate_read(candidate, checks.get(candidate.id, []))
+    return candidate_read(
+        candidate,
+        checks.get(candidate.id, []),
+        _assessments(session, [candidate]).get(candidate.id),
+    )
 
 
-def candidate_read(candidate: CandidateFact, checks: list[ExternalCheck]) -> CandidateRead:
+def _assessments(
+    session: Session, candidates: Sequence[CandidateFact]
+) -> dict[uuid.UUID, AutoApprovalRead]:
+    """The corroboration policy's view of the pending candidates among these (one company)."""
+    pending = [c for c in candidates if c.status is CandidateStatus.PENDING_REVIEW]
+    if not pending:
+        return {}
+    return {
+        evaluation.candidate.id: AutoApprovalRead.from_evaluation(evaluation)
+        for evaluation in auto_approval.evaluate(session, pending[0].company_id, pending)
+    }
+
+
+def candidate_read(
+    candidate: CandidateFact,
+    checks: list[ExternalCheck],
+    assessment: AutoApprovalRead | None = None,
+) -> CandidateRead:
     read = CandidateRead.model_validate(candidate)
     read.external_checks = [ExternalCheckRead.model_validate(c) for c in checks]
+    read.auto_approval = assessment
     return read
 
 

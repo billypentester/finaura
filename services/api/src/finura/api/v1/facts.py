@@ -1,4 +1,5 @@
 import uuid
+from collections import defaultdict
 from datetime import date
 from typing import Annotated
 
@@ -14,9 +15,10 @@ from finura.evidence.enums import EvidenceStatus
 from finura.financials import statements
 from finura.financials.enums import PeriodType, StatementScope
 from finura.financials.fiscal import Frequency
-from finura.financials.models import FinancialFact
+from finura.financials.models import FactVerificationEvent, FinancialFact
 from finura.financials.schemas import (
     ColumnRead,
+    FactVerificationEventRead,
     FinancialFactRead,
     StatementCellRead,
     StatementLineRead,
@@ -83,14 +85,24 @@ def list_verified_facts(
 def _with_checks(
     session: Session, facts: list[FinancialFact], company_id: uuid.UUID
 ) -> dict[uuid.UUID, FinancialFactRead]:
-    """Facts with what third-party sources report for each, by fact id."""
+    """Facts with what third-party sources report for each and their verification
+    history, by fact id."""
     checks = observations.checks_by_item(session, list(facts), company_id)
+    history: dict[uuid.UUID, list[FactVerificationEventRead]] = defaultdict(list)
+    if facts:
+        for event in session.scalars(
+            select(FactVerificationEvent)
+            .where(FactVerificationEvent.fact_id.in_([fact.id for fact in facts]))
+            .order_by(FactVerificationEvent.created_at, FactVerificationEvent.id)
+        ):
+            history[event.fact_id].append(FactVerificationEventRead.model_validate(event))
     reads: dict[uuid.UUID, FinancialFactRead] = {}
     for fact in facts:
         read = FinancialFactRead.model_validate(fact)
         read.external_checks = [
             ExternalCheckRead.model_validate(c) for c in checks.get(fact.id, [])
         ]
+        read.verification_history = history.get(fact.id, [])
         reads[fact.id] = read
     return reads
 

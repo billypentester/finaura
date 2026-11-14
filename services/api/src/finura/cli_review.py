@@ -7,14 +7,16 @@ web app and vice versa.
 
 import argparse
 import uuid
+from collections import Counter
 from datetime import date
 
 from sqlalchemy.orm import Session
 
+from finura.companies.service import get_company_by_symbol
 from finura.core.config import Settings
 from finura.db.session import session_scope
 from finura.financials.enums import PeriodType, StatementScope, StatementType
-from finura.ingestion import batch_review
+from finura.ingestion import auto_approval, batch_review
 from finura.ingestion.models import BatchDecision, ReviewBatch
 from finura.ingestion.schemas import BatchFilters
 
@@ -118,6 +120,42 @@ def _audit(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
+def _auto(args: argparse.Namespace, settings: Settings) -> int:
+    with session_scope() as session:
+        company = get_company_by_symbol(session, args.company)
+        result = auto_approval.run(
+            session, company.id, triggered_by=settings.operator_actor, apply=args.apply
+        )
+        for evaluation in result.approvable:
+            c = evaluation.candidate
+            period = f"{c.period_type.value if c.period_type else '?'} {c.period_end or '?'}"
+            print(
+                f"p.{c.page_number or '?':<4} {(c.concept or '?')[:38]:<38} "
+                f"{c.statement_scope.value if c.statement_scope else '?':<14} {period:<23} "
+                f"{c.normalized_value!s:>18}"
+            )
+            for finding in evaluation.corroborations:
+                print(f"       {finding.code.value}: {finding.message}")
+        reasons = Counter(
+            finding.code.value
+            for evaluation in result.evaluations
+            for finding in evaluation.reasons
+        )
+        print()
+        print(f"policy:     {auto_approval.POLICY_VERSION} (actor {auto_approval.POLICY_ACTOR})")
+        print(f"pending:    {len(result.evaluations)}")
+        print(f"approvable: {len(result.approvable)}")
+        print(f"left for a person: {len(result.evaluations) - len(result.approvable)}, because:")
+        for code, count in reasons.most_common():
+            print(f"  {code:<20} {count}")
+        print()
+        if not result.applied:
+            print("Nothing has been approved. To approve the values listed above, add --apply.")
+        else:
+            print(f"approved {len(result.approvable)} candidates")
+    return 0
+
+
 def register(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
     review = commands.add_parser(
         "review", help="batch review: preview, then explicitly apply one decision"
@@ -148,6 +186,16 @@ def register(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") ->
         action = actions.add_parser(name, help=help_text)
         action.add_argument("--batch", type=uuid.UUID, required=True)
 
+    auto = actions.add_parser(
+        "auto",
+        help=f"list (or with --apply, approve) values another official document "
+        f"corroborates, under policy {auto_approval.POLICY_VERSION}",
+    )
+    auto.add_argument("--company", required=True, help="PSX symbol, e.g. FFC")
+    auto.add_argument(
+        "--apply", action="store_true", help="approve every listed value (all or nothing)"
+    )
+
     apply = actions.add_parser("apply", help="confirm and apply a previewed batch")
     apply.add_argument("--batch", type=uuid.UUID, required=True)
     apply.add_argument(
@@ -162,6 +210,7 @@ COMMANDS = {
     "apply": _apply,
     "cancel": _cancel,
     "audit": _audit,
+    "auto": _auto,
 }
 
 

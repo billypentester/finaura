@@ -4,97 +4,21 @@ Last updated: 2026-11-14. What is done is in [progress.md](progress.md); this
 file lists what is left, in the recommended order. Each item says what it
 needs, what it unlocks and when it counts as done.
 
+Step 2 (automatic approval by corroboration) is done: policy
+`corroboration-v1` approved 122 of the 537 pending FFC candidates and now runs
+after every ingestion. See [review.md](review.md#automatic-approval-by-corroboration).
+
 | # | Item | Depends on | Unlocks |
 |---|---|---|---|
-| 1 | [Step 2: automatic approval by corroboration](#1-step-2-automatic-approval-by-corroboration) | — | More verified facts, fewer blocked metrics |
-| 2 | [Step 3: reports for all five companies](#2-step-3-reports-for-all-five-companies) | Step 2 (so new reports don't add to the manual backlog) | EFERT, OGDC, MARI, PPL facts; new FFC quarters |
-| 3 | [Step 4: dividends and third-party fallback in metrics](#3-step-4-dividends-and-third-party-fallback-in-metrics) | Market database adapter | 3c dividend analysis, fewer blocked metrics |
-| 4 | [3b: valuation](#4-3b-valuation) | Verified earnings and book value (steps 2 and 3) | Fair value ranges in the report and analyst |
-| 5 | [3c: dividend analysis](#5-3c-dividend-analysis) | Step 4 | Yield, payout and coverage history |
-| 6 | [Review backlog decisions](#6-review-backlog-decisions-owner) | Owner | Standalone statements, the last balance-sheet gaps |
-| 7 | [Phases 4 to 8](#7-phases-4-to-8) | Phase 3 | Research runs, AI analyst, more companies |
-| 8 | [Engineering loose ends](#8-engineering-loose-ends) | — | Confidence that the app keeps working |
+| 1 | [Step 3: reports for all five companies](#1-step-3-reports-for-all-five-companies) | Step 2 (done) | EFERT, OGDC, MARI, PPL facts; new FFC quarters |
+| 2 | [Step 4: dividends and third-party fallback in metrics](#2-step-4-dividends-and-third-party-fallback-in-metrics) | Market database adapter | 3c dividend analysis, fewer blocked metrics |
+| 3 | [3b: valuation](#3-3b-valuation) | Verified earnings and book value (steps 2 and 3) | Fair value ranges in the report and analyst |
+| 4 | [3c: dividend analysis](#4-3c-dividend-analysis) | Step 4 | Yield, payout and coverage history |
+| 5 | [Review backlog decisions](#5-review-backlog-decisions-owner) | Owner | Standalone statements, the last balance-sheet gaps |
+| 6 | [Phases 4 to 8](#6-phases-4-to-8) | Phase 3 | Research runs, AI analyst, more companies |
+| 7 | [Engineering loose ends](#7-engineering-loose-ends) | — | Confidence that the app keeps working |
 
-## 1. Step 2: automatic approval by corroboration
-
-**Goal:** values that another official source confirms become verified facts
-without a manual review. The owner approved this for new documents and for the
-existing backlog (2026-10-30).
-
-**Backlog today:** 537 FFC candidates are `pending_review` (Q1 report 102, H1
-212, 9M 223). Every one carries at least one warning: `ocr_value` 435,
-`scope_inferred` 313, `subtotal_inferred` 28.
-
-### Rules
-
-A pending candidate is approved automatically only when **all** of these hold:
-
-1. **No errors.** Blocked candidates are never eligible.
-2. **Only allowlisted warnings.** These are accepted automatically:
-   - `ocr_value`
-   - `nil_value`
-
-   These still need a person:
-   - `scope_inferred`
-   - `subtotal_inferred`
-   - `reconciliation_failed`
-3. **Its statement reconciles.** Every reconciliation check of the job that covers the candidate passes.
-4. **At least one independent corroboration** from another official document:
-   - **Same value:** another report states the same concept, period, scope and
-     value, or the value already exists as a verified fact. Example: a
-     31 Dec 2025 balance sheet figure repeated as a comparative in the H1 and
-     9M reports.
-   - **Cross-report arithmetic:** flows add up exactly across reports. For
-     example, Q1 (Q1 report) + Q2 three months (H1 report) = H1 six months
-     (H1 report), and the same for 9M. This is what unlocks profit or loss,
-     where each report covers different periods.
-5. **Nothing disagrees.** The candidate is excluded if any of these differ from it:
-   - another document
-   - a verified fact
-   - a third-party observation, beyond both figures' precision
-
-**What doesn't count:** agreement with vendors (psxterminal, tickeranalysts,
-the market database) never corroborates on its own. Vendors round to millions
-and disagree with each other. A vendor disagreement still blocks automatic
-approval and sends the candidate to manual review.
-
-### How it fits the existing code
-
-- Approve through the existing single-candidate path
-  (`ingestion/review.approve_candidate`), as batch review does, so facts,
-  `fact_verification_events` and `candidate_review_events` are written the
-  same way.
-- **Audit actor:** `policy:corroboration-v1`.
-- **Approval note:** names the corroborating evidence (document, page and
-  value, or the equation).
-- **Evidence snapshot:** stored as for a batch.
-- **When it runs:**
-  - after every successful ingestion job, for new documents
-  - from a command for the backlog: `finura.cli review auto --company FFC`
-    shows what would be approved, and `--apply` approves it
-- **Versioning:** changing a rule creates a new policy version
-  (`corroboration-v2`), so audit rows always say which rules approved a value.
-- **Web app:** facts approved by the policy show their actor and corroboration
-  in the provenance panel. The review page shows why each remaining candidate
-  wasn't approved automatically.
-
-### Expected effect (estimated on 2026-11-14)
-
-| Today's backlog | Approvable by rule |
-|---|---|
-| Consolidated balance sheet | about 34 values (same value) |
-| Consolidated cash flows | about 3 values (same value) |
-| Consolidated profit or loss | 0 by same value; most of the 100 once cross-report arithmetic is in |
-| Standalone (unconsolidated) statements | 0 while `scope_inferred` needs a person; 65 values are already corroborated (see [item 6](#6-review-backlog-decisions-owner)) |
-
-### Done when
-
-- Rules are implemented and unit-tested: every rule, both corroboration kinds, and disagreements from documents, facts and vendors.
-- Integration tests on PostgreSQL cover idempotency (a second run approves nothing new), all-or-nothing per run, and the audit rows.
-- The backlog is previewed and then applied, with counts recorded in [progress.md](progress.md).
-- FFC metrics are recalculated with the new facts.
-
-## 2. Step 3: reports for all five companies
+## 1. Step 3: reports for all five companies
 
 **Goal:** Finura finds and ingests the quarterly and annual reports of FFC,
 EFERT, OGDC, MARI and PPL itself, instead of waiting for uploads.
@@ -130,7 +54,7 @@ EFERT, OGDC, MARI and PPL itself, instead of waiting for uploads.
 - **Done when:** each of the five companies has its 2026 reports ingested,
   reconciliations pass or are explained, and step 2 has run on them.
 
-## 3. Step 4: dividends and third-party fallback in metrics
+## 2. Step 4: dividends and third-party fallback in metrics
 
 **Dividends**
 - Import `dividend_events` from the market database as external
@@ -156,7 +80,7 @@ EFERT, OGDC, MARI and PPL itself, instead of waiting for uploads.
 Metrics that were blocked only by missing inputs show provisional values,
 clearly marked, and become verified once the facts exist.
 
-## 4. 3b: valuation
+## 3. 3b: valuation
 
 **Covers:**
 - Multiples: P/E, P/B, dividend yield and EV/EBITDA, where inputs exist.
@@ -179,7 +103,7 @@ clearly marked, and become verified once the facts exist.
 **Done when:** FFC has a stored valuation run with every input traced to a
 fact, price or assumption, shown on the company page and in the analyst.
 
-## 5. 3c: dividend analysis
+## 4. 3c: dividend analysis
 
 **Covers:**
 - Dividend per share history.
@@ -189,16 +113,18 @@ fact, price or assumption, shown on the company page and in the analyst.
 
 **Needs:** step 4 dividends, and annual EPS from verified facts.
 
-## 6. Review backlog decisions (owner)
+## 5. Review backlog decisions (owner)
 
 These need a person because the right answer is a judgement:
 
 - **`scope_inferred` (313 candidates):**
   - The unlabelled statements in FFC's reports are taken to be the standalone
     (unconsolidated) ones.
-  - If you accept that inference once per document, step 2 can treat the
-    warning as acknowledged for that document.
-  - That unlocks the 65 standalone values that are already corroborated.
+  - If you accept that inference once per document, the corroboration policy
+    can treat the warning as acknowledged for that document (a new policy
+    version, and a place to record the acceptance).
+  - That unlocks the 115 standalone values that are already corroborated and
+    blocked by nothing else (profit or loss 58, balance sheet 51, cash flows 6).
 - **`subtotal_inferred` (28):** section totals named by arithmetic. Approve in
   the review page after checking the page.
 - **Total equity at 30 Sep 2026 (consolidated):** OCR damage on the scanned 9M
@@ -210,10 +136,17 @@ These need a person because the right answer is a judgement:
     show as a conflict.
   - Decide which definition Finura uses.
 - **505 blocked candidates:** mostly rows with errors (unmapped labels,
-  impossible values). Reject in bulk once step 2 is in, or leave them; they
-  never become facts.
+  impossible values). Reject in bulk, or leave them; they never become facts.
+- **Values only one report states (281):** for example the balance sheets at
+  30 Jun and 30 Sep 2026 and the H1 and 9M cash flows. Nothing corroborates
+  them until a later report repeats them as comparatives (the 2026 annual
+  report will), so until then they need a manual review.
+- **Vendor differences (10):** tickeranalysts' quarterly profit before tax and
+  tax for Q2 and Q3 differ from the reports by PKR 7 to 20 million (probably
+  the levies grouping), and its Q2 2025 EPS is 14.28 against 13.83. Check and
+  approve by hand, or accept that the vendor groups levies differently.
 
-## 7. Phases 4 to 8
+## 6. Phases 4 to 8
 
 From [implementation-plan.md](implementation-plan.md):
 
@@ -239,7 +172,7 @@ From [implementation-plan.md](implementation-plan.md):
   - Comparisons.
   - Watchlists and portfolio.
 
-## 8. Engineering loose ends
+## 7. Engineering loose ends
 
 - **CI:** `.github/workflows/ci.yml` has never been seen to run on GitHub.
   Push, then confirm it passes.

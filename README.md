@@ -7,7 +7,8 @@ calculations, a transparent valuation and a plain-English explanation.
 
 **Current status: Phase 3 (financial engine) is in progress.** You can
 register a financial-statement PDF, extract its statements into candidate facts
-with page-level provenance, review them into verified facts, calculate metrics
+with page-level provenance, review them into verified facts (values another
+official report confirms are approved automatically), calculate metrics
 from those facts, and store daily market prices. All of it is available in the
 web app: type `Analyze FFC` in the analyst view to see the price, the
 calculated metrics and what evidence is still missing, with sources you can
@@ -23,7 +24,7 @@ follow-up questions) are **not built yet**. See [docs/progress.md](docs/progress
 - [Financial calculations](docs/calculations.md): metrics from verified facts, rules and formulas
 - [Source policy](docs/source-policy.md): which sources may be used, and why
 - [Progress](docs/progress.md): what works today
-- [Pending work](docs/pending.md): what is left, in order, starting with step 2 (automatic approval by corroboration)
+- [Pending work](docs/pending.md): what is left, in order, starting with step 3 (reports for all five companies)
 
 ## Prerequisites
 

@@ -106,6 +106,9 @@ def unit_settings(storage_dir: Path) -> Settings:
         ocr_enabled=False,
         extraction_timeout_seconds=60,
         operator_name="operator",
+        # Tests of manual review expect nothing to be approved on ingestion;
+        # tests of the corroboration policy turn it on.
+        auto_approval_enabled=False,
     )
 
 

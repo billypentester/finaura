@@ -50,6 +50,7 @@ from finura.extraction.types import (
 )
 from finura.financials.enums import ExtractionMethod
 from finura.financials.models import FinancialFact
+from finura.ingestion import auto_approval
 from finura.ingestion.conflicts import (
     UNDECIDED,
     Identity,
@@ -368,6 +369,33 @@ def run_job(
             "processing_error",
             "The extracted data could not be processed; nothing from this run was kept.",
         )
+    else:
+        if settings.auto_approval_enabled:
+            _auto_approve(session_factory, job_id)
+
+
+def _auto_approve(session_factory: SessionFactory, job_id: uuid.UUID) -> None:
+    """Run the corroboration policy for the job's company: a new report can
+    corroborate its own values and older pending ones.
+
+    The job has already succeeded; if the policy fails, every candidate simply
+    stays pending (its transaction rolls back) and the failure is logged.
+    """
+    try:
+        with session_factory() as session:
+            document = get_document(session, get_job(session, job_id).document_id)
+            if document.company_id is None:
+                return
+            result = auto_approval.run(
+                session, document.company_id, triggered_by=SYSTEM_ACTOR, apply=True
+            )
+    except Exception:
+        logger.exception("automatic approval failed", extra={"job_id": str(job_id)})
+        return
+    logger.info(
+        "automatic approval finished",
+        extra={"job_id": str(job_id), "approved": len(result.approvable)},
+    )
 
 
 def _fail(session_factory: SessionFactory, job_id: uuid.UUID, code: str, message: str) -> None:

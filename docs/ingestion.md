@@ -8,9 +8,11 @@ the extracted values until they become verified financial facts.
 Register document → Extract → Normalize → Validate → Review → Persist approved facts
 ```
 
-Nothing extracted is trusted automatically. Every value is a **candidate**
-until a reviewer approves it, and only approval creates a row in
-`financial_facts`.
+Nothing extracted is trusted on its own. Every value is a **candidate**
+until it is approved, and only approval creates a row in `financial_facts`.
+A reviewer approves values, or the corroboration policy does when another
+official document confirms them (see
+[review.md](review.md#automatic-approval-by-corroboration)).
 
 ## Before you start
 

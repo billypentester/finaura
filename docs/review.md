@@ -1,9 +1,10 @@
 # Reviewing extracted values in batches
 
 Extracted values are **candidates**. A candidate becomes a verified financial
-fact only through an explicit reviewer decision. Batch review lets one
-reviewer make that decision for a filtered set of candidates. It takes two
-steps:
+fact through an explicit reviewer decision, or through the
+[corroboration policy](#automatic-approval-by-corroboration) when another
+official document confirms it. Batch review lets one reviewer make that
+decision for a filtered set of candidates. It takes two steps:
 
 ```
 preview (nothing changes)  →  apply (explicit confirmation, all or nothing)
@@ -16,7 +17,7 @@ Single-candidate review (`POST /candidate-facts/{id}/approve|reject`, see
 
 | Safeguard | How it is enforced |
 |---|---|
-| Nothing is approved automatically | A batch is only created by a reviewer's preview and only applied by the same reviewer's confirmation |
+| Batches never apply themselves | A batch is only created by a reviewer's preview and only applied by the same reviewer's confirmation. (Automatic approval is a separate, narrower path: [see below](#automatic-approval-by-corroboration)) |
 | Default approval batches are clean | Only `pending_review` candidates (no errors) with **no warnings**. Blocked, warning-bearing, approved, rejected and superseded candidates are excluded. Filters only narrow this set |
 | Warnings need explicit acceptance | `--acknowledge-warning CODE` (API: `acknowledge_warnings`) adds candidates whose only warnings are the named codes. It is approval-only and recorded on the batch |
 | Reviewer identity | Finura has no login. Decisions are recorded as `api:<FINURA_OPERATOR_NAME>`, from the web app, the API and the CLI alike. Only the actor who previewed a batch can apply or cancel it |
@@ -83,6 +84,81 @@ The API equivalents:
 | GET | `/api/v1/review-batches/{id}/audit` | One event per decided candidate, with evidence |
 | GET | `/api/v1/candidate-facts/{id}` | A candidate's full review history (`batch_id`, `evidence`) |
 | GET | `/api/v1/companies/{symbol}/facts` | Verified facts |
+
+## Automatic approval by corroboration
+
+The owner approved this on 2026-10-30, for new documents and for the
+existing backlog. The policy is `corroboration-v1`
+(`services/api/src/finura/ingestion/auto_approval.py`). It approves a pending
+candidate only when **all** of these hold:
+
+| # | Rule | Detail |
+|---|---|---|
+| 1 | No errors | Blocked candidates are never approved |
+| 2 | Only allowlisted warnings | Accepted: `ocr_value`, `nil_value`. Any other warning (`scope_inferred`, `subtotal_inferred`, `reconciliation_failed`, `fiscal_year_mismatch`, ...) needs a person |
+| 3 | Its statement reconciles | Every reconciliation check the candidate's job ran on the same statement and scope passed, for every period of that statement. A statement with no applicable check doesn't fail this rule; rule 4 still applies |
+| 4 | Another official document corroborates it | **Same value:** another document's pending candidate, or a verified fact, states the same concept, period, scope and value. **Cross-report arithmetic:** an exact flow equation with a term from another document, a period + the period after it = both combined (Q1 + Q2 = H1, H1 + Q3 = 9M). Amounts only, not per-share figures |
+| 5 | Nothing disagrees | No other document (any undecided candidate) or non-rejected fact states a different value, no cross-report equation fails, and no third-party figure differs beyond both figures' precision |
+
+Agreement with a vendor (psxterminal, tickeranalysts, the market database)
+**never** corroborates; a vendor disagreement sends the value to a person.
+
+**How it approves:** through the same single-candidate path as a reviewer
+(`review.approve_candidate`), so the fact, its `fact_verification_events` and
+the `candidate_review_events` row with its evidence snapshot are written
+exactly as for a manual approval. The actor is `policy:corroboration-v1`. The
+note names the policy, who ran it, and every corroboration (document and page,
+or the equation with each term's source). A rule change means a new policy
+version, so audit rows always say which rules approved a value.
+
+**When it runs:**
+
+- After every successful ingestion job, over the company's whole pending
+  backlog, because a new report can corroborate older values as well as its
+  own. Recorded as run by `system:ingestion`. If the policy fails, the job
+  still succeeds and every candidate stays pending (the failure is logged).
+  Turn it off with `FINURA_AUTO_APPROVAL_ENABLED=false`.
+- On demand from the CLI:
+
+```bash
+cd services/api
+# Lists what would be approved, each with its corroboration, and why the rest wasn't
+uv run --env-file ../../.env python -m finura.cli review auto --company FFC
+# Approves exactly those values, in one transaction (all or nothing)
+uv run --env-file ../../.env python -m finura.cli review auto --company FFC --apply
+```
+
+Running it again approves nothing new unless new evidence arrived.
+
+**In the web app:** each pending candidate on the review page has an
+"Automatic approval" section: the corroborations found and the reasons the
+policy left it for a person. A fact's provenance panel shows who verified it
+(`policy:corroboration-v1` or `api:<operator>`) and the full approval note.
+The API returns the same as `auto_approval` on candidates and
+`verification_history` on facts.
+
+### First run on the FFC backlog (2026-11-14)
+
+Previewed, then applied: **122 of 537** pending candidates approved, all
+consolidated. A second run approved nothing.
+
+| Statement | Approved | Corroboration |
+|---|---|---|
+| Balance sheet | 34 | Same value (31 Dec 2025 comparatives in the H1 and 9M reports, and the Q1 facts) |
+| Profit or loss | 86 | Cross-report arithmetic (Q1 + Q2 = H1, H1 + Q3 = 9M; every equation held exactly) |
+| Cash flows | 2 | Same value (opening cash) |
+
+Left for a person: 415. Reasons (a candidate can have several):
+
+| Reason | Candidates |
+|---|---|
+| Warnings a person must check (`scope_inferred` 313, `subtotal_inferred` 28) | 322 |
+| No other document confirms the value | 281 |
+| Statement does not reconcile (H1 consolidated cash flows: the 2025 cash movement check fails by 386,887 thousand) | 18 |
+| A vendor differs (tickeranalysts' quarterly profit before tax and tax differ by PKR 7 to 20 million, probably the levies grouping; EPS Q2 2025 14.28 vs 13.83) | 10 |
+
+Verified FFC facts went from 106 to 228, and the FFC consolidated metric run
+from 38 to 93 computed values.
 
 ## First real review: FFC Q1 2026 balance sheet
 

@@ -21,6 +21,58 @@
         "title": "ApproveRequest",
         "type": "object"
       },
+      "AutoApprovalFindingRead": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/FindingCode"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "AutoApprovalFindingRead",
+        "type": "object"
+      },
+      "AutoApprovalRead": {
+        "description": "How the corroboration policy assesses a pending candidate.",
+        "properties": {
+          "corroborations": {
+            "items": {
+              "$ref": "#/components/schemas/AutoApprovalFindingRead"
+            },
+            "title": "Corroborations",
+            "type": "array"
+          },
+          "eligible": {
+            "title": "Eligible",
+            "type": "boolean"
+          },
+          "policy": {
+            "title": "Policy",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/AutoApprovalFindingRead"
+            },
+            "title": "Reasons",
+            "type": "array"
+          }
+        },
+        "required": [
+          "policy",
+          "eligible",
+          "corroborations",
+          "reasons"
+        ],
+        "title": "AutoApprovalRead",
+        "type": "object"
+      },
       "BatchApply": {
         "properties": {
           "confirm_item_count": {
@@ -811,6 +863,16 @@
               }
             ],
             "title": "Approved Fact Id"
+          },
+          "auto_approval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AutoApprovalRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "column_header": {
             "title": "Column Header",
@@ -1734,6 +1796,45 @@
         "title": "FactUnit",
         "type": "string"
       },
+      "FactVerificationEventRead": {
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "from_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "to_status": {
+            "$ref": "#/components/schemas/EvidenceStatus"
+          }
+        },
+        "required": [
+          "from_status",
+          "to_status",
+          "reason",
+          "actor",
+          "created_at"
+        ],
+        "title": "FactVerificationEventRead",
+        "type": "object"
+      },
       "FinancialFactRead": {
         "properties": {
           "company_id": {
@@ -1881,6 +1982,14 @@
           },
           "validation_status": {
             "$ref": "#/components/schemas/EvidenceStatus"
+          },
+          "verification_history": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FactVerificationEventRead"
+            },
+            "title": "Verification History",
+            "type": "array"
           }
         },
         "required": [
@@ -1910,6 +2019,22 @@
         ],
         "title": "FinancialFactRead",
         "type": "object"
+      },
+      "FindingCode": {
+        "enum": [
+          "same_value",
+          "arithmetic",
+          "errors",
+          "manual_warnings",
+          "not_reconciled",
+          "no_corroboration",
+          "document_disagrees",
+          "fact_disagrees",
+          "arithmetic_fails",
+          "vendor_disagrees"
+        ],
+        "title": "FindingCode",
+        "type": "string"
       },
       "Frequency": {
         "enum": [

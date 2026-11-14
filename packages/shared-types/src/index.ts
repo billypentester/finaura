@@ -41,6 +41,7 @@ export type Candidate = Schemas["CandidateRead"];
 export type CandidateList = Schemas["CandidateList"];
 export type CandidateStatus = Schemas["CandidateStatus"];
 export type CandidateIssue = Schemas["IssueRead"];
+export type AutoApproval = Schemas["AutoApprovalRead"];
 export type ApproveRequest = Schemas["ApproveRequest"];
 export type RejectRequest = Schemas["RejectRequest"];
 

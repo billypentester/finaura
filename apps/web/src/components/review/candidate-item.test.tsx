@@ -113,6 +113,41 @@ describe("CandidateItem", () => {
     expect(screen.getByText("(ours − theirs: PKR -1.8m)")).toBeDefined();
   });
 
+  it("explains why the corroboration policy left a value for a person", () => {
+    renderWithQueryClient(
+      <CandidateItem
+        candidate={candidate({
+          auto_approval: {
+            policy: "corroboration-v1",
+            eligible: false,
+            corroborations: [{ code: "same_value", message: "the same value in 'H1 report' page 6" }],
+            reasons: [{ code: "manual_warnings", message: "has warnings a person must check: scope_inferred" }],
+          },
+        })}
+      />,
+    );
+    const section = screen.getByRole("region", { name: "Automatic approval" });
+    expect(section.textContent).toContain("Not approved automatically:");
+    expect(section.textContent).toContain("has warnings a person must check: scope_inferred");
+    expect(section.textContent).toContain("the same value in 'H1 report' page 6");
+  });
+
+  it("says when the corroboration policy will approve a value", () => {
+    renderWithQueryClient(
+      <CandidateItem
+        candidate={candidate({
+          auto_approval: {
+            policy: "corroboration-v1",
+            eligible: true,
+            corroborations: [{ code: "same_value", message: "the same value in 'H1 report' page 6" }],
+            reasons: [],
+          },
+        })}
+      />,
+    );
+    expect(screen.getByText(/the policy approves it on its next run/)).toBeDefined();
+  });
+
   it("never offers approval for a candidate with errors", () => {
     renderWithQueryClient(<CandidateItem candidate={candidate({ issues: [ERROR] })} />);
     expect(screen.getByRole("button", { name: "Approve" }).hasAttribute("disabled")).toBe(true);

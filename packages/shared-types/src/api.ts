@@ -602,6 +602,26 @@ export interface components {
             /** Note */
             note: string;
         };
+        /** AutoApprovalFindingRead */
+        AutoApprovalFindingRead: {
+            code: components["schemas"]["FindingCode"];
+            /** Message */
+            message: string;
+        };
+        /**
+         * AutoApprovalRead
+         * @description How the corroboration policy assesses a pending candidate.
+         */
+        AutoApprovalRead: {
+            /** Corroborations */
+            corroborations: components["schemas"]["AutoApprovalFindingRead"][];
+            /** Eligible */
+            eligible: boolean;
+            /** Policy */
+            policy: string;
+            /** Reasons */
+            reasons: components["schemas"]["AutoApprovalFindingRead"][];
+        };
         /** BatchApply */
         BatchApply: {
             /** Confirm Item Count */
@@ -879,6 +899,7 @@ export interface components {
         CandidateRead: {
             /** Approved Fact Id */
             approved_fact_id: string | null;
+            auto_approval?: components["schemas"]["AutoApprovalRead"] | null;
             /** Column Header */
             column_header: string;
             /**
@@ -1169,6 +1190,20 @@ export interface components {
          * @enum {string}
          */
         FactUnit: "monetary" | "monetary_per_share" | "shares" | "percent" | "ratio" | "count" | "tonnes";
+        /** FactVerificationEventRead */
+        FactVerificationEventRead: {
+            /** Actor */
+            actor: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            from_status: components["schemas"]["EvidenceStatus"] | null;
+            /** Reason */
+            reason: string;
+            to_status: components["schemas"]["EvidenceStatus"];
+        };
         /** FinancialFactRead */
         FinancialFactRead: {
             /**
@@ -1231,7 +1266,17 @@ export interface components {
             transformation: components["schemas"]["TransformationStep"][];
             unit: components["schemas"]["FactUnit"];
             validation_status: components["schemas"]["EvidenceStatus"];
+            /**
+             * Verification History
+             * @default []
+             */
+            verification_history: components["schemas"]["FactVerificationEventRead"][];
         };
+        /**
+         * FindingCode
+         * @enum {string}
+         */
+        FindingCode: "same_value" | "arithmetic" | "errors" | "manual_warnings" | "not_reconciled" | "no_corroboration" | "document_disagrees" | "fact_disagrees" | "arithmetic_fails" | "vendor_disagrees";
         /**
          * Frequency
          * @enum {string}

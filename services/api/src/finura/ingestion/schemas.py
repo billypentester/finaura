@@ -16,6 +16,7 @@ from finura.financials.enums import (
     StatementType,
 )
 from finura.financials.schemas import TransformationStep
+from finura.ingestion.auto_approval import POLICY_VERSION, Evaluation, FindingCode
 from finura.ingestion.models import (
     BatchDecision,
     BatchStatus,
@@ -131,6 +132,36 @@ class ReviewEventRead(BaseModel):
     created_at: AwareDatetime
 
 
+class AutoApprovalFindingRead(BaseModel):
+    code: FindingCode
+    message: str
+
+
+class AutoApprovalRead(BaseModel):
+    """How the corroboration policy assesses a pending candidate."""
+
+    policy: str
+    eligible: bool
+    """Approvable now; the policy approves it on its next run."""
+    corroborations: list[AutoApprovalFindingRead]
+    reasons: list[AutoApprovalFindingRead]
+    """Why it is not approved automatically (empty when eligible)."""
+
+    @classmethod
+    def from_evaluation(cls, evaluation: Evaluation) -> "AutoApprovalRead":
+        return cls(
+            policy=POLICY_VERSION,
+            eligible=evaluation.eligible,
+            corroborations=[
+                AutoApprovalFindingRead(code=f.code, message=f.message)
+                for f in evaluation.corroborations
+            ],
+            reasons=[
+                AutoApprovalFindingRead(code=f.code, message=f.message) for f in evaluation.reasons
+            ],
+        )
+
+
 class CandidateRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -168,6 +199,8 @@ class CandidateRead(BaseModel):
     review_events: list[ReviewEventRead]
     external_checks: list[ExternalCheckRead] = []
     """Third-party figures for the same item and period (filled by list endpoints)."""
+    auto_approval: AutoApprovalRead | None = None
+    """The corroboration policy's assessment of a pending candidate (filled by list endpoints)."""
 
 
 class CandidateList(BaseModel):

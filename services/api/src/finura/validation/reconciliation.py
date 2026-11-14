@@ -21,6 +21,17 @@ class CheckStatus(StrEnum):
     FAILED = "failed"
 
 
+CHECK_STATEMENTS: dict[str, StatementType] = {
+    "balance_sheet_totals": StatementType.FINANCIAL_POSITION,
+    "assets_sections": StatementType.FINANCIAL_POSITION,
+    "equity_and_liabilities_sections": StatementType.FINANCIAL_POSITION,
+    "balance_sheet_components": StatementType.FINANCIAL_POSITION,
+    "gross_profit": StatementType.PROFIT_OR_LOSS,
+    "cash_movement": StatementType.CASH_FLOWS,
+}
+"""The statement each check is about (stored results name only the check)."""
+
+
 @dataclass(frozen=True)
 class ReconciliationResult:
     check: str
