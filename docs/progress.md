@@ -2,6 +2,8 @@
 
 Last updated: 2026-11-14.
 
+What is left, in the recommended order, is in [pending.md](pending.md).
+
 ## Phase 1: Foundation (complete)
 
 - [x] Monorepo: `apps/web`, `services/api`, `packages/shared-types`, `infrastructure/docker`, `docs`, `scripts`

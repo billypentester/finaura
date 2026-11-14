@@ -22,7 +22,8 @@ follow-up questions) are **not built yet**. See [docs/progress.md](docs/progress
 - [Reviewing values in batches](docs/review.md): preview, confirmation and audit trail
 - [Financial calculations](docs/calculations.md): metrics from verified facts, rules and formulas
 - [Source policy](docs/source-policy.md): which sources may be used, and why
-- [Progress](docs/progress.md): what works and what is next
+- [Progress](docs/progress.md): what works today
+- [Pending work](docs/pending.md): what is left, in order, starting with step 2 (automatic approval by corroboration)
 
 ## Prerequisites
 
