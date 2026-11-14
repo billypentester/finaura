@@ -124,7 +124,7 @@ function normalized(candidate: Candidate): string {
     : formatDecimal(candidate.normalized_value, 4);
 }
 
-export function CandidateItem({ candidate, canReview }: { candidate: Candidate; canReview: boolean }) {
+export function CandidateItem({ candidate }: { candidate: Candidate }) {
   const pageHref = candidate.page_number
     ? `/documents/${candidate.document_id}?page=${candidate.page_number}`
     : `/documents/${candidate.document_id}`;
@@ -204,7 +204,7 @@ export function CandidateItem({ candidate, canReview }: { candidate: Candidate; 
             ))}
           </ul>
         ) : null}
-        {canReview && candidate.status === "pending_review" ? <Decision candidate={candidate} /> : null}
+        {candidate.status === "pending_review" ? <Decision candidate={candidate} /> : null}
       </div>
     </details>
   );

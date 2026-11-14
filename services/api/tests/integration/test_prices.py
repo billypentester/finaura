@@ -16,7 +16,6 @@ from finura.market import service
 from finura.market.models import MarketPrice
 from finura.sources import sarmaaya
 from finura.sources.models import AccessPolicy, Source
-from tests.conftest import auth
 
 pytestmark = pytest.mark.integration
 
@@ -138,14 +137,11 @@ def mocked_fetch(source: FakeSource, monkeypatch: pytest.MonkeyPatch) -> FakeSou
 def test_prices_api(client: TestClient, mocked_fetch: FakeSource) -> None:
     mocked_fetch.prices = {TODAY: "563", YESTERDAY: "561.05"}
     url = "/api/v1/companies/FFC/prices"
-    assert client.post(f"{url}/refresh").status_code == 401
-    assert client.post(f"{url}/refresh", headers=auth("reviewer")).status_code == 403
-
-    refreshed = client.post(f"{url}/refresh", params={"days": 7}, headers=auth("ingestor"))
+    refreshed = client.post(f"{url}/refresh", params={"days": 7})
     assert refreshed.status_code == 200
     assert refreshed.json()["inserted"] == 2
 
-    listed = client.get(url, headers=auth("reviewer")).json()
+    listed = client.get(url).json()
     assert listed["source"] == "sarmaaya_price_history"
     assert "Sarmaaya" in listed["attribution"]
     assert [(i["price"], i["is_final"]) for i in listed["items"]] == [
@@ -170,7 +166,7 @@ def test_source_failure_is_a_bad_gateway(
         )
 
     monkeypatch.setattr(service, "fetch", failing)
-    response = client.post("/api/v1/companies/FFC/prices/refresh", headers=auth("ingestor"))
+    response = client.post("/api/v1/companies/FFC/prices/refresh")
     assert response.status_code == 502
     assert response.json()["error"]["code"] == "market_data_unavailable"
     assert json.loads(response.content)["error"]["message"].startswith("the price source")

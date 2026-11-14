@@ -5,8 +5,7 @@ from fastapi import APIRouter, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from finura.api.auth import PrincipalDep, ReviewerDep
-from finura.api.deps import SessionDep
+from finura.api.deps import ActorDep, SessionDep
 from finura.api.errors import ErrorResponse
 from finura.ingestion import review, service
 from finura.ingestion.models import CandidateFact, CandidateStatus, IngestionJob
@@ -26,7 +25,7 @@ from finura.observations.service import ExternalCheck
 router = APIRouter(tags=["ingestion"])
 
 _ERRORS: dict[int | str, dict[str, object]] = {
-    code: {"model": ErrorResponse} for code in (401, 403, 404, 409)
+    code: {"model": ErrorResponse} for code in (404, 409)
 }
 
 
@@ -49,14 +48,13 @@ def job_read(
 
 
 @router.get("/ingestion-jobs/{job_id}", response_model=JobRead, responses=_ERRORS)
-def get_job(session: SessionDep, _: PrincipalDep, job_id: uuid.UUID) -> JobRead:
+def get_job(session: SessionDep, job_id: uuid.UUID) -> JobRead:
     return job_read(session, service.get_job(session, job_id))
 
 
 @router.get("/ingestion-jobs/{job_id}/candidates", response_model=CandidateList, responses=_ERRORS)
 def list_candidates(
     session: SessionDep,
-    _: PrincipalDep,
     job_id: uuid.UUID,
     status: CandidateStatus | None = None,
     concept: Annotated[str | None, Query(max_length=128)] = None,
@@ -85,7 +83,7 @@ def list_candidates(
 
 
 @router.get("/candidate-facts/{candidate_id}", response_model=CandidateRead, responses=_ERRORS)
-def get_candidate(session: SessionDep, _: PrincipalDep, candidate_id: uuid.UUID) -> CandidateRead:
+def get_candidate(session: SessionDep, candidate_id: uuid.UUID) -> CandidateRead:
     candidate = review.get_candidate(session, candidate_id)
     checks = observations.checks_by_item(session, [candidate], candidate.company_id)
     return candidate_read(candidate, checks.get(candidate.id, []))
@@ -102,7 +100,7 @@ def candidate_read(candidate: CandidateFact, checks: list[ExternalCheck]) -> Can
 )
 def approve_candidate(
     session: SessionDep,
-    principal: ReviewerDep,
+    actor: ActorDep,
     candidate_id: uuid.UUID,
     body: ApproveRequest,
 ) -> CandidateRead:
@@ -110,7 +108,7 @@ def approve_candidate(
     candidate = review.approve_candidate(
         session,
         candidate_id,
-        actor=principal.actor,
+        actor=actor,
         note=body.note,
         acknowledge_warnings=body.acknowledge_warnings,
     )
@@ -122,11 +120,9 @@ def approve_candidate(
 )
 def reject_candidate(
     session: SessionDep,
-    principal: ReviewerDep,
+    actor: ActorDep,
     candidate_id: uuid.UUID,
     body: RejectRequest,
 ) -> CandidateRead:
-    candidate = review.reject_candidate(
-        session, candidate_id, actor=principal.actor, reason=body.reason
-    )
+    candidate = review.reject_candidate(session, candidate_id, actor=actor, reason=body.reason)
     return CandidateRead.model_validate(candidate)

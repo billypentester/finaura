@@ -6,7 +6,7 @@ export const NETWORK_ERROR_MESSAGE =
 
 /**
  * The browser never calls the Finura API directly: requests go to this
- * same-origin route, which adds the signed-in user's token on the server
+ * same-origin route, which forwards to it from the server
  * (see app/api/backend/[...path]/route.ts). Paths are relative to /api/v1.
  */
 export const API_PROXY_PATH = "/api/backend";
@@ -122,8 +122,4 @@ export function apiGet<T>(path: string, options: ApiRequestOptions = {}): Promis
 /** POST to the API. `path` is relative to /api/v1. */
 export function apiPost<T>(path: string, options: ApiSendOptions = {}): Promise<T> {
   return request<T>("POST", path, options);
-}
-
-export function isUnauthenticated(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 401;
 }

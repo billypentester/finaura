@@ -17,12 +17,12 @@ uv run --env-file ../../.env python -m finura.cli metrics --company FFC --scope 
 uv run --env-file ../../.env python -m finura.cli metrics --company FFC --scope consolidated --all   # include blocked metrics and why
 ```
 
-The API equivalent needs any valid token:
+The API equivalent:
 
 ```bash
-curl -s -X POST -H "Authorization: Bearer $TOKEN" \
+curl -s -X POST \
   "http://localhost:8000/api/v1/companies/FFC/calculation-runs?scope=consolidated"
-curl -s -H "Authorization: Bearer $TOKEN" http://localhost:8000/api/v1/calculation-runs/<run-id>
+curl -s http://localhost:8000/api/v1/calculation-runs/<run-id>
 ```
 
 ## Rules

@@ -20,9 +20,9 @@ apps/web  (Next.js, port 3000) ──HTTP/JSON──▶  services/api  (FastAPI,
 
 | Package | Responsibility |
 |---|---|
-| `core/` | Settings (`FINURA_*` env vars), JSON logging (stderr), domain error hierarchy, shared field types (`FinancialDecimal`), API principals and token hashing (`security.py`) |
+| `core/` | Settings (`FINURA_*` env vars), JSON logging (stderr), domain error hierarchy, shared field types (`FinancialDecimal`) |
 | `db/` | Declarative base and naming conventions, enum column helper, session lifecycle, reference-data seeding, model registry for Alembic |
-| `api/` | FastAPI dependencies, bearer-token auth and roles (`auth.py`), streaming body-size limit (`limits.py`), error-to-HTTP mapping, versioned routers under `/api/v1` |
+| `api/` | FastAPI dependencies (`deps.py`: settings, the audit actor from `FINURA_OPERATOR_NAME`; there is no authentication), streaming body-size limit (`limits.py`), error-to-HTTP mapping, versioned routers under `/api/v1` |
 | `companies/` | Sector and company registry, aliases, free-text resolution |
 | `sources/` | Source registry and access policies |
 | `evidence/` | Evidence status lifecycle, stored source documents |
@@ -33,7 +33,7 @@ apps/web  (Next.js, port 3000) ──HTTP/JSON──▶  services/api  (FastAPI,
 | `validation/` | Issues and severities, batch validation (provenance, identity, periods, duplicates, fact contract), statement reconciliation |
 | `calculations/` | Metric definitions (formulas as data), the deterministic engine over verified facts, and stored calculation runs |
 | `ingestion/` | Content-addressed document storage, registration, ingestion jobs, candidate facts, cross-document conflict state, reviewer decisions |
-| `main.py`, `cli.py` | App factory, and operational commands (`seed`, `openapi`, `token`, `ingest`, `candidates`, `recover-jobs`) |
+| `main.py`, `cli.py` | App factory, and operational commands (`seed`, `openapi`, `ingest`, `candidates`, `recover-jobs`) |
 
 Conventions:
 
@@ -138,23 +138,20 @@ States: `queued`, `running`, `completed`, `completed_with_warnings`, `blocked`,
 
 | Path | Responsibility |
 |---|---|
-| `app/(workspace)/` | The signed-in workspace: sidebar layout, analyst (`page.tsx`), `companies/[symbol]`, `documents`, `documents/[id]`, `review/[jobId]`. Pages are thin; each renders one Client Component behind a `<Suspense>` boundary (Cache Components) |
-| `app/sign-in/` | Sign-in form and Server Actions. The token is checked with `GET /api/v1/me` before it is stored |
-| `app/api/backend/[...path]/route.ts` | Backend-for-frontend proxy: forwards GET and POST to `FINURA_API_URL` + `/api/v1/...`, adds `Authorization: Bearer` from the session cookie, validates path segments, refuses cross-site writes (`Sec-Fetch-Site`), forwards only `accept`/`content-type` and returns only `content-type`/`x-request-id`/`retry-after`. Upstream failures become 502/504 without internal details |
-| `lib/session.ts` | Server-only cookie handling (`finura_session`: httpOnly, SameSite=Strict, Secure behind HTTPS, 8 hours) |
+| `app/(workspace)/` | The workspace: sidebar layout, analyst (`page.tsx`), `companies/[symbol]`, `documents`, `documents/[id]`, `review/[jobId]`. Pages are thin; each renders one Client Component behind a `<Suspense>` boundary (Cache Components) |
+| `app/api/backend/[...path]/route.ts` | Backend-for-frontend proxy: forwards GET and POST to `FINURA_API_URL` + `/api/v1/...`, validates path segments, refuses cross-site writes (`Sec-Fetch-Site`), forwards only `accept`/`content-type` and returns only `content-type`/`x-request-id`/`retry-after`. Upstream failures become 502/504 without internal details |
 | `lib/api-client.ts` | Typed `apiGet`/`apiPost` against the same-origin proxy, with timeouts and a structured `ApiError` |
 | `lib/queries.ts` | TanStack Query hooks and keys for every API resource (keys are grouped by company, document and job so mutations invalidate what they change). Running extractions are polled |
 | `lib/format.ts` | Exact formatting of the API's decimal strings (decimal-point shifts on strings, `Intl.NumberFormat` on numeric strings; no float arithmetic) |
 | `lib/intent.ts` | Deterministic parsing of analyst input (analyze, prices, help). Company text goes to `/companies/resolve`, which never guesses |
 | `lib/analysis.ts` | Pure selection helpers: latest final price, headline metric per key, preferred statement scope |
 | `components/analyst/` | The chat: messages kept in the tab, replies built from API data. An analysis reuses the stored calculation run and recalculates only when verified facts changed |
-| `components/company/` | Snapshot, report tabs, facts tables with provenance, metric list with inputs and source pages, SVG price chart, recalculate and refresh actions |
+| `components/company/` | Snapshot and key financials, report tabs, standard-template statement tables (annual or quarterly; verified facts, third-party fallbacks marked) with provenance, metric table by fiscal period, SVG price chart, recalculate and refresh actions |
 | `components/documents/`, `components/review/` | Document list, upload, detail with jobs and page viewer; candidate review and batch preview/apply |
 | `components/ui/` | shadcn/ui-style primitives (Base UI) |
 
 Shared types come from `@finura/shared-types` (generated from the OpenAPI
-schema). Role-dependent controls are hidden for tokens without the role, but
-the API enforces every role check itself.
+schema). There is no sign-in, so every control is shown.
 
 ## Testing
 

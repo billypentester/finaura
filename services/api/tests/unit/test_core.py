@@ -36,6 +36,18 @@ def test_missing_database_url_fails_only_when_needed(monkeypatch: pytest.MonkeyP
         settings.validated_database_url()
 
 
+def test_operator_actor_defaults_to_owner(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("FINURA_OPERATOR_NAME", raising=False)
+    assert Settings(_env_file=None).operator_actor == "api:owner"
+    assert Settings(_env_file=None, operator_name="bilal").operator_actor == "api:bilal"
+
+
+@pytest.mark.parametrize("name", ["", "Bilal", "api:bilal", "-bilal", "x" * 65])
+def test_invalid_operator_name_is_rejected(name: str) -> None:
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, operator_name=name)
+
+
 def test_json_formatter_includes_extra_fields() -> None:
     record = logging.LogRecord("finura.test", logging.INFO, __file__, 1, "hello", None, None)
     record.run_id = "abc"

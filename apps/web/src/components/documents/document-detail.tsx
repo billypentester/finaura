@@ -17,7 +17,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { apiPost } from "@/lib/api-client";
 import { formatBytes, formatDate, formatDateTime, formatDecimal, humanize } from "@/lib/format";
-import { queryKeys, useCompanies, useDocument, useDocumentPage, useHasRole, useJobs } from "@/lib/queries";
+import { queryKeys, useCompanies, useDocument, useDocumentPage, useJobs } from "@/lib/queries";
 
 const JOB_BADGE: Record<JobStatus, "default" | "secondary" | "outline" | "destructive"> = {
   queued: "outline",
@@ -243,7 +243,6 @@ export function DocumentDetail() {
   const { id } = useParams<{ id: string }>();
   const document = useDocument(id);
   const jobs = useJobs(id);
-  const canIngest = useHasRole("ingest");
 
   if (document.isPending) return <Loading />;
   if (document.isError) return <QueryError error={document.error} title="The document could not be loaded" />;
@@ -253,7 +252,7 @@ export function DocumentDetail() {
       <PageHeader
         title={document.data.title}
         description={<Link href="/documents" className="underline underline-offset-2">All documents</Link>}
-        actions={canIngest && jobs.data ? <ExtractButton document={document.data} jobs={jobs.data} /> : null}
+        actions={jobs.data ? <ExtractButton document={document.data} jobs={jobs.data} /> : null}
       />
       <DocumentFacts document={document.data} />
       <section className="flex flex-col gap-3">

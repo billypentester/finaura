@@ -5,8 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from finura.api.auth import IngestorDep, PrincipalDep, SettingsDep
-from finura.api.deps import SessionDep
+from finura.api.deps import ActorDep, SessionDep, SettingsDep
 from finura.api.errors import ErrorResponse
 from finura.companies.service import get_company_by_symbol
 from finura.observations import service
@@ -15,7 +14,7 @@ from finura.observations.schemas import ObservationList, ObservationRead, Observ
 router = APIRouter(prefix="/companies/{symbol}/observations", tags=["observations"])
 
 _ERRORS: dict[int | str, dict[str, object]] = {
-    code: {"model": ErrorResponse} for code in (401, 403, 404, 422, 502)
+    code: {"model": ErrorResponse} for code in (403, 404, 422, 502)
 }
 SourceCode = Annotated[str, Query(pattern=r"^[a-z][a-z0-9_]*$", max_length=64)]
 
@@ -23,7 +22,6 @@ SourceCode = Annotated[str, Query(pattern=r"^[a-z][a-z0-9_]*$", max_length=64)]
 @router.get("", response_model=ObservationList, responses=_ERRORS)
 def list_observations(
     session: SessionDep,
-    _: PrincipalDep,
     symbol: str,
     source: SourceCode | None = None,
     concept: Annotated[str | None, Query(max_length=128)] = None,
@@ -44,12 +42,10 @@ def list_observations(
 def refresh_observations(
     session: SessionDep,
     settings: SettingsDep,
-    principal: IngestorDep,
+    actor: ActorDep,
     symbol: str,
     source: SourceCode,
 ) -> ObservationRefreshRead:
     """Fetch the company's figures from a third-party source and store them."""
-    summary = service.refresh_observations(
-        session, symbol, source, settings=settings, actor=principal.actor
-    )
+    summary = service.refresh_observations(session, symbol, source, settings=settings, actor=actor)
     return ObservationRefreshRead.model_validate(asdict(summary))

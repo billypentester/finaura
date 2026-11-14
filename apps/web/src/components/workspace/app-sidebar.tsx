@@ -1,16 +1,13 @@
 "use client";
 
-import { Building2, FileText, LogIn, LogOut, MessageSquareText } from "lucide-react";
+import { Building2, FileText, MessageSquareText } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "cn";
 import type { ReactNode } from "react";
 
-import { signOut } from "@/app/sign-in/actions";
 import { ApiStatus } from "@/components/api-status";
-import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { useCompanies, useMe } from "@/lib/queries";
+import { useCompanies } from "@/lib/queries";
 
 function NavLink({ href, children, active }: { href: string; children: ReactNode; active: boolean }) {
   return (
@@ -44,37 +41,6 @@ function CompanyLinks({ pathname }: { pathname: string }) {
         );
       })}
     </ul>
-  );
-}
-
-function SessionPanel() {
-  const { data: me, isPending } = useMe();
-  if (isPending) return null;
-  if (!me) {
-    return (
-      <Link href="/sign-in" className={buttonVariants({ variant: "outline", size: "sm" })}>
-        <LogIn data-icon="inline-start" />
-        Sign in
-      </Link>
-    );
-  }
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-1.5 text-sm">
-        <span className="font-medium">{me.name}</span>
-        {me.roles.map((role) => (
-          <Badge key={role} variant="secondary">
-            {role}
-          </Badge>
-        ))}
-      </div>
-      <form action={signOut}>
-        <Button type="submit" variant="ghost" size="sm">
-          <LogOut data-icon="inline-start" />
-          Sign out
-        </Button>
-      </form>
-    </div>
   );
 }
 
@@ -116,8 +82,7 @@ export function AppSidebar() {
           <CompanyLinks pathname={pathname} />
         </div>
       </nav>
-      <div className="mt-auto flex flex-col gap-4">
-        <SessionPanel />
+      <div className="mt-auto">
         <ApiStatus />
       </div>
     </aside>

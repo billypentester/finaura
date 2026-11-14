@@ -17,7 +17,6 @@ from finura.observations import service
 from finura.observations.models import ExternalObservation
 from finura.observations.types import CheckStatus
 from finura.sources.models import AccessPolicy, Source
-from tests.conftest import auth
 from tests.fixtures.external_pages import ta_page
 from tests.fixtures.pdf_builder import Page, Row
 from tests.fixtures.synthetic_reports import PROFIT_OR_LOSS, consolidated, quarterly_report
@@ -178,20 +177,13 @@ def test_observations_api(
 ) -> None:
     url = "/api/v1/companies/SYNTH/observations"
     params = {"source": "tickeranalysts"}
-    assert client.post(f"{url}/refresh", params=params).status_code == 401
-    assert client.post(f"{url}/refresh", params=params, headers=auth("reviewer")).status_code == 403
-    assert (
-        client.post(
-            f"{url}/refresh", params={"source": "../x"}, headers=auth("ingestor")
-        ).status_code
-        == 422
-    )
+    assert client.post(f"{url}/refresh", params={"source": "../x"}).status_code == 422
 
-    refreshed = client.post(f"{url}/refresh", params=params, headers=auth("ingestor"))
+    refreshed = client.post(f"{url}/refresh", params=params)
     assert refreshed.status_code == 200
     assert refreshed.json()["inserted"] == 4
 
-    listed = client.get(url, params={"concept": "revenue"}, headers=auth("reviewer")).json()
+    listed = client.get(url, params={"concept": "revenue"}).json()
     assert [(i["source"], i["value"], i["fiscal_label"]) for i in listed["items"]] == [
         ("tickeranalysts", "40000000", "FY2025 Q3")
     ]
@@ -199,7 +191,6 @@ def test_observations_api(
     candidates = client.get(
         f"/api/v1/ingestion-jobs/{report.id}/candidates",
         params={"concept": "revenue", "limit": 500},
-        headers=auth("reviewer"),
     ).json()["items"]
     checked = {
         c["statement_scope"]: [x["status"] for x in c["external_checks"]]

@@ -2867,27 +2867,6 @@
         "title": "PriceRead",
         "type": "object"
       },
-      "PrincipalRead": {
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "roles": {
-            "items": {
-              "$ref": "#/components/schemas/Role"
-            },
-            "title": "Roles",
-            "type": "array"
-          }
-        },
-        "required": [
-          "name",
-          "roles"
-        ],
-        "title": "PrincipalRead",
-        "type": "object"
-      },
       "ReadinessResponse": {
         "properties": {
           "database": {
@@ -3128,14 +3107,6 @@
         ],
         "title": "RevisionRead",
         "type": "object"
-      },
-      "Role": {
-        "enum": [
-          "ingest",
-          "review"
-        ],
-        "title": "Role",
-        "type": "string"
       },
       "SectorRead": {
         "properties": {
@@ -3515,13 +3486,6 @@
         "title": "TransformationStep",
         "type": "object"
       }
-    },
-    "securitySchemes": {
-      "HTTPBearer": {
-        "description": "Finura API token",
-        "scheme": "bearer",
-        "type": "http"
-      }
     }
   },
   "info": {
@@ -3557,16 +3521,6 @@
             },
             "description": "Successful Response"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
           "404": {
             "content": {
               "application/json": {
@@ -3588,11 +3542,6 @@
             "description": "Unprocessable Entity"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "Get Calculation Run",
         "tags": [
           "calculations"
@@ -3625,26 +3574,6 @@
             },
             "description": "Successful Response"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
           "404": {
             "content": {
               "application/json": {
@@ -3676,11 +3605,6 @@
             "description": "Unprocessable Entity"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "Get Candidate",
         "tags": [
           "ingestion"
@@ -3724,26 +3648,6 @@
             },
             "description": "Successful Response"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
           "404": {
             "content": {
               "application/json": {
@@ -3775,11 +3679,6 @@
             "description": "Unprocessable Entity"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "Approve Candidate",
         "tags": [
           "ingestion"
@@ -3822,26 +3721,6 @@
             },
             "description": "Successful Response"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
           "404": {
             "content": {
               "application/json": {
@@ -3873,11 +3752,6 @@
             "description": "Unprocessable Entity"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "Reject Candidate",
         "tags": [
           "ingestion"
@@ -4103,16 +3977,6 @@
             },
             "description": "Successful Response"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
           "404": {
             "content": {
               "application/json": {
@@ -4134,11 +3998,6 @@
             "description": "Unprocessable Entity"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "Run Calculations",
         "tags": [
           "calculations"
@@ -4179,16 +4038,6 @@
             },
             "description": "Successful Response"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
           "404": {
             "content": {
               "application/json": {
@@ -4210,11 +4059,6 @@
             "description": "Unprocessable Entity"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "Latest Calculation Run",
         "tags": [
           "calculations"
@@ -4336,16 +4180,6 @@
             },
             "description": "Successful Response"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
           "404": {
             "content": {
               "application/json": {
@@ -4367,11 +4201,6 @@
             "description": "Unprocessable Entity"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "List Verified Facts",
         "tags": [
           "facts"
@@ -4439,16 +4268,6 @@
             },
             "description": "Successful Response"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
           "404": {
             "content": {
               "application/json": {
@@ -4470,11 +4289,6 @@
             "description": "Unprocessable Entity"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "Get Metric Table",
         "tags": [
           "calculations"
@@ -4554,16 +4368,6 @@
             },
             "description": "Successful Response"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
           "403": {
             "content": {
               "application/json": {
@@ -4605,11 +4409,6 @@
             "description": "Bad Gateway"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "List Observations",
         "tags": [
           "observations"
@@ -4653,16 +4452,6 @@
             },
             "description": "Successful Response"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
           "403": {
             "content": {
               "application/json": {
@@ -4704,11 +4493,6 @@
             "description": "Bad Gateway"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "Refresh Observations",
         "tags": [
           "observations"
@@ -4753,16 +4537,6 @@
             },
             "description": "Successful Response"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
           "403": {
             "content": {
               "application/json": {
@@ -4804,11 +4578,6 @@
             "description": "Bad Gateway"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "List Prices",
         "tags": [
           "prices"
@@ -4853,16 +4622,6 @@
             },
             "description": "Successful Response"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
           "403": {
             "content": {
               "application/json": {
@@ -4904,11 +4663,6 @@
             "description": "Bad Gateway"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "Refresh Prices",
         "tags": [
           "prices"
@@ -4984,16 +4738,6 @@
             },
             "description": "Successful Response"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
           "404": {
             "content": {
               "application/json": {
@@ -5015,11 +4759,6 @@
             "description": "Unprocessable Entity"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "Get Statement",
         "tags": [
           "facts"
@@ -5084,16 +4823,6 @@
             },
             "description": "Successful Response"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
           "403": {
             "content": {
               "application/json": {
@@ -5155,11 +4884,6 @@
             "description": "Unprocessable Entity"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "List Documents",
         "tags": [
           "documents"
@@ -5189,16 +4913,6 @@
             },
             "description": "Successful Response"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
           "403": {
             "content": {
               "application/json": {
@@ -5260,11 +4974,6 @@
             "description": "Unprocessable Entity"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "Register Document",
         "tags": [
           "documents"
@@ -5297,16 +5006,6 @@
             },
             "description": "Successful Response"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
           "403": {
             "content": {
               "application/json": {
@@ -5368,11 +5067,6 @@
             "description": "Unprocessable Entity"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "Get Document",
         "tags": [
           "documents"
@@ -5410,16 +5104,6 @@
             },
             "description": "Successful Response"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
           "403": {
             "content": {
               "application/json": {
@@ -5481,11 +5165,6 @@
             "description": "Unprocessable Entity"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "List Jobs",
         "tags": [
           "documents"
@@ -5529,16 +5208,6 @@
             },
             "description": "Successful Response"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
           "403": {
             "content": {
               "application/json": {
@@ -5600,11 +5269,6 @@
             "description": "Unprocessable Entity"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "Start Ingestion",
         "tags": [
           "documents"
@@ -5667,16 +5331,6 @@
             },
             "description": "Successful Response"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
           "403": {
             "content": {
               "application/json": {
@@ -5738,11 +5392,6 @@
             "description": "Unprocessable Entity"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "Get Page",
         "tags": [
           "documents"
@@ -5849,26 +5498,6 @@
             },
             "description": "Successful Response"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
           "404": {
             "content": {
               "application/json": {
@@ -5900,11 +5529,6 @@
             "description": "Unprocessable Entity"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "Get Job",
         "tags": [
           "ingestion"
@@ -5993,26 +5617,6 @@
             },
             "description": "Successful Response"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
           "404": {
             "content": {
               "application/json": {
@@ -6044,66 +5648,15 @@
             "description": "Unprocessable Entity"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "List Candidates",
         "tags": [
           "ingestion"
         ]
       }
     },
-    "/api/v1/me": {
-      "get": {
-        "operationId": "me_api_v1_me_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PrincipalRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Me",
-        "tags": [
-          "auth"
-        ]
-      }
-    },
     "/api/v1/metric-definitions": {
       "get": {
-        "description": "Every formula Finura calculates. Public: definitions contain no company data.",
+        "description": "Every formula Finura calculates.",
         "operationId": "metric_definitions_api_v1_metric_definitions_get",
         "responses": {
           "200": {
@@ -6162,16 +5715,6 @@
             },
             "description": "Successful Response"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
           "403": {
             "content": {
               "application/json": {
@@ -6213,11 +5756,6 @@
             "description": "Unprocessable Entity"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "Preview Batch",
         "tags": [
           "review"
@@ -6250,16 +5788,6 @@
             },
             "description": "Successful Response"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
           "403": {
             "content": {
               "application/json": {
@@ -6301,11 +5829,6 @@
             "description": "Unprocessable Entity"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "Get Batch",
         "tags": [
           "review"
@@ -6349,16 +5872,6 @@
             },
             "description": "Successful Response"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
           "403": {
             "content": {
               "application/json": {
@@ -6400,11 +5913,6 @@
             "description": "Unprocessable Entity"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "Apply Batch",
         "tags": [
           "review"
@@ -6442,16 +5950,6 @@
             },
             "description": "Successful Response"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
           "403": {
             "content": {
               "application/json": {
@@ -6493,11 +5991,6 @@
             "description": "Unprocessable Entity"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "Batch Audit",
         "tags": [
           "review"
@@ -6530,16 +6023,6 @@
             },
             "description": "Successful Response"
           },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
           "403": {
             "content": {
               "application/json": {
@@ -6581,11 +6064,6 @@
             "description": "Unprocessable Entity"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "Cancel Batch",
         "tags": [
           "review"

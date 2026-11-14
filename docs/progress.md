@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-10-30.
+Last updated: 2026-11-14.
 
 ## Phase 1: Foundation (complete)
 
@@ -18,7 +18,7 @@ Last updated: 2026-10-30.
 - [x] Dockerfiles for the API and web app. `docker compose up` starts db, api (migrate, seed, serve) and web.
   Verified on Docker Desktop 28.3.3 (2026-10-29): db and api report healthy, web serves `/`, both app containers run as non-root,
   and CORS allows only `http://localhost:3000`
-- [ ] CI workflow (`.github/workflows/ci.yml`) is written but has **not run**: the project is not in a git repository yet
+- [ ] CI workflow (`.github/workflows/ci.yml`) is written but has not been seen to run on GitHub yet
 
 ## Phase 2: Financial document ingestion (complete)
 
@@ -49,9 +49,9 @@ No candidate has been approved yet.
 - [x] Explicit confirmation: same reviewer, a note, and the previewed item count. Previews expire and are refused if any candidate changed
 - [x] All-or-nothing apply in one transaction through the existing single-candidate approval and rejection path. Duplicate applies are refused
 - [x] Per-fact audit events with reviewer, time, decision, note, batch id and an evidence snapshot
-- [x] API (`/api/v1/review-batches`) and CLI (`finura.cli review preview|show|apply|cancel|audit`) using the existing reviewer-token model. CLI tokens come from `FINURA_REVIEW_TOKEN` or a hidden prompt
+- [x] API (`/api/v1/review-batches`) and CLI (`finura.cli review preview|show|apply|cancel|audit`) (the reviewer-token model of the time was removed on 2026-11-14; see [No authentication](#no-authentication-2026-11-14))
 - [x] Tests: 320 backend tests, including authorization, empty batches, duplicate submissions, stale previews (decided elsewhere, new conflict, re-extraction, expiry), invalid and warning-bearing candidates, rollback and audit completeness. End-to-end CLI run against the Docker PostgreSQL test database with synthetic data
-- [ ] **No real value has been approved yet.** The first review is the user's: see [review.md](review.md#first-real-review-ffc-q1-2026-balance-sheet)
+- [x] First real review done by the owner (2026-10-30). See [More verified facts](#more-verified-facts)
 
 ## Phase 3: Financial engine (in progress)
 
@@ -69,7 +69,7 @@ No candidate has been approved yet.
 
 - [x] Sarmaaya price-history adapter: exact decimal parsing, strict validation, timeouts, retries only on transient failures, and safe error messages (HTTP 502 from the API)
 - [x] `market_prices` storage with provenance. The current trading day is stored as not final (possibly intraday), and final prices are never overwritten (revisions are reported). Only registered companies are stored
-- [x] CLI `finura.cli prices --symbol X --days N [--save]` (any PSX symbol, stored only for registered companies) and API `GET /companies/{symbol}/prices`, `POST /companies/{symbol}/prices/refresh` (ingest role)
+- [x] CLI `finura.cli prices --symbol X --days N [--save]` (any PSX symbol, stored only for registered companies) and API `GET /companies/{symbol}/prices`, `POST /companies/{symbol}/prices/refresh`
 - [x] Tests on a mocked transport. **Live run** (2026-10-30): FFC and EFERT, 249 trading days each. Latest final prices on 29 Oct 2026: FFC 561.05, EFERT 198.07
 - [x] Source decision recorded in [source-policy.md](source-policy.md). psxterminal.com was assessed as a secondary cross-check (annual HTML only; its API is disallowed by robots.txt)
 
@@ -102,11 +102,21 @@ the extractor does not read yet, and annual reports for history.
 - [ ] Step 3: any-stock coverage via the Sarmaaya results feed (owner chose FFC, EFERT, OGDC, MARI, PPL)
 - [ ] Step 4: dividends; third-party figures as a labelled fallback for metrics (owner approved)
 
+### Standard company template (2026-10-30)
+
+- [x] Every company shows the same line items in the same order. Income statement, balance sheet and cash flow tables come from fixed templates (`financials/statements.py`) with annual and quarterly views (`financials/fiscal.py`)
+- [x] A cell holds the verified fact for the period or, where none exists, a third-party figure marked as such. Nothing is derived or estimated
+- [x] Metric table: every defined metric by fiscal period, from the latest stored run, without calculating. The overview shows key annual figures
+- [x] API `GET /companies/{symbol}/statements/{statement}?scope=&frequency=&periods=` and `GET /companies/{symbol}/metric-table?scope=`
+
 ### More verified facts
 
-Most metrics stay blocked until more of FFC's statements are reviewed. The
-consolidated profit or loss and cash flow statements are next
-([review.md](review.md)).
+As of 2026-11-14: **106 verified FFC facts**, all consolidated, from the Q1
+2026 report: balance sheet at 31 Mar 2026 and 31 Dec 2025 (50), profit or loss
+for Q1 2026 and Q1 2025 (26), and cash flows for the same quarters (30,
+including opening and closing cash). 537 candidates are still pending review,
+mostly from the H1 and 9M reports and the standalone statements. Step 2
+(automatic approval by corroboration) is meant to clear most of them.
 
 ## Phase 7 (started early): web app connected to the backend (2026-10-30)
 
@@ -114,14 +124,31 @@ Everything the backend does today is available in the web app. The AI
 analyst, saved conversations, valuation and dividends are not, because they do
 not exist in the backend yet.
 
-- [x] Sign-in with an API token, validated with the new `GET /api/v1/me` and kept in an httpOnly, SameSite=Strict cookie. A same-origin proxy (`/api/backend/*`) adds the token on the server; the browser never calls the API directly
+- [x] ~~Sign-in with an API token~~ (removed 2026-11-14). A same-origin proxy (`/api/backend/*`) forwards to the API; the browser never calls the API directly
 - [x] Analyst view: `Analyze FFC`, `Price of EFERT`, `help`. Deterministic input parsing and exact company resolution (no guessing). Replies show the last final close (an intraday row is labelled), metrics from verified facts with their periods, and what evidence is missing
 - [x] Company report: overview, verified financials by statement and period with per-value provenance, metrics with formulas, inputs, source pages and block reasons, price chart and history, evidence (documents, price source, calculation fingerprint). Recalculate and Refresh prices
 - [x] Documents: list, upload, provenance, extraction jobs with live status and reconciliation checks, extract or re-extract, page text viewer
 - [x] Review: candidates by status with evidence and issues; approve (note, explicit warning acknowledgement, errors block) or reject; batch preview and apply with the typed item count
-- [x] New read-only endpoints: `GET /me`, `GET /documents/{id}/ingestion-jobs` (candidate counts in one query), `GET /companies/{symbol}/calculation-runs/latest` (says whether verified facts changed since the run)
+- [x] New read-only endpoints: `GET /documents/{id}/ingestion-jobs` (candidate counts in one query), `GET /companies/{symbol}/calculation-runs/latest` (says whether verified facts changed since the run)
 - [x] Tests: 416 backend; 65 frontend (proxy security, sign-in, formatting, analyst flows, review rules). Checked against the real database through the production build: health, 401 without or with a wrong session, authenticated reads, path traversal (404), cross-site POST (403)
 - [ ] Not tested in a real browser by an automated suite (no Playwright yet). Conversations are not saved (no chat backend yet)
+
+## No authentication (2026-11-14)
+
+The owner decided Finura has no login: it is a single-user local tool.
+
+- [x] Backend: bearer tokens, roles, `GET /me`, `finura.cli token`, `FINURA_API_PRINCIPALS` and `FINURA_REVIEW_TOKEN` removed. Every write and review is recorded as `api:<FINURA_OPERATOR_NAME>` (here `api:bilal`, continuous with earlier audit rows). The CLI review commands use the same actor, so a batch previewed in the CLI can be applied in the web app. The "same reviewer applies the batch" rule is unchanged
+- [x] Web app: sign-in page, session cookie and role-gated controls removed. The proxy still validates paths and refuses cross-site writes (CSRF protection)
+- [x] Docker Compose still publishes the API and web app on `127.0.0.1` only
+- [x] Tests: 467 backend, 65 frontend. Tests that only covered tokens and roles were removed; the operator actor and the same-reviewer rule are tested
+
+## Owner's market database connected (2026-11-14)
+
+- [x] Aiven MySQL `market` database reachable over verified TLS (project CA in `storage/certs/`, git-ignored)
+- [x] Read-only user `finura_ro`: `SELECT` on market tables only, TLS required. Checked that it can't read user tables, can't write and can't connect without TLS
+- [x] `FINURA_MARKET_DATABASE_URL` and `FINURA_MARKET_DATABASE_CA` in `.env` (not committed)
+- [x] Contents and caveats documented in [source-policy.md](source-policy.md#owner-market-database-permitted-at-the-project-owners-direction-2026-11-14): dividends back to 2015 for all five companies, result, board-meeting and insider announcements from Feb 2026 with PSX PDF links, sectors, daily closes
+- [ ] No code reads it yet. It feeds step 3 (finding new reports) and step 4 / 3c (dividends)
 
 ## Phases 4 to 8
 
@@ -130,10 +157,9 @@ and 8 have not started. See [implementation-plan.md](implementation-plan.md).
 
 ## Known limitations
 
-- Authentication is static bearer tokens (`FINURA_API_PRINCIPALS`, stored as SHA-256 hashes) with `ingest` and `review` roles. There are no user accounts yet. Reference endpoints (health, companies, metric definitions) stay public.
+- There is no authentication (owner decision, 2026-11-14). Anyone who can reach `127.0.0.1:8000` or `:3000` on the machine can register documents and approve facts. Don't publish these ports on a shared network.
 - Ingestion jobs run as in-process background tasks in a single API process. Celery and Redis arrive with Phase 4 orchestration.
 - PyMuPDF (named in the original spec) is not used. It is AGPL-3.0 licensed. pdfplumber (MIT) and pypdfium2 cover extraction and rendering.
 - Market prices come from Sarmaaya's unofficial beta API, used at the project owner's direction without a terms review ([source-policy.md](source-policy.md)). PSX Data Portal terms prohibit automated use without a licence.
-- The web app signs in with an API token, not a user account. Anyone who can open the web app still needs a valid token.
 - The web image build needs BuildKit (the default in Docker Desktop and current Docker Engine). It uses a cache mount for the pnpm store, because npm registry downloads from containers were very slow on the development machine (about 40 KB/s).
 - Starlette emits a deprecation warning recommending `httpx2` for its test client. The tests still use `httpx`, which the spec requires for retrieval.

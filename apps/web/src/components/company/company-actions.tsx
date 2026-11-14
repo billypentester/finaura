@@ -9,7 +9,6 @@ import { errorMessage } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { apiPost } from "@/lib/api-client";
-import { useHasRole } from "@/lib/queries";
 
 /** Calculate metrics from the current verified facts (returns the stored run when unchanged). */
 export function runCalculations(symbol: string, scope: StatementScope): Promise<CalculationRun> {
@@ -58,7 +57,6 @@ function describeRefresh(result: PriceRefresh): string {
 }
 
 export function RefreshPricesButton({ symbol }: { symbol: string }) {
-  const canIngest = useHasRole("ingest");
   const [days, setDays] = useState(30);
   const queryClient = useQueryClient();
   const mutation = useMutation({
@@ -69,7 +67,6 @@ export function RefreshPricesButton({ symbol }: { symbol: string }) {
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["company", symbol, "prices"] }),
   });
-  if (!canIngest) return null;
   return (
     <div className="flex flex-col items-start gap-1">
       <div className="flex items-center gap-2">

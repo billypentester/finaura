@@ -1,4 +1,3 @@
-import logging
 import uuid
 from collections.abc import Awaitable, Callable
 
@@ -28,16 +27,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
     )
     app.state.settings = settings
-    if not settings.api_principals:
-        logging.getLogger(__name__).warning(
-            "FINURA_API_PRINCIPALS is empty: protected endpoints will reject every request"
-        )
     app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_upload_bytes)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_allowed_origins,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-        allow_headers=["Content-Type", "Authorization", REQUEST_ID_HEADER],
+        allow_headers=["Content-Type", REQUEST_ID_HEADER],
     )
 
     @app.middleware("http")

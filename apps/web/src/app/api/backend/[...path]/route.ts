@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
-import { backendUrl, sessionToken } from "@/lib/session";
+/** Where the web server reaches the Finura API (never exposed to the browser). */
+const backendUrl = (process.env.FINURA_API_URL ?? "http://localhost:8000").replace(/\/+$/, "");
 
 // Long enough for a price refresh (the API retries the price source) and PDF uploads.
 const UPSTREAM_TIMEOUT_MS = 120_000;
@@ -18,14 +19,14 @@ function upstreamPath(segments: string[]): string | null {
 }
 
 /**
- * Forward a browser request to the Finura API under /api/v1, adding the
- * signed-in user's token from the httpOnly session cookie.
+ * Forward a browser request to the Finura API under /api/v1, passing on only
+ * the headers it needs (never the browser's cookies).
  */
 async function forward(request: NextRequest, ctx: RouteContext<"/api/backend/[...path]">) {
   const path = upstreamPath((await ctx.params).path);
   if (path === null) return errorResponse(400, "invalid_path", "invalid API path");
 
-  // Defence in depth on top of the SameSite=Strict cookie: writes only from this site.
+  // Writes only from this site, so another website cannot make a visitor's browser post here.
   const site = request.headers.get("sec-fetch-site");
   if (request.method !== "GET" && site !== null && site !== "same-origin") {
     return errorResponse(403, "cross_site_request", "cross-site requests are not allowed");
@@ -36,8 +37,6 @@ async function forward(request: NextRequest, ctx: RouteContext<"/api/backend/[..
     const value = request.headers.get(name);
     if (value !== null) headers.set(name, value);
   }
-  const token = await sessionToken();
-  if (token) headers.set("authorization", `Bearer ${token}`);
 
   // `duplex` is required by Node's fetch to stream a request body (document
   // uploads); the DOM RequestInit type does not declare it.

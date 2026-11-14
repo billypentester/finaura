@@ -1,44 +1,22 @@
 """``python -m finura.cli review ...``: batch review from the command line.
 
-Decisions need a reviewer identity, established exactly as for the API: a
-token whose SHA-256 is listed in ``FINURA_API_PRINCIPALS`` with the ``review``
-role. The token is read from ``FINURA_REVIEW_TOKEN`` or, interactively, from a
-hidden prompt. It is never printed or logged.
+Decisions are recorded as made by the configured operator (``FINURA_OPERATOR_NAME``),
+the same actor the API records, so a batch previewed here can be applied in the
+web app and vice versa.
 """
 
 import argparse
-import getpass
-import os
-import sys
 import uuid
 from datetime import date
 
 from sqlalchemy.orm import Session
 
 from finura.core.config import Settings
-from finura.core.errors import AuthenticationError, PermissionDeniedError
-from finura.core.security import Principal, Role, authenticate
 from finura.db.session import session_scope
 from finura.financials.enums import PeriodType, StatementScope, StatementType
 from finura.ingestion import batch_review
 from finura.ingestion.models import BatchDecision, ReviewBatch
 from finura.ingestion.schemas import BatchFilters
-
-TOKEN_VARIABLE = "FINURA_REVIEW_TOKEN"  # noqa: S105 - the variable name, not a secret
-
-
-def reviewer(settings: Settings) -> Principal:
-    token = os.environ.get(TOKEN_VARIABLE)
-    if not token and sys.stdin.isatty():
-        token = getpass.getpass("Reviewer token (input hidden): ")
-    if not token:
-        raise AuthenticationError(f"set {TOKEN_VARIABLE} or run interactively to enter a token")
-    principal = authenticate(token.strip(), settings.api_principals)
-    if principal is None:
-        raise AuthenticationError("invalid token")
-    if Role.REVIEW not in principal.roles:
-        raise PermissionDeniedError("the 'review' role is required")
-    return principal
 
 
 def _show(batch: ReviewBatch, *, session: Session) -> None:
@@ -70,7 +48,6 @@ def _show(batch: ReviewBatch, *, session: Session) -> None:
 
 
 def _preview(args: argparse.Namespace, settings: Settings) -> int:
-    principal = reviewer(settings)
     filters = BatchFilters(
         document_id=args.document,
         statement_type=args.statement,
@@ -86,7 +63,7 @@ def _preview(args: argparse.Namespace, settings: Settings) -> int:
             decision=BatchDecision(args.decision),
             filters=filters,
             acknowledge_warnings=frozenset(args.acknowledge_warning or []),
-            actor=principal.actor,
+            actor=settings.operator_actor,
             settings=settings,
         )
         _show(batch, session=session)
@@ -100,19 +77,17 @@ def _preview(args: argparse.Namespace, settings: Settings) -> int:
 
 
 def _show_command(args: argparse.Namespace, settings: Settings) -> int:
-    reviewer(settings)
     with session_scope() as session:
         _show(batch_review.get_batch(session, args.batch), session=session)
     return 0
 
 
 def _apply(args: argparse.Namespace, settings: Settings) -> int:
-    principal = reviewer(settings)
     with session_scope() as session:
         batch = batch_review.apply_batch(
             session,
             args.batch,
-            actor=principal.actor,
+            actor=settings.operator_actor,
             note=args.note,
             confirm_item_count=args.confirm_count,
         )
@@ -121,15 +96,13 @@ def _apply(args: argparse.Namespace, settings: Settings) -> int:
 
 
 def _cancel(args: argparse.Namespace, settings: Settings) -> int:
-    principal = reviewer(settings)
     with session_scope() as session:
-        batch = batch_review.cancel_batch(session, args.batch, actor=principal.actor)
+        batch = batch_review.cancel_batch(session, args.batch, actor=settings.operator_actor)
         print(f"batch {batch.id} cancelled; nothing was decided")
     return 0
 
 
 def _audit(args: argparse.Namespace, settings: Settings) -> int:
-    reviewer(settings)
     with session_scope() as session:
         events = batch_review.batch_audit(session, args.batch)
         for event in events:

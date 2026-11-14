@@ -16,7 +16,6 @@ from finura.financials.statements import Cell, StatementKind, StatementTable, bu
 from finura.ingestion import review
 from finura.ingestion.models import CandidateStatus, IngestionJob
 from finura.observations import service as observations
-from tests.conftest import auth
 from tests.fixtures.external_pages import ta_page
 from tests.fixtures.synthetic_reports import quarterly_report
 from tests.integration.conftest import ACTOR, Pipeline
@@ -162,15 +161,9 @@ def test_balance_sheet_and_cumulative_cash_flow_columns(pipeline: Pipeline) -> N
 def test_statement_and_metric_table_api(client: TestClient, report: IngestionJob) -> None:
     url = "/api/v1/companies/SYNTH/statements/income_statement"
     params = {"scope": "unconsolidated", "frequency": "quarterly"}
-    assert client.get(url, params=params).status_code == 401
-    assert (
-        client.get(
-            "/api/v1/companies/SYNTH/statements/notes", params=params, headers=auth("reviewer")
-        ).status_code
-        == 422
-    )
+    assert client.get("/api/v1/companies/SYNTH/statements/notes", params=params).status_code == 422
 
-    body = client.get(url, params=params, headers=auth("reviewer")).json()
+    body = client.get(url, params=params).json()
     assert (body["title"], body["currency"]) == ("Income statement", "PKR")
     revenue = body["sections"][0]["lines"][0]
     assert revenue["label"] == "Revenue"
@@ -180,11 +173,9 @@ def test_statement_and_metric_table_api(client: TestClient, report: IngestionJob
     assert (vendor["fact"], vendor["third_party"]["source"]) == (None, "tickeranalysts")
 
     runs = "/api/v1/companies/SYNTH/calculation-runs"
-    run = client.post(runs, params={"scope": "unconsolidated"}, headers=auth("reviewer"))
+    run = client.post(runs, params={"scope": "unconsolidated"})
     assert run.status_code == 201
-    table = client.get(
-        "/api/v1/companies/SYNTH/metric-table", params=params, headers=auth("reviewer")
-    ).json()
+    table = client.get("/api/v1/companies/SYNTH/metric-table", params=params).json()
     assert table["latest_is_current"]
     assert table["columns"][0]["label"] == "FY2025 Q3"
     rows = {row["key"]: row for category in table["categories"] for row in category["rows"]}

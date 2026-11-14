@@ -8,7 +8,6 @@ from finura.api.v1 import (
     facts,
     health,
     ingestion,
-    me,
     observations,
     prices,
     review_batches,
@@ -21,7 +20,6 @@ api_router = APIRouter(
     responses={status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": ErrorResponse}},
 )
 api_router.include_router(health.router)
-api_router.include_router(me.router)
 api_router.include_router(companies.router)
 api_router.include_router(facts.router)
 api_router.include_router(documents.router)

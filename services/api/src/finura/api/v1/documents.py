@@ -6,8 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, File, Form, Path, Query, UploadFile, status
 from sqlalchemy import desc, func, select
 
-from finura.api.auth import IngestorDep, PrincipalDep, SettingsDep
-from finura.api.deps import JobSessionFactoryDep, SessionDep
+from finura.api.deps import ActorDep, JobSessionFactoryDep, SessionDep, SettingsDep
 from finura.api.errors import ErrorResponse
 from finura.api.v1.ingestion import job_read
 from finura.companies.service import get_company_by_symbol
@@ -21,7 +20,7 @@ from finura.ingestion.storage import StoredFileTooLargeError
 router = APIRouter(prefix="/documents", tags=["documents"])
 
 _ERRORS: dict[int | str, dict[str, object]] = {
-    code: {"model": ErrorResponse} for code in (401, 403, 404, 409, 413, 415)
+    code: {"model": ErrorResponse} for code in (403, 404, 409, 413, 415)
 }
 
 OptionalText = Annotated[str | None, Form(max_length=2000)]
@@ -36,7 +35,7 @@ OptionalText = Annotated[str | None, Form(max_length=2000)]
 def register_document(
     session: SessionDep,
     settings: SettingsDep,
-    principal: IngestorDep,
+    actor: ActorDep,
     file: Annotated[UploadFile, File(description="The original PDF, unmodified")],
     company_symbol: Annotated[str, Form(min_length=1, max_length=16)],
     document_type: Annotated[DocumentType, Form()],
@@ -69,7 +68,7 @@ def register_document(
             reporting_period_end=reporting_period_end,
             usage_restrictions=usage_restrictions,
         ),
-        actor=principal.actor,
+        actor=actor,
         settings=settings,
     )
     return DocumentRead.model_validate(document)
@@ -78,7 +77,6 @@ def register_document(
 @router.get("", response_model=DocumentList, responses=_ERRORS)
 def list_documents(
     session: SessionDep,
-    _: PrincipalDep,
     company: Annotated[str | None, Query(max_length=16, description="Company symbol")] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -101,14 +99,13 @@ def list_documents(
 
 
 @router.get("/{document_id}", response_model=DocumentRead, responses=_ERRORS)
-def get_document(session: SessionDep, _: PrincipalDep, document_id: uuid.UUID) -> DocumentRead:
+def get_document(session: SessionDep, document_id: uuid.UUID) -> DocumentRead:
     return DocumentRead.model_validate(service.get_document(session, document_id))
 
 
 @router.get("/{document_id}/pages/{page_number}", response_model=PageRead, responses=_ERRORS)
 def get_page(
     session: SessionDep,
-    _: PrincipalDep,
     document_id: uuid.UUID,
     page_number: Annotated[int, Path(ge=1)],
     job_id: Annotated[
@@ -139,7 +136,7 @@ def get_page(
 
 
 @router.get("/{document_id}/ingestion-jobs", response_model=list[JobRead], responses=_ERRORS)
-def list_jobs(session: SessionDep, _: PrincipalDep, document_id: uuid.UUID) -> list[JobRead]:
+def list_jobs(session: SessionDep, document_id: uuid.UUID) -> list[JobRead]:
     """Every extraction of the document, newest first."""
     service.get_document(session, document_id)
     jobs = session.scalars(
@@ -160,7 +157,7 @@ def list_jobs(session: SessionDep, _: PrincipalDep, document_id: uuid.UUID) -> l
 def start_ingestion(
     session: SessionDep,
     settings: SettingsDep,
-    principal: IngestorDep,
+    actor: ActorDep,
     background: BackgroundTasks,
     session_factory: JobSessionFactoryDep,
     document_id: uuid.UUID,
@@ -174,7 +171,7 @@ def start_ingestion(
 ) -> JobRead:
     """Queue extraction of a registered document; poll the job for its status."""
     job = service.create_job(
-        session, document_id, actor=principal.actor, settings=settings, reextract=reextract
+        session, document_id, actor=actor, settings=settings, reextract=reextract
     )
     session.commit()  # the job must be visible before the background task starts
     background.add_task(service.run_job, session_factory, job.id, settings=settings)

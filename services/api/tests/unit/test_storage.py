@@ -4,41 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from finura.core.security import PrincipalConfig, Role, authenticate, generate_token, hash_token
 from finura.ingestion.storage import DocumentStore, StoredFileTooLargeError
-
-# --- tokens -----------------------------------------------------------------
-
-
-def _principal(name: str, token: str, *roles: Role) -> PrincipalConfig:
-    return PrincipalConfig(name=name, token_sha256=hash_token(token), roles=frozenset(roles))
-
-
-def test_valid_token_authenticates_with_its_roles() -> None:
-    token = generate_token()
-    principals = [_principal("other", "x"), _principal("analyst", token, Role.REVIEW)]
-    principal = authenticate(token, principals)
-    assert principal is not None
-    assert principal.name == "analyst"
-    assert principal.roles == frozenset({Role.REVIEW})
-    assert principal.actor == "api:analyst"
-
-
-@pytest.mark.parametrize("token", ["", "wrong", "TEST-TOKEN"])
-def test_invalid_token_is_rejected(token: str) -> None:
-    assert authenticate(token, [_principal("analyst", "test-token", Role.REVIEW)]) is None
-
-
-def test_no_principals_means_no_access() -> None:
-    assert authenticate("anything", []) is None
-
-
-def test_tokens_are_random_and_long() -> None:
-    assert len({generate_token() for _ in range(20)}) == 20
-    assert len(generate_token()) >= 40
-
-
-# --- storage ----------------------------------------------------------------
 
 
 def test_stage_hashes_and_commit_is_content_addressed(tmp_path: Path) -> None:

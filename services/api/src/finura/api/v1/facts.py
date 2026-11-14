@@ -7,7 +7,6 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from finura.api.auth import PrincipalDep
 from finura.api.deps import SessionDep
 from finura.api.errors import ErrorResponse
 from finura.companies.service import get_company_by_symbol
@@ -41,11 +40,10 @@ class FactList(BaseModel):
 @router.get(
     "/companies/{symbol}/facts",
     response_model=FactList,
-    responses={code: {"model": ErrorResponse} for code in (401, 404)},
+    responses={code: {"model": ErrorResponse} for code in (404,)},
 )
 def list_verified_facts(
     session: SessionDep,
-    _: PrincipalDep,
     symbol: str,
     concept: Annotated[str | None, Query(max_length=128)] = None,
     statement_scope: StatementScope | None = None,
@@ -100,11 +98,10 @@ def _with_checks(
 @router.get(
     "/companies/{symbol}/statements/{statement}",
     response_model=StatementRead,
-    responses={code: {"model": ErrorResponse} for code in (401, 404)},
+    responses={code: {"model": ErrorResponse} for code in (404,)},
 )
 def get_statement(
     session: SessionDep,
-    _: PrincipalDep,
     symbol: str,
     statement: statements.StatementKind,
     scope: StatementScope,

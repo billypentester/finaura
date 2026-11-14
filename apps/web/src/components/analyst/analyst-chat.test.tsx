@@ -7,8 +7,6 @@ import { renderWithQueryClient } from "@/test/render";
 
 import { AnalystChat } from "./analyst-chat";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
-
 function ask(text: string) {
   fireEvent.change(screen.getByLabelText("Ask the analyst"), { target: { value: text } });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -85,17 +83,17 @@ describe("AnalystChat", () => {
     expect(screen.getAllByText("Analyze FFC").length).toBeGreaterThan(0);
   });
 
-  it("asks the user to sign in when the session is missing", async () => {
+  it("explains an analysis the API could not complete", async () => {
     routeFetch({
       "GET /companies/resolve": resolved,
-      "GET /companies/FFC/calculation-runs/latest": () => [401, { error: { code: "unauthenticated", message: "authentication required", request_id: null } }],
+      "GET /companies/FFC/calculation-runs/latest": () => [500, { error: { code: "internal_error", message: "internal server error", request_id: "req-1" } }],
     });
     window.HTMLElement.prototype.scrollIntoView = vi.fn();
 
     renderWithQueryClient(<AnalystChat />);
     ask("FFC");
 
-    expect(await screen.findByText("Sign in to see this")).toBeDefined();
-    expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/sign-in?next=%2F");
+    expect(await screen.findByText("The analysis could not be completed")).toBeDefined();
+    expect(screen.getByText("Request req-1")).toBeDefined();
   });
 });

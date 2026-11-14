@@ -8,12 +8,12 @@ are never rendered in logs or reprs.
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
+from typing import Annotated
 
-from pydantic import Field, PostgresDsn, SecretStr, TypeAdapter
+from pydantic import Field, PostgresDsn, SecretStr, StringConstraints, TypeAdapter
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from finura.core.errors import ConfigurationError
-from finura.core.security import PrincipalConfig
 
 _POSTGRES_DSN = TypeAdapter(PostgresDsn)
 
@@ -49,9 +49,11 @@ class Settings(BaseSettings):
         default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"]
     )
 
-    # Static API principals (JSON list). Tokens are stored only as SHA-256 hashes;
-    # generate one with `python -m finura.cli token`.
-    api_principals: list[PrincipalConfig] = Field(default_factory=list)
+    # Finura is a single-user local tool with no authentication: API and review
+    # decisions are recorded as made by this operator (see operator_actor).
+    operator_name: Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_.-]{0,63}$")] = (
+        "owner"
+    )
 
     # Document ingestion.
     document_storage_dir: Path | None = Field(
@@ -84,6 +86,11 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.environment is Environment.PRODUCTION
+
+    @property
+    def operator_actor(self) -> str:
+        """Identifier recorded in audit trails for API and review decisions."""
+        return f"api:{self.operator_name}"
 
     def validated_database_url(self) -> str:
         """Return the database URL after checking it is a PostgreSQL DSN."""

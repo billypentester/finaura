@@ -11,7 +11,6 @@ from sqlalchemy.orm import Session
 from finura.api.deps import get_session
 from finura.core.config import Settings
 from finura.main import create_app
-from tests.conftest import auth
 from tests.factories import synthetic_company
 from tests.fixtures.pdf_builder import build_pdf
 from tests.fixtures.synthetic_reports import quarterly_report
@@ -41,13 +40,11 @@ def _upload(
     client: TestClient,
     content: bytes,
     *,
-    principal: str = "operator",
     filename: str = "report.pdf",
     **form: str,
 ) -> Any:
     return client.post(
         "/api/v1/documents",
-        headers=auth(principal),
         data={**FORM, **form},
         files={"file": (filename, content, "application/pdf")},
     )
@@ -55,22 +52,17 @@ def _upload(
 
 def _ingest(client: TestClient, content: bytes) -> dict[str, Any]:
     document = _upload(client, content).json()
-    response = client.post(
-        f"/api/v1/documents/{document['id']}/ingestion-jobs", headers=auth("operator")
-    )
+    response = client.post(f"/api/v1/documents/{document['id']}/ingestion-jobs")
     assert response.status_code == 202
     assert response.json()["status"] == "queued"
     # TestClient runs the background task before returning.
-    job: dict[str, Any] = client.get(
-        f"/api/v1/ingestion-jobs/{response.json()['id']}", headers=auth("operator")
-    ).json()
+    job: dict[str, Any] = client.get(f"/api/v1/ingestion-jobs/{response.json()['id']}").json()
     return job
 
 
 def _candidate(client: TestClient, job_id: str, concept: str, period_type: str) -> dict[str, Any]:
     items = client.get(
         f"/api/v1/ingestion-jobs/{job_id}/candidates",
-        headers=auth("operator"),
         params={"concept": concept, "limit": 500},
     ).json()["items"]
     matches = [
@@ -79,52 +71,6 @@ def _candidate(client: TestClient, job_id: str, concept: str, period_type: str) 
     assert len(matches) == 1
     match: dict[str, Any] = matches[0]
     return match
-
-
-# --- authentication and authorization ---------------------------------------
-
-
-def test_protected_endpoints_require_a_token(api: TestClient) -> None:
-    response = api.get("/api/v1/documents")
-    assert response.status_code == 401
-    assert response.headers["WWW-Authenticate"] == "Bearer"
-    assert response.json()["error"]["code"] == "unauthenticated"
-
-
-def test_invalid_token_is_rejected(api: TestClient) -> None:
-    response = api.get("/api/v1/documents", headers={"Authorization": "Bearer nope"})
-    assert response.status_code == 401
-
-
-def test_reviewers_cannot_register_documents(api: TestClient, report_pdf: bytes) -> None:
-    response = _upload(api, report_pdf, principal="reviewer")
-    assert response.status_code == 403
-    assert response.json()["error"]["code"] == "forbidden"
-
-
-def test_ingestors_cannot_approve(api: TestClient, report_pdf: bytes) -> None:
-    job = _ingest(api, report_pdf)
-    candidate = _candidate(api, job["id"], "revenue", "quarter")
-    response = api.post(
-        f"/api/v1/candidate-facts/{candidate['id']}/approve",
-        headers=auth("ingestor"),
-        json={"note": "ok"},
-    )
-    assert response.status_code == 403
-
-
-def test_me_reports_the_principal_and_roles(api: TestClient) -> None:
-    assert api.get("/api/v1/me").status_code == 401
-    assert api.get("/api/v1/me", headers={"Authorization": "Bearer nope"}).status_code == 401
-    assert api.get("/api/v1/me", headers=auth("operator")).json() == {
-        "name": "operator",
-        "roles": ["ingest", "review"],
-    }
-    assert api.get("/api/v1/me", headers=auth("reviewer")).json()["roles"] == ["review"]
-
-
-def test_public_reference_endpoints_stay_public(api: TestClient) -> None:
-    assert api.get("/api/v1/companies/FFC").status_code == 200
 
 
 # --- registration -----------------------------------------------------------
@@ -140,7 +86,7 @@ def test_register_document(api: TestClient, report_pdf: bytes) -> None:
     assert body["usage_restrictions"] == "personal research only"
     assert body["publication_date"] is None
     assert body["reporting_period_end"] == "2025-09-30"
-    listed = api.get("/api/v1/documents", headers=auth("ingestor"), params={"company": "SYNTH"})
+    listed = api.get("/api/v1/documents", params={"company": "SYNTH"})
     assert [d["id"] for d in listed.json()["items"]] == [body["id"]]
 
 
@@ -206,7 +152,7 @@ def test_oversized_upload_without_content_length_is_rejected(
 
     response = small_limit_client.post(
         "/api/v1/documents",
-        headers={**auth("operator"), "Content-Type": "multipart/form-data; boundary=b"},
+        headers={"Content-Type": "multipart/form-data; boundary=b"},
         content=chunks(),
     )
     assert response.status_code == 413
@@ -226,24 +172,19 @@ def test_full_ingestion_and_review_flow(api: TestClient, report_pdf: bytes) -> N
 
     revenue = _candidate(api, job["id"], "revenue", "quarter")
     assert revenue["page_number"] == 3
-    page = api.get(
-        f"/api/v1/documents/{job['document_id']}/pages/3", headers=auth("reviewer")
-    ).json()
+    page = api.get(f"/api/v1/documents/{job['document_id']}/pages/3").json()
     assert "Turnover - net" in page["text"]
     assert page["statement_type"] == "profit_or_loss"
 
     approved = api.post(
         f"/api/v1/candidate-facts/{revenue['id']}/approve",
-        headers=auth("reviewer"),
         json={"note": "matches page 3"},
     )
     assert approved.status_code == 200
     assert approved.json()["status"] == "approved"
-    assert approved.json()["review_events"][0]["actor"] == "api:reviewer"
+    assert approved.json()["review_events"][0]["actor"] == "api:operator"
 
-    facts = api.get(
-        "/api/v1/companies/SYNTH/facts", headers=auth("reviewer"), params={"concept": "revenue"}
-    ).json()
+    facts = api.get("/api/v1/companies/SYNTH/facts", params={"concept": "revenue"}).json()
     assert facts["total"] == 1
     fact = facts["items"][0]
     assert fact["id"] == approved.json()["approved_fact_id"]
@@ -255,12 +196,10 @@ def test_blocked_candidate_approval_is_a_conflict(api: TestClient, report_pdf: b
     job = _ingest(api, report_pdf)
     blocked = api.get(
         f"/api/v1/ingestion-jobs/{job['id']}/candidates",
-        headers=auth("operator"),
         params={"status": "blocked"},
     ).json()["items"][0]
     response = api.post(
         f"/api/v1/candidate-facts/{blocked['id']}/approve",
-        headers=auth("reviewer"),
         json={"note": "ok", "acknowledge_warnings": True},
     )
     assert response.status_code == 409
@@ -272,25 +211,21 @@ def test_rejection_requires_a_reason(api: TestClient, report_pdf: bytes) -> None
     candidate = _candidate(api, job["id"], "gross_profit", "quarter")
     empty = api.post(
         f"/api/v1/candidate-facts/{candidate['id']}/reject",
-        headers=auth("reviewer"),
         json={"reason": "   "},
     )
     assert empty.status_code == 422
     rejected = api.post(
         f"/api/v1/candidate-facts/{candidate['id']}/reject",
-        headers=auth("reviewer"),
         json={"reason": "wrong column"},
     )
     assert rejected.json()["status"] == "rejected"
-    detail = api.get(f"/api/v1/candidate-facts/{candidate['id']}", headers=auth("reviewer"))
+    detail = api.get(f"/api/v1/candidate-facts/{candidate['id']}")
     assert detail.json()["review_events"][0]["note"] == "wrong column"
 
 
 def test_second_extraction_of_a_document_is_a_conflict(api: TestClient, report_pdf: bytes) -> None:
     job = _ingest(api, report_pdf)
-    response = api.post(
-        f"/api/v1/documents/{job['document_id']}/ingestion-jobs", headers=auth("operator")
-    )
+    response = api.post(f"/api/v1/documents/{job['document_id']}/ingestion-jobs")
     assert response.status_code == 409
 
 
@@ -299,21 +234,20 @@ def test_document_jobs_are_listed_newest_first_with_counts(
 ) -> None:
     first = _ingest(api, report_pdf)
     url = f"/api/v1/documents/{first['document_id']}/ingestion-jobs"
-    second = api.post(url, params={"reextract": True}, headers=auth("operator")).json()
+    second = api.post(url, params={"reextract": True}).json()
 
-    jobs = api.get(url, headers=auth("reviewer")).json()
+    jobs = api.get(url).json()
     assert [j["id"] for j in jobs] == [second["id"], first["id"]]
     assert jobs[0]["candidates"]["pending_review"] > 0
     # Undecided candidates of the earlier job were superseded by the re-extraction.
     assert jobs[1]["candidates"]["pending_review"] == 0
     assert jobs[1]["candidates"]["superseded"] > 0
 
-    assert api.get(url).status_code == 401
     missing = "/api/v1/documents/00000000-0000-0000-0000-000000000000/ingestion-jobs"
-    assert api.get(missing, headers=auth("reviewer")).status_code == 404
+    assert api.get(missing).status_code == 404
 
 
 def test_facts_endpoint_only_returns_approved_facts(api: TestClient, report_pdf: bytes) -> None:
     _ingest(api, report_pdf)
-    facts = api.get("/api/v1/companies/SYNTH/facts", headers=auth("reviewer")).json()
+    facts = api.get("/api/v1/companies/SYNTH/facts").json()
     assert facts["total"] == 0

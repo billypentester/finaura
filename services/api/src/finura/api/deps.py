@@ -2,10 +2,27 @@ from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
+from finura.core.config import Settings
 from finura.db.session import get_session_factory, session_scope
+
+
+def get_app_settings(request: Request) -> Settings:
+    settings: Settings = request.app.state.settings
+    return settings
+
+
+SettingsDep = Annotated[Settings, Depends(get_app_settings)]
+
+
+def get_actor(settings: SettingsDep) -> str:
+    """Who a write is recorded as: Finura has a single operator and no authentication."""
+    return settings.operator_actor
+
+
+ActorDep = Annotated[str, Depends(get_actor)]
 
 
 def get_session() -> Iterator[Session]:

@@ -56,14 +56,14 @@ describe("CandidateItem", () => {
   });
 
   it("shows the evidence and links to the source page", () => {
-    renderWithQueryClient(<CandidateItem candidate={candidate()} canReview />);
+    renderWithQueryClient(<CandidateItem candidate={candidate()} />);
     expect(screen.getByText("PKR 613,298.2m", { exact: false })).toBeDefined();
     expect(screen.getByRole("link", { name: "Open the page text" }).getAttribute("href")).toBe("/documents/doc-1?page=4");
   });
 
   it("requires a note and an explicit acknowledgement of warnings before approving", async () => {
     const calls = routeFetch({ "POST /candidate-facts/cand-1/approve": () => candidate({ status: "approved" }) });
-    renderWithQueryClient(<CandidateItem candidate={candidate({ issues: [WARNING] })} canReview />);
+    renderWithQueryClient(<CandidateItem candidate={candidate({ issues: [WARNING] })} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     const submit = screen.getByRole("button", { name: "Approve as verified fact" });
@@ -105,7 +105,6 @@ describe("CandidateItem", () => {
             },
           ],
         })}
-        canReview
       />,
     );
     expect(screen.getByTitle("Ticker Analysts agrees")).toBeDefined();
@@ -115,14 +114,14 @@ describe("CandidateItem", () => {
   });
 
   it("never offers approval for a candidate with errors", () => {
-    renderWithQueryClient(<CandidateItem candidate={candidate({ issues: [ERROR] })} canReview />);
+    renderWithQueryClient(<CandidateItem candidate={candidate({ issues: [ERROR] })} />);
     expect(screen.getByRole("button", { name: "Approve" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByText("Errors block approval.")).toBeDefined();
   });
 
   it("rejects with a reason", async () => {
     const calls = routeFetch({ "POST /candidate-facts/cand-1/reject": () => candidate({ status: "rejected" }) });
-    renderWithQueryClient(<CandidateItem candidate={candidate()} canReview />);
+    renderWithQueryClient(<CandidateItem candidate={candidate()} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Reject" }));
     fireEvent.change(screen.getByLabelText("Reason for rejecting"), { target: { value: "Wrong column" } });
@@ -132,11 +131,8 @@ describe("CandidateItem", () => {
     expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ reason: "Wrong column" });
   });
 
-  it("offers no decisions without the review role or once decided", () => {
-    const { unmount } = renderWithQueryClient(<CandidateItem candidate={candidate()} canReview={false} />);
-    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
-    unmount();
-    renderWithQueryClient(<CandidateItem candidate={candidate({ status: "approved" })} canReview />);
+  it("offers no decisions once decided", () => {
+    renderWithQueryClient(<CandidateItem candidate={candidate({ status: "approved" })} />);
     expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
   });
 });

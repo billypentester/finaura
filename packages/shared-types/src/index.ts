@@ -10,8 +10,6 @@ export type CompanyResolution = Schemas["CompanyResolution"];
 export type LivenessResponse = Schemas["LivenessResponse"];
 export type ReadinessResponse = Schemas["ReadinessResponse"];
 export type ErrorResponse = Schemas["ErrorResponse"];
-export type Principal = Schemas["PrincipalRead"];
-export type Role = Schemas["Role"];
 
 export type FinancialFact = Schemas["FinancialFactRead"];
 export type FactList = Schemas["FactList"];

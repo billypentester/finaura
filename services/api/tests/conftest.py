@@ -24,7 +24,6 @@ from sqlalchemy.orm import Session
 
 from finura.api.deps import get_job_session_factory, get_session
 from finura.core.config import Environment, Settings
-from finura.core.security import PrincipalConfig, Role, hash_token
 from finura.db.seed import seed_reference_data
 from finura.main import create_app
 
@@ -91,18 +90,6 @@ def seeded_session(db_session: Session) -> Session:
     return db_session
 
 
-# Bearer tokens for the test principals (hashes are configured in test_settings).
-TOKENS = {
-    "operator": "test-token-operator",  # ingest + review
-    "ingestor": "test-token-ingestor",  # ingest only
-    "reviewer": "test-token-reviewer",  # review only
-}
-
-
-def auth(principal: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {TOKENS[principal]}"}
-
-
 @pytest.fixture
 def storage_dir(tmp_path: Path) -> Path:
     return tmp_path / "documents"
@@ -111,11 +98,6 @@ def storage_dir(tmp_path: Path) -> Path:
 @pytest.fixture
 def unit_settings(storage_dir: Path) -> Settings:
     """Settings for tests that need no database."""
-    roles = {
-        "operator": frozenset({Role.INGEST, Role.REVIEW}),
-        "ingestor": frozenset({Role.INGEST}),
-        "reviewer": frozenset({Role.REVIEW}),
-    }
     return Settings(
         _env_file=None,
         environment=Environment.TEST,
@@ -123,10 +105,7 @@ def unit_settings(storage_dir: Path) -> Settings:
         document_storage_dir=storage_dir,
         ocr_enabled=False,
         extraction_timeout_seconds=60,
-        api_principals=[
-            PrincipalConfig(name=name, token_sha256=hash_token(TOKENS[name]), roles=granted)
-            for name, granted in roles.items()
-        ],
+        operator_name="operator",
     )
 
 

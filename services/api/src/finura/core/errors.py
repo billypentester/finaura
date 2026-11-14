@@ -37,10 +37,6 @@ class InvalidStateTransitionError(FinuraError):
     code = "invalid_state_transition"
 
 
-class AuthenticationError(FinuraError):
-    code = "unauthenticated"
-
-
 class PermissionDeniedError(FinuraError):
     code = "forbidden"
 

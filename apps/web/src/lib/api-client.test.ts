@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, apiGet, apiPost, isUnauthenticated } from "./api-client";
+import { ApiError, apiGet, apiPost } from "./api-client";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -125,18 +125,5 @@ describe("query parameters and bodies", () => {
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
     expect(init.body).toBe(form);
     expect(init.headers).toEqual({ Accept: "application/json" });
-  });
-
-  it("identifies a missing session", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        jsonResponse({ error: { code: "unauthenticated", message: "authentication required", request_id: null } }, 401),
-      ),
-    );
-
-    const error = await captureError(apiGet("/me"));
-    expect(isUnauthenticated(error)).toBe(true);
-    expect(isUnauthenticated(new Error("other"))).toBe(false);
   });
 });

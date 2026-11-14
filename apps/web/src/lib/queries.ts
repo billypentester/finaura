@@ -14,9 +14,7 @@ import type {
   MetricDefinition,
   MetricTable,
   ObservationList,
-  Principal,
   PriceList,
-  Role,
   SourceDocument,
   Statement,
   StatementKind,
@@ -28,7 +26,6 @@ import { apiGet } from "@/lib/api-client";
 
 /** Query keys, grouped so a mutation can invalidate everything about one company. */
 export const queryKeys = {
-  me: ["me"] as const,
   companies: ["companies"] as const,
   company: (symbol: string) => ["company", symbol] as const,
   resolve: (query: string) => ["resolve", query] as const,
@@ -49,18 +46,6 @@ export const queryKeys = {
   candidates: (jobId: string, status: CandidateStatus | undefined, offset: number) =>
     ["job", jobId, "candidates", status ?? "all", offset] as const,
 };
-
-export function useMe() {
-  return useQuery({
-    queryKey: queryKeys.me,
-    queryFn: ({ signal }) => apiGet<Principal>("/me", { signal }),
-    retry: false,
-  });
-}
-
-export function useHasRole(role: Role): boolean {
-  return useMe().data?.roles.includes(role) ?? false;
-}
 
 export function useCompanies() {
   return useQuery({

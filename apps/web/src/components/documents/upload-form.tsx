@@ -31,7 +31,7 @@ function existingDocumentId(error: unknown): string | null {
   return UUID.exec(error.message)?.[0] ?? null;
 }
 
-/** Register an original PDF with its provenance (ingest role). */
+/** Register an original PDF with its provenance. */
 export function UploadForm({ defaultCompany }: { defaultCompany?: string }) {
   const companies = useCompanies();
   const router = useRouter();

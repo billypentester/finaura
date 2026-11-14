@@ -5,8 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from finura.api.auth import IngestorDep, PrincipalDep, SettingsDep
-from finura.api.deps import SessionDep
+from finura.api.deps import ActorDep, SessionDep, SettingsDep
 from finura.api.errors import ErrorResponse
 from finura.companies.service import get_company_by_symbol
 from finura.market import service
@@ -16,14 +15,13 @@ from finura.sources import sarmaaya
 router = APIRouter(prefix="/companies/{symbol}/prices", tags=["prices"])
 
 _ERRORS: dict[int | str, dict[str, object]] = {
-    code: {"model": ErrorResponse} for code in (401, 403, 404, 502)
+    code: {"model": ErrorResponse} for code in (403, 404, 502)
 }
 
 
 @router.get("", response_model=PriceList, responses=_ERRORS)
 def list_prices(
     session: SessionDep,
-    _: PrincipalDep,
     symbol: str,
     limit: Annotated[int, Query(ge=1, le=3650)] = 30,
 ) -> PriceList:
@@ -44,12 +42,12 @@ def list_prices(
 def refresh_prices(
     session: SessionDep,
     settings: SettingsDep,
-    principal: IngestorDep,
+    actor: ActorDep,
     symbol: str,
     days: Annotated[int, Query(ge=1, le=sarmaaya.MAX_DAYS)] = 30,
 ) -> RefreshRead:
     """Fetch prices from the source and store them (final days are never overwritten)."""
-    result = service.refresh_prices(session, symbol, days, settings=settings, actor=principal.actor)
+    result = service.refresh_prices(session, symbol, days, settings=settings, actor=actor)
     return RefreshRead.model_validate(
         {**asdict(result), "revisions": [asdict(r) for r in result.revisions]}
     )

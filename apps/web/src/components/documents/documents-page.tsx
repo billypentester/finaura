@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { NativeSelect } from "@/components/ui/native-select";
-import { useCompanies, useDocuments, useHasRole } from "@/lib/queries";
+import { useCompanies, useDocuments } from "@/lib/queries";
 
 import { DocumentTable } from "./document-table";
 import { UploadForm } from "./upload-form";
@@ -16,7 +16,6 @@ export function DocumentsPage() {
   const [company, setCompany] = useState<string | undefined>(undefined);
   const companies = useCompanies();
   const documents = useDocuments(company);
-  const canIngest = useHasRole("ingest");
 
   return (
     <div className="flex flex-col gap-6">
@@ -49,20 +48,18 @@ export function DocumentsPage() {
           ) : null}
         </>
       ) : null}
-      {canIngest ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Register a report</CardTitle>
-            <CardDescription>
-              Upload the original PDF. Extraction produces candidate facts; nothing becomes a verified
-              fact until a reviewer approves it.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <UploadForm defaultCompany={company} />
-          </CardContent>
-        </Card>
-      ) : null}
+      <Card>
+        <CardHeader>
+          <CardTitle>Register a report</CardTitle>
+          <CardDescription>
+            Upload the original PDF. Extraction produces candidate facts; nothing becomes a verified
+            fact until a reviewer approves it.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <UploadForm defaultCompany={company} />
+        </CardContent>
+      </Card>
     </div>
   );
 }

@@ -40,7 +40,7 @@ file into the content-addressed store, and the copy in the inbox can be
 deleted afterwards. Do **not** put real reports under `services/api/tests/`:
 test fixtures are synthetic by policy.
 
-## Option A: the CLI (no API token needed)
+## Option A: the CLI
 
 Run from `services/api`:
 
@@ -72,22 +72,12 @@ recorded as `cli:<os user>`. Approvals and rejections go through the API
 
 ## Option B: the HTTP API
 
-Create a token once and put the printed `FINURA_API_PRINCIPALS='[...]'` line
-in `.env` (keep the single quotes), then restart the API:
+There is no authentication. Writes are recorded as `api:<FINURA_OPERATOR_NAME>`.
 
-```bash
-uv run --env-file ../../.env python -m finura.cli token --name bilal --roles ingest,review
-```
-
-Roles: `ingest` registers documents and starts jobs. `review` approves and
-rejects candidates. Any valid token can read.
-
-```bash
-TOKEN=...   # printed once by the command above
 API=http://localhost:8000/api/v1
 
 # 1. Register (multipart upload; unknown fields may be omitted)
-curl -s -H "Authorization: Bearer $TOKEN" \
+curl -s \
   -F file=@storage/inbox/FFC-2025-Q3.pdf \
   -F company_symbol=FFC -F document_type=quarterly_report \
   -F title="FFC Q3 2025 condensed interim financial statements" \
@@ -96,27 +86,27 @@ curl -s -H "Authorization: Bearer $TOKEN" \
   $API/documents
 
 # 2. Start extraction (returns 202 with a queued job)
-curl -s -X POST -H "Authorization: Bearer $TOKEN" $API/documents/<document-id>/ingestion-jobs
+curl -s -X POST $API/documents/<document-id>/ingestion-jobs
 
 # 3. Poll the job: queued → running → succeeded | succeeded_with_warnings | failed
-curl -s -H "Authorization: Bearer $TOKEN" $API/ingestion-jobs/<job-id>
+curl -s $API/ingestion-jobs/<job-id>
 
 # 4. Review candidates (filter by status or concept), with the page text as evidence
-curl -s -H "Authorization: Bearer $TOKEN" "$API/ingestion-jobs/<job-id>/candidates?status=pending_review"
-curl -s -H "Authorization: Bearer $TOKEN" $API/documents/<document-id>/pages/5
+curl -s "$API/ingestion-jobs/<job-id>/candidates?status=pending_review"
+curl -s $API/documents/<document-id>/pages/5
 
 # 5. Approve (a note is required; warnings must be acknowledged explicitly)
-curl -s -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+curl -s -H "Content-Type: application/json" \
   -d '{"note": "checked against page 5", "acknowledge_warnings": false}' \
   $API/candidate-facts/<candidate-id>/approve
 
 # 6. Or reject (a reason is required)
-curl -s -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+curl -s -H "Content-Type: application/json" \
   -d '{"reason": "value belongs to the prior-year column"}' \
   $API/candidate-facts/<candidate-id>/reject
 
 # 7. Approved facts
-curl -s -H "Authorization: Bearer $TOKEN" "$API/companies/FFC/facts?concept=revenue"
+curl -s "$API/companies/FFC/facts?concept=revenue"
 ```
 
 ## What gets extracted

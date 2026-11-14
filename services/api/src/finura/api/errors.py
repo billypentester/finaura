@@ -9,7 +9,6 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException
 
 from finura.core.errors import (
-    AuthenticationError,
     ConflictError,
     DomainValidationError,
     FinuraError,
@@ -30,7 +29,6 @@ _STATUS_BY_ERROR: dict[type[FinuraError], int] = {
     InvalidStateTransitionError: status.HTTP_409_CONFLICT,
     DomainValidationError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     InvalidDocumentError: status.HTTP_422_UNPROCESSABLE_CONTENT,
-    AuthenticationError: status.HTTP_401_UNAUTHORIZED,
     PermissionDeniedError: status.HTTP_403_FORBIDDEN,
     PayloadTooLargeError: status.HTTP_413_CONTENT_TOO_LARGE,
     UnsupportedMediaTypeError: status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
@@ -98,10 +96,7 @@ def register_error_handlers(app: FastAPI) -> None:
         if status_code == status.HTTP_500_INTERNAL_SERVER_ERROR:
             # Unmapped errors may carry internal detail; upstream (502) messages are safe.
             return _respond(request, status_code, "internal_error", "An internal error occurred.")
-        response = _respond(request, status_code, exc.code, exc.message)
-        if isinstance(exc, AuthenticationError):
-            response.headers["WWW-Authenticate"] = "Bearer"
-        return response
+        return _respond(request, status_code, exc.code, exc.message)
 
     @app.exception_handler(Exception)
     async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:

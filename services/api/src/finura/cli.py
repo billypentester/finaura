@@ -23,7 +23,6 @@ from finura.calculations.engine import MetricStatus
 from finura.core.config import Settings, get_settings
 from finura.core.errors import FinuraError
 from finura.core.logging import configure_logging
-from finura.core.security import PrincipalConfig, Role, generate_token, hash_token
 from finura.db.seed import seed_reference_data
 from finura.db.session import session_scope
 from finura.evidence.models import DocumentType
@@ -51,23 +50,6 @@ def _openapi(_: argparse.Namespace, settings: Settings) -> int:
     from finura.main import create_app  # noqa: PLC0415
 
     print(json.dumps(create_app(settings).openapi(), indent=2, sort_keys=True))
-    return 0
-
-
-def _token(args: argparse.Namespace, settings: Settings) -> int:
-    token = generate_token()
-    principal = PrincipalConfig(
-        name=args.name,
-        token_sha256=hash_token(token),
-        roles=frozenset(Role(r) for r in args.roles.split(",")),
-    )
-    entry = principal.model_dump_json()
-    print(f"token (shown once; store it in a password manager): {token}")
-    print()
-    print("Put this line in .env (single quotes are required: .env readers strip the inner")
-    print("double quotes otherwise). If FINURA_API_PRINCIPALS already lists other principals,")
-    print("add the object inside the existing [...] list instead.")
-    print(f"FINURA_API_PRINCIPALS='[{entry}]'")
     return 0
 
 
@@ -271,12 +253,6 @@ def _build_parser() -> argparse.ArgumentParser:
     commands.add_parser("openapi", help="print the OpenAPI schema")
     commands.add_parser("recover-jobs", help="fail jobs interrupted by a restart")
 
-    token = commands.add_parser("token", help="create an API token for a principal")
-    token.add_argument("--name", required=True)
-    token.add_argument(
-        "--roles", required=True, help=f"comma-separated: {', '.join(r.value for r in Role)}"
-    )
-
     ingest = commands.add_parser("ingest", help="register a local PDF and extract it")
     ingest.add_argument("--file", type=Path, required=True)
     ingest.add_argument("--company", required=True, help="PSX symbol, e.g. FFC")
@@ -332,7 +308,6 @@ def _build_parser() -> argparse.ArgumentParser:
 COMMANDS: dict[str, Callable[[argparse.Namespace, Settings], int]] = {
     "seed": _seed,
     "openapi": _openapi,
-    "token": _token,
     "recover-jobs": _recover_jobs,
     "ingest": _ingest,
     "extract": _extract,

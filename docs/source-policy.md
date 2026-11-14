@@ -11,6 +11,10 @@ Each source is registered in the `sources` table (seeded from
 | `prohibited` | Terms forbid the use. Never retrieved. |
 | `under_review` | Not yet assessed. No automated retrieval. |
 
+**Owner decision (2026-11-14):** this policy is guidance, not a blocker. Where
+it would stop a task, the owner's direction wins and the decision is recorded
+here. Finura still honours robots.txt and never bypasses access controls.
+
 Rules that apply to every source:
 
 - Never bypass authentication, access controls, rate limits or robots policies.
@@ -103,8 +107,38 @@ no official figure exists, labelled as third-party data.
 - `https://beta-restapi.sarmaaya.pk/api/stocks` lists 511 PSX symbols with ISIN and Shariah status; `/api/announcements/result-announcements?from=&to=` lists results announcements with links to the official PDFs on `dps.psx.com.pk`.
 - The PSX PDF for FFC's 9M 2026 results is byte-identical to the report the owner supplied, so it is the same evidence, not a second source. Automatic retrieval of these PDFs is planned (step 3); `dps.psx.com.pk` publishes no robots.txt, and the PSX terms above restrict automated use, which the owner has chosen to accept.
 
-#### Owner's market database (pending)
-- A MySQL database on Aiven was offered. It is not connected yet: Aiven signs its TLS certificate with a per-project CA, and connecting without verifying it (or without TLS, as the supplied URL requested) would expose the credentials. The project CA certificate is needed. The connection URL is not stored in the repository.
+### Owner market database (permitted at the project owner's direction, 2026-11-14)
+
+A MySQL 8 database on Aiven (`market`) that the owner's funds application keeps
+in sync from Sarmaaya and PSX. Every row carries `source = "sarmaaya"`, so it
+is **third-party data**: it can corroborate or stand in for official figures
+(labelled as such), but it is never a verified fact by itself.
+
+- **Access:** the read-only user `finura_ro`, with `SELECT` on the market tables
+  only and `REQUIRE SSL`. Finura verifies the server with the Aiven project CA
+  (`FINURA_MARKET_DATABASE_CA`, kept under the git-ignored `storage/certs/`).
+  The URL (`FINURA_MARKET_DATABASE_URL`) lives only in `.env`. The same
+  database holds the funds application's users, sessions and portfolios;
+  `finura_ro` cannot read them (checked: `SELECT` on `user` is refused, as are
+  writes and connections without TLS).
+- **Tables granted:** `stock_funds` (507 PSX stocks; `integration_id` is the
+  symbol), `sectors`, `nav_history` (daily closes from Dec 2025; 229 days for
+  FFC, EFERT and OGDC, fewer for MARI and PPL), `dividend_events` (ex-date,
+  face value, payout %, dividend per share; 3,047 rows for 356 stocks),
+  `corporate_announcements` with `result_announcements`,
+  `board_meeting_announcements`, `insider_transaction_announcements` and
+  `corporate_announcement_attachments` (links to PSX PDFs and images on
+  `dps.psx.com.pk`), from Feb 2026.
+- **Caveats found on 2026-11-14:**
+  - The earliest `ex_date` for each of the five covered stocks is
+    exactly 2015-01-01, which looks like a placeholder floor rather than a
+    real ex-date. Check it before using dividend history.
+  - FFC's three 2026 result announcements carry no dividend fields.
+  - The result PDFs are the same PSX documents as the uploaded reports
+    (see above), so they are not independent evidence.
+- **Intended use:** dividend history for 3c and step 4, and result
+  announcements (period ended, PDF links) to find new reports for step 3.
+  Not integrated in code yet.
 
 ## Sources still to assess (Phase 2 and Phase 6)
 

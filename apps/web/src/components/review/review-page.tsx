@@ -17,7 +17,6 @@ import {
   useCandidates,
   useCompanies,
   useDocument,
-  useHasRole,
   useJob,
   usePendingWarningCodes,
 } from "@/lib/queries";
@@ -35,7 +34,6 @@ export function ReviewPage() {
   const candidates = useCandidates(jobId, status, offset);
   const document = useDocument(job.data?.document_id ?? "");
   const companies = useCompanies();
-  const canReview = useHasRole("review");
   const warningCodes = usePendingWarningCodes(jobId);
 
   if (job.isPending) return <Loading />;
@@ -67,13 +65,7 @@ export function ReviewPage() {
           </>
         }
       />
-      {!canReview ? (
-        <p className="text-sm text-muted-foreground">
-          You can read candidates. Approving or rejecting them needs a token with the review role.
-        </p>
-      ) : null}
-
-      {canReview && companySymbol && status === "pending_review" ? (
+      {companySymbol && status === "pending_review" ? (
         <Card>
           <CardHeader>
             <CardTitle>Batch review</CardTitle>
@@ -111,7 +103,7 @@ export function ReviewPage() {
         <ul className="divide-y rounded-lg border" aria-busy={candidates.isFetching}>
           {items.map((candidate) => (
             <li key={candidate.id}>
-              <CandidateItem candidate={candidate} canReview={canReview} />
+              <CandidateItem candidate={candidate} />
             </li>
           ))}
         </ul>

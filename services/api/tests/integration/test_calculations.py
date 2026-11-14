@@ -15,7 +15,6 @@ from finura.financials.models import FinancialFact
 from finura.financials.service import change_fact_status
 from finura.ingestion import review
 from finura.ingestion.models import CandidateStatus, IngestionJob
-from tests.conftest import auth
 from tests.fixtures.synthetic_reports import quarterly_report
 from tests.integration.conftest import ACTOR, Pipeline
 
@@ -165,17 +164,15 @@ def test_scopes_are_never_mixed(pipeline: Pipeline, report: IngestionJob) -> Non
 def test_calculation_api(client: TestClient, pipeline: Pipeline, report: IngestionJob) -> None:
     _approve(pipeline, report, StatementType.FINANCIAL_POSITION)
     url = "/api/v1/companies/SYNTH/calculation-runs"
-    assert client.post(url, params={"scope": "unconsolidated"}).status_code == 401
-
-    created = client.post(url, params={"scope": "unconsolidated"}, headers=auth("reviewer"))
+    created = client.post(url, params={"scope": "unconsolidated"})
     assert created.status_code == 201
     body = created.json()
     assert body["computed_count"] > 0
-    again = client.post(url, params={"scope": "unconsolidated"}, headers=auth("ingestor"))
+    again = client.post(url, params={"scope": "unconsolidated"})
     assert again.status_code == 200
     assert again.json()["id"] == body["id"]
 
-    fetched = client.get(f"/api/v1/calculation-runs/{body['id']}", headers=auth("reviewer"))
+    fetched = client.get(f"/api/v1/calculation-runs/{body['id']}")
     assert fetched.json()["input_fingerprint"] == body["input_fingerprint"]
 
     definitions = client.get("/api/v1/metric-definitions")
@@ -190,20 +187,18 @@ def test_latest_run_reports_whether_it_is_current(
 ) -> None:
     url = "/api/v1/companies/SYNTH/calculation-runs/latest"
     params = {"scope": "unconsolidated"}
-    assert client.get(url, params=params).status_code == 401
-
-    empty = client.get(url, params=params, headers=auth("reviewer")).json()
+    empty = client.get(url, params=params).json()
     assert empty == {"fact_count": 0, "latest_run": None, "latest_is_current": False}
 
     _approve(pipeline, report, StatementType.FINANCIAL_POSITION)
     run, _ = _run(pipeline)
-    current = client.get(url, params=params, headers=auth("reviewer")).json()
+    current = client.get(url, params=params).json()
     assert current["latest_run"]["id"] == str(run.id)
     assert current["latest_is_current"]
     assert current["fact_count"] == run.fact_count
 
     _approve(pipeline, report, StatementType.PROFIT_OR_LOSS)
-    outdated = client.get(url, params=params, headers=auth("reviewer")).json()
+    outdated = client.get(url, params=params).json()
     assert outdated["latest_run"]["id"] == str(run.id)  # reading never calculates
     assert not outdated["latest_is_current"]
     assert outdated["fact_count"] > run.fact_count

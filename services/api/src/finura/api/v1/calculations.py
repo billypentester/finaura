@@ -5,8 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Response, status
 
-from finura.api.auth import PrincipalDep
-from finura.api.deps import SessionDep
+from finura.api.deps import ActorDep, SessionDep
 from finura.api.errors import ErrorResponse
 from finura.calculations import service
 from finura.calculations.definitions import GROWTH, METRICS
@@ -27,9 +26,7 @@ from finura.financials.statements import DEFAULT_PERIODS
 
 router = APIRouter(tags=["calculations"])
 
-_ERRORS: dict[int | str, dict[str, object]] = {
-    code: {"model": ErrorResponse} for code in (401, 404)
-}
+_ERRORS: dict[int | str, dict[str, object]] = {code: {"model": ErrorResponse} for code in (404,)}
 
 
 @router.post(
@@ -40,7 +37,7 @@ _ERRORS: dict[int | str, dict[str, object]] = {
 )
 def run_calculations(
     session: SessionDep,
-    principal: PrincipalDep,
+    actor: ActorDep,
     response: Response,
     symbol: str,
     scope: StatementScope,
@@ -51,7 +48,7 @@ def run_calculations(
     facts have not changed since it was calculated.
     """
     run, created = service.run_calculations(
-        session, company_symbol=symbol, scope=scope, actor=principal.actor
+        session, company_symbol=symbol, scope=scope, actor=actor
     )
     if not created:
         response.status_code = status.HTTP_200_OK
@@ -64,7 +61,7 @@ def run_calculations(
     responses=_ERRORS,
 )
 def latest_calculation_run(
-    session: SessionDep, _: PrincipalDep, symbol: str, scope: StatementScope
+    session: SessionDep, symbol: str, scope: StatementScope
 ) -> CalculationStatusRead:
     """The latest stored run in a scope, without calculating anything.
 
@@ -79,7 +76,6 @@ def latest_calculation_run(
 @router.get("/companies/{symbol}/metric-table", response_model=MetricTableRead, responses=_ERRORS)
 def get_metric_table(
     session: SessionDep,
-    _: PrincipalDep,
     symbol: str,
     scope: StatementScope,
     frequency: Frequency = Frequency.ANNUAL,
@@ -123,15 +119,13 @@ def get_metric_table(
 
 
 @router.get("/calculation-runs/{run_id}", response_model=CalculationRunRead, responses=_ERRORS)
-def get_calculation_run(
-    session: SessionDep, _: PrincipalDep, run_id: uuid.UUID
-) -> CalculationRunRead:
+def get_calculation_run(session: SessionDep, run_id: uuid.UUID) -> CalculationRunRead:
     return CalculationRunRead.model_validate(service.get_run(session, run_id))
 
 
 @router.get("/metric-definitions", response_model=list[MetricDefinitionRead])
 def metric_definitions() -> list[MetricDefinitionRead]:
-    """Every formula Finura calculates. Public: definitions contain no company data."""
+    """Every formula Finura calculates."""
     return [
         MetricDefinitionRead(
             key=m.key,

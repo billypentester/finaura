@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { apiPost } from "@/lib/api-client";
 import { formatDateTime, formatDecimal, formatMoney, humanize } from "@/lib/format";
-import { useHasRole, useObservations } from "@/lib/queries";
+import { useObservations } from "@/lib/queries";
 
 import { SOURCE_NAMES, sourceName } from "./external-checks";
 
@@ -94,7 +94,6 @@ function SourceSummary({ source, items }: { source: string; items: Observation[]
 /** Third-party figures held for the company: corroboration, never a replacement for its reports. */
 export function ThirdPartyPanel({ symbol }: { symbol: string }) {
   const observations = useObservations(symbol);
-  const canIngest = useHasRole("ingest");
   const sources = Object.keys(SOURCE_NAMES);
   return (
     <section className="flex flex-col gap-3">
@@ -103,13 +102,11 @@ export function ThirdPartyPanel({ symbol }: { symbol: string }) {
         Figures from data vendors, used to cross-check values read from the company&apos;s own reports.
         Vendors round figures and may group or restate items differently.
       </p>
-      {canIngest ? (
-        <div className="flex flex-wrap gap-3">
-          {sources.map((source) => (
-            <RefreshButton key={source} symbol={symbol} source={source} />
-          ))}
-        </div>
-      ) : null}
+      <div className="flex flex-wrap gap-3">
+        {sources.map((source) => (
+          <RefreshButton key={source} symbol={symbol} source={source} />
+        ))}
+      </div>
       {observations.isPending ? <Loading /> : null}
       {observations.isError ? <QueryError error={observations.error} /> : null}
       {observations.data ? (

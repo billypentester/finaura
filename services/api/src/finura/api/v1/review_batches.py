@@ -5,8 +5,7 @@ import uuid
 from fastapi import APIRouter, status
 from sqlalchemy.orm import Session
 
-from finura.api.auth import ReviewerDep, SettingsDep
-from finura.api.deps import SessionDep
+from finura.api.deps import ActorDep, SessionDep, SettingsDep
 from finura.api.errors import ErrorResponse
 from finura.ingestion import batch_review
 from finura.ingestion.models import ReviewBatch
@@ -21,7 +20,7 @@ from finura.ingestion.schemas import (
 router = APIRouter(prefix="/review-batches", tags=["review"])
 
 _ERRORS: dict[int | str, dict[str, object]] = {
-    code: {"model": ErrorResponse} for code in (401, 403, 404, 409)
+    code: {"model": ErrorResponse} for code in (403, 404, 409)
 }
 
 
@@ -68,7 +67,7 @@ def batch_read(session: Session, batch: ReviewBatch) -> BatchRead:
 
 @router.post("", response_model=BatchRead, status_code=status.HTTP_201_CREATED, responses=_ERRORS)
 def preview_batch(
-    session: SessionDep, settings: SettingsDep, principal: ReviewerDep, body: BatchCreate
+    session: SessionDep, settings: SettingsDep, actor: ActorDep, body: BatchCreate
 ) -> BatchRead:
     """Preview: fix the exact eligible candidates. Nothing is decided yet."""
     batch = batch_review.create_batch(
@@ -77,26 +76,26 @@ def preview_batch(
         decision=body.decision,
         filters=body.filters,
         acknowledge_warnings=frozenset(body.acknowledge_warnings),
-        actor=principal.actor,
+        actor=actor,
         settings=settings,
     )
     return batch_read(session, batch)
 
 
 @router.get("/{batch_id}", response_model=BatchRead, responses=_ERRORS)
-def get_batch(session: SessionDep, _: ReviewerDep, batch_id: uuid.UUID) -> BatchRead:
+def get_batch(session: SessionDep, batch_id: uuid.UUID) -> BatchRead:
     return batch_read(session, batch_review.get_batch(session, batch_id))
 
 
 @router.post("/{batch_id}/apply", response_model=BatchRead, responses=_ERRORS)
 def apply_batch(
-    session: SessionDep, principal: ReviewerDep, batch_id: uuid.UUID, body: BatchApply
+    session: SessionDep, actor: ActorDep, batch_id: uuid.UUID, body: BatchApply
 ) -> BatchRead:
     """Confirm: apply the decision to every previewed candidate, or to none."""
     batch = batch_review.apply_batch(
         session,
         batch_id,
-        actor=principal.actor,
+        actor=actor,
         note=body.note,
         confirm_item_count=body.confirm_item_count,
     )
@@ -104,12 +103,12 @@ def apply_batch(
 
 
 @router.post("/{batch_id}/cancel", response_model=BatchRead, responses=_ERRORS)
-def cancel_batch(session: SessionDep, principal: ReviewerDep, batch_id: uuid.UUID) -> BatchRead:
-    return batch_read(session, batch_review.cancel_batch(session, batch_id, actor=principal.actor))
+def cancel_batch(session: SessionDep, actor: ActorDep, batch_id: uuid.UUID) -> BatchRead:
+    return batch_read(session, batch_review.cancel_batch(session, batch_id, actor=actor))
 
 
 @router.get("/{batch_id}/audit", response_model=list[BatchAuditEntry], responses=_ERRORS)
-def batch_audit(session: SessionDep, _: ReviewerDep, batch_id: uuid.UUID) -> list[BatchAuditEntry]:
+def batch_audit(session: SessionDep, batch_id: uuid.UUID) -> list[BatchAuditEntry]:
     """One audit event per decided candidate, with the evidence it was decided on."""
     return [
         BatchAuditEntry.model_validate(event)
