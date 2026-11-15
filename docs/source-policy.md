@@ -148,6 +148,13 @@ is **third-party data**: it can corroborate or stand in for official figures
   `dividend_events` (step 4, 2026-11-15) as source `owner_market_database`,
   labelled third-party. Tests never connect to it: the test settings clear its URL.
 
+### PSX company pages: face value (2026-11-15)
+
+The face value of each covered company (PKR 10 for all five) was read once
+from its PSX company page (`https://dps.psx.com.pk/company/<SYMBOL>`) and kept
+in the company reference data, with the identity facts from the same pages.
+No market data from those pages is stored.
+
 ### `psx_announcements` (permitted at the project owner's direction, 2026-11-14)
 
 The financial-results PDFs companies file with PSX

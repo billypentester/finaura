@@ -36,6 +36,7 @@ from finura.market import service as market_service
 from finura.observations import service as observation_service
 from finura.reports.market_database import company_dividend_events
 from finura.sources import sarmaaya
+from finura.valuation import service as valuation_service
 
 
 def _actor() -> str:
@@ -194,6 +195,29 @@ def _metrics(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
+def _valuation(args: argparse.Namespace, settings: Settings) -> int:
+    with session_scope() as session:
+        run, created = valuation_service.run_valuation(
+            session, company_symbol=args.company, scope=StatementScope(args.scope), actor=_actor()
+        )
+        print(
+            f"valuation run {run.id} ({'new' if created else 'unchanged inputs, stored run'}): "
+            f"price {run.currency} {run.price} on {run.price_date} ({run.price_source}), "
+            f"{run.computed_count} computed ({run.provisional_count} provisional), "
+            f"{run.blocked_count} blocked, version {run.valuation_version}"
+        )
+        for result in run.results:
+            name = f"{result['name']}{' (provisional)' if result['provisional'] else ''}"
+            if result["value"] is None:
+                print(f"  {name[:56]:<56} blocked: {result['reason']}")
+                continue
+            amount = _format_metric(
+                Decimal(result["value"]), MetricUnit(result["unit"]), run.currency
+            )
+            print(f"  {name[:56]:<56} {amount:>22}  ({result['period_end'] or run.price_date})")
+    return 0
+
+
 def _prices(args: argparse.Namespace, settings: Settings) -> int:
     if not args.save:
         # Any PSX symbol; nothing is stored.
@@ -341,6 +365,10 @@ def _build_parser() -> argparse.ArgumentParser:
     metrics.add_argument("--scope", required=True, choices=[s.value for s in StatementScope])
     metrics.add_argument("--all", action="store_true", help="also list blocked metrics and why")
 
+    valuation = commands.add_parser("valuation", help="value a company at its latest price")
+    valuation.add_argument("--company", required=True, help="PSX symbol, e.g. FFC")
+    valuation.add_argument("--scope", required=True, choices=[s.value for s in StatementScope])
+
     candidates = commands.add_parser("candidates", help="list a job's candidate facts")
     candidates.add_argument("--job", type=uuid.UUID, required=True)
     candidates.add_argument("--status", choices=[s.value for s in CandidateStatus])
@@ -357,6 +385,7 @@ COMMANDS: dict[str, Callable[[argparse.Namespace, Settings], int]] = {
     "review": cli_review.run,
     "reports": cli_reports.run,
     "metrics": _metrics,
+    "valuation": _valuation,
     "prices": _prices,
     "dividends": _dividends,
     "observations": _observations,

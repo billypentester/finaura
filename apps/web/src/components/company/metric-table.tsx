@@ -20,8 +20,11 @@ interface MetricInput {
   third_party_sources: string[];
 }
 
+/** What a metric or valuation value is built from; both carry these fields. */
+type Explained = Pick<MetricValue, "formula" | "reason" | "provisional" | "inputs">;
+
 /** The API types inputs loosely (JSON objects); keep only well-formed ones. */
-function readInputs(value: MetricValue): MetricInput[] {
+function readInputs(value: Explained): MetricInput[] {
   return value.inputs.flatMap((raw) => {
     const { concept, value: amount, period_type, period_end, document_ids, pages, derived_from, third_party_sources } =
       raw;
@@ -66,7 +69,7 @@ function InputSources({ input }: { input: MetricInput }) {
   );
 }
 
-export function MetricValueDetails({ value }: { value: MetricValue }) {
+export function MetricValueDetails({ value }: { value: Explained }) {
   const inputs = readInputs(value);
   return (
     <div className="flex flex-col gap-2 text-sm">

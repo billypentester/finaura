@@ -20,6 +20,7 @@ import type {
   Statement,
   StatementKind,
   StatementScope,
+  ValuationStatus,
 } from "@finura/shared-types";
 import { useQuery } from "@tanstack/react-query";
 
@@ -32,6 +33,7 @@ export const queryKeys = {
   resolve: (query: string) => ["resolve", query] as const,
   prices: (symbol: string, limit: number) => ["company", symbol, "prices", limit] as const,
   dividends: (symbol: string) => ["company", symbol, "dividends"] as const,
+  valuation: (symbol: string, scope: StatementScope) => ["company", symbol, "valuation", scope] as const,
   statement: (symbol: string, statement: StatementKind, scope: StatementScope, frequency: Frequency) =>
     ["company", symbol, "statement", statement, scope, frequency] as const,
   metricTable: (symbol: string, scope: StatementScope, frequency: Frequency) =>
@@ -84,6 +86,18 @@ export function useDividends(symbol: string) {
     queryKey: queryKeys.dividends(symbol),
     queryFn: ({ signal }) =>
       apiGet<DividendList>(`/companies/${encodeURIComponent(symbol)}/dividends`, { signal }),
+  });
+}
+
+/** The latest stored valuation run in a scope, and whether its inputs are still current. */
+export function useValuation(symbol: string, scope: StatementScope) {
+  return useQuery({
+    queryKey: queryKeys.valuation(symbol, scope),
+    queryFn: ({ signal }) =>
+      apiGet<ValuationStatus>(`/companies/${encodeURIComponent(symbol)}/valuation-runs/latest`, {
+        signal,
+        params: { scope },
+      }),
   });
 }
 

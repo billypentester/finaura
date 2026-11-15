@@ -87,7 +87,7 @@ def calculation_inputs(session: Session, company_id: uuid.UUID, scope: Statement
     return FactSet(verified, third_party)
 
 
-def _input_json(used: InputUsed) -> dict[str, Any]:
+def input_json(used: InputUsed) -> dict[str, Any]:
     period_type, start, end = used.period
     return {
         "concept": used.concept,
@@ -122,7 +122,7 @@ def _row(position: int, result: MetricResult) -> MetricValue:
         reason_code=result.reason_code,
         reason=result.reason,
         provisional=result.provisional,
-        inputs=[_input_json(i) for i in result.inputs],
+        inputs=[input_json(i) for i in result.inputs],
     )
 
 

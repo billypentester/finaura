@@ -13,6 +13,7 @@ from finura.api.v1 import (
     prices,
     reports,
     review_batches,
+    valuation,
 )
 
 # Declaring 422 here replaces FastAPI's default validation-error schema, which
@@ -28,6 +29,7 @@ api_router.include_router(documents.router)
 api_router.include_router(ingestion.router)
 api_router.include_router(review_batches.router)
 api_router.include_router(calculations.router)
+api_router.include_router(valuation.router)
 api_router.include_router(prices.router)
 api_router.include_router(dividends.router)
 api_router.include_router(observations.router)

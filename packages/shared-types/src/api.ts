@@ -401,6 +401,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/companies/{symbol}/valuation-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Valuation
+         * @description Value the company at its latest final price in one statement scope.
+         *
+         *     Returns 201 for a new run, or 200 with the stored run when the price and
+         *     inputs have not changed. 422 when no final price is stored.
+         */
+        post: operations["run_valuation_api_v1_companies__symbol__valuation_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/companies/{symbol}/valuation-runs/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Latest Valuation Run
+         * @description The latest stored run in a scope, and whether its inputs are still current.
+         */
+        get: operations["latest_valuation_run_api_v1_companies__symbol__valuation_runs_latest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents": {
         parameters: {
             query?: never;
@@ -1114,6 +1157,8 @@ export interface components {
         };
         /** CompanyRead */
         CompanyRead: {
+            /** Face Value */
+            face_value: string | null;
             /** Fiscal Year End Month */
             fiscal_year_end_month: number;
             /**
@@ -2037,6 +2082,103 @@ export interface components {
             description: string;
             /** Operation */
             operation: string;
+        };
+        /** ValuationDividendRead */
+        ValuationDividendRead: {
+            /** Dividend Per Share */
+            dividend_per_share: string;
+            /**
+             * Event Id
+             * Format: uuid
+             */
+            event_id: string;
+            /**
+             * Ex Date
+             * Format: date
+             */
+            ex_date: string;
+            /** Source */
+            source: string;
+        };
+        /** ValuationRunRead */
+        ValuationRunRead: {
+            /** Blocked Count */
+            blocked_count: number;
+            /**
+             * Company Id
+             * Format: uuid
+             */
+            company_id: string;
+            /** Computed Count */
+            computed_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Input Fingerprint */
+            input_fingerprint: string;
+            /** Price */
+            price: string;
+            /**
+             * Price Date
+             * Format: date
+             */
+            price_date: string;
+            /** Price Source */
+            price_source: string;
+            /** Provisional Count */
+            provisional_count: number;
+            /** Results */
+            results: components["schemas"]["ValuationValueRead"][];
+            statement_scope: components["schemas"]["StatementScope"];
+            /** Valuation Version */
+            valuation_version: string;
+        };
+        /** ValuationStatusRead */
+        ValuationStatusRead: {
+            /** Latest Is Current */
+            latest_is_current: boolean;
+            latest_run: components["schemas"]["ValuationRunRead"] | null;
+        };
+        /** ValuationValueRead */
+        ValuationValueRead: {
+            /** Dividends */
+            dividends: components["schemas"]["ValuationDividendRead"][];
+            /** Formula */
+            formula: string;
+            /** Inputs */
+            inputs: {
+                [key: string]: unknown;
+            }[];
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Period End */
+            period_end: string | null;
+            /** Period Start */
+            period_start: string | null;
+            period_type: components["schemas"]["PeriodType"] | null;
+            /** Provisional */
+            provisional: boolean;
+            /** Reason */
+            reason: string | null;
+            /** Reason Code */
+            reason_code: string | null;
+            status: components["schemas"]["MetricStatus"];
+            unit: components["schemas"]["MetricUnit"];
+            /** Value */
+            value: string | null;
         };
     };
     responses: never;
@@ -3010,6 +3152,99 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatementRead"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    run_valuation_api_v1_companies__symbol__valuation_runs_post: {
+        parameters: {
+            query: {
+                scope: components["schemas"]["StatementScope"];
+            };
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValuationRunRead"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValuationRunRead"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    latest_valuation_run_api_v1_companies__symbol__valuation_runs_latest_get: {
+        parameters: {
+            query: {
+                scope: components["schemas"]["StatementScope"];
+            };
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValuationStatusRead"];
                 };
             };
             /** @description Not Found */

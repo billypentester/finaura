@@ -34,6 +34,10 @@ export type Dividend = Schemas["DividendRead"];
 export type DividendIssue = Dividend["issues"][number];
 export type DividendRefresh = Schemas["DividendRefreshRead"];
 
+export type ValuationRun = Schemas["ValuationRunRead"];
+export type ValuationValue = Schemas["ValuationValueRead"];
+export type ValuationStatus = Schemas["ValuationStatusRead"];
+
 export type SourceDocument = Schemas["DocumentRead"];
 export type DocumentList = Schemas["DocumentList"];
 export type DocumentType = Schemas["DocumentType"];

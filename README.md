@@ -14,7 +14,8 @@ from those facts, and store daily market prices and third-party dividend
 history. All of it is available in the
 web app: type `Analyze FFC` in the analyst view to see the price, the
 calculated metrics and what evidence is still missing, with sources you can
-open. Valuation, dividend analysis and the AI analyst (written analysis and
+open. Valuation multiples (P/E, price to book, dividend yield) are on each
+company page. Valuation models, dividend analysis and the AI analyst (written analysis and
 follow-up questions) are **not built yet**. See [docs/progress.md](docs/progress.md).
 
 ## Documentation
@@ -78,7 +79,7 @@ recorded as `api:<FINURA_OPERATOR_NAME>`.
 | Page | What it does |
 |---|---|
 | `/` Analyst | Type `Analyze FFC`, `Price of EFERT` or `help`. Answers are built from verified facts, stored prices and deterministic calculations; values that use a third-party figure are marked provisional (†). Unknown names are never guessed. The conversation lives only in the browser tab |
-| `/companies/{symbol}` | Report tabs: Overview, Financials (verified facts by statement and period; select a value for its source page), Metrics (formulas, inputs, blocked reasons; Recalculate), Prices (chart, history; Refresh prices), Dividends (third-party history with quality flags; Refresh dividends), Evidence (documents, price source, calculation fingerprint) |
+| `/companies/{symbol}` | Report tabs: Overview, Financials (verified facts by statement and period; select a value for its source page), Metrics (formulas, inputs, blocked reasons; Recalculate), Valuation (multiples at the latest final price; Value at the latest price), Prices (chart, history; Refresh prices), Dividends (third-party history with quality flags; Refresh dividends), Evidence (documents, price source, calculation fingerprint) |
 | `/documents` | Registered reports; upload a PDF |
 | `/documents/{id}` | Provenance, extraction jobs (live status, reconciliation checks), start or repeat extraction, page text viewer |
 | `/review/{jobId}` | Candidates by status with their evidence and issues. Approve (note; warnings must be acknowledged; errors block) or reject (reason), one at a time or as a previewed batch confirmed by typing the item count |
@@ -152,6 +153,8 @@ uv run --env-file ../../.env alembic upgrade head
 | POST | `/api/v1/companies/{symbol}/observations/refresh?source=` | Fetch and store a source's figures for the company |
 | GET | `/api/v1/companies/{symbol}/prices?limit=` | Stored daily prices (Sarmaaya), newest first. `is_final=false` rows may be intraday |
 | POST | `/api/v1/companies/{symbol}/prices/refresh?days=` | Fetch and store prices (final days are never overwritten) |
+| POST | `/api/v1/companies/{symbol}/valuation-runs?scope=` | Value the company at its latest final price: P/E, price to book, market capitalisation, dividend yield (201 new, 200 unchanged, 422 without a price) |
+| GET | `/api/v1/companies/{symbol}/valuation-runs/latest?scope=` | The latest valuation run and whether its price and inputs are still current |
 | GET | `/api/v1/companies/{symbol}/dividends` | Stored dividends (third-party, owner's market database), newest first, each with its quality issues |
 | POST | `/api/v1/companies/{symbol}/dividends/refresh` | Read dividends from the market database and store new ones (stored ones are never overwritten) |
 

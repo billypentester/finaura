@@ -1,4 +1,5 @@
 import uuid
+from decimal import Decimal
 from enum import StrEnum
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict
@@ -24,6 +25,7 @@ class CompanyRead(BaseModel):
     fiscal_year_end_month: int
     reporting_currency: str
     website: str | None
+    face_value: Decimal | None
     identity_status: IdentityVerificationStatus
     identity_source_url: str | None
     identity_verified_at: AwareDatetime | None

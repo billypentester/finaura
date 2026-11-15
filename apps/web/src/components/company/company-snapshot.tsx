@@ -159,7 +159,8 @@ export function CompanySnapshot({
       <Gaps factCount={factCount} run={run} runIsCurrent={runIsCurrent} />
 
       <p className="text-xs text-muted-foreground">
-        Valuation, dividend analysis and written commentary are not available yet. Figures above are
+        Valuation multiples are on the Valuation tab; discounted cash flow, dividend analysis and written
+        commentary are not available yet. Figures above are
         verified facts and deterministic calculations; values marked † are provisional, using a third-party
         figure where no verified fact exists.
       </p>

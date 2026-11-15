@@ -1322,6 +1322,17 @@
       },
       "CompanyRead": {
         "properties": {
+          "face_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Face Value"
+          },
           "fiscal_year_end_month": {
             "title": "Fiscal Year End Month",
             "type": "integer"
@@ -1396,6 +1407,7 @@
           "fiscal_year_end_month",
           "reporting_currency",
           "website",
+          "face_value",
           "identity_status",
           "identity_source_url",
           "identity_verified_at"
@@ -3995,6 +4007,275 @@
         ],
         "title": "TransformationStep",
         "type": "object"
+      },
+      "ValuationDividendRead": {
+        "properties": {
+          "dividend_per_share": {
+            "title": "Dividend Per Share",
+            "type": "string"
+          },
+          "event_id": {
+            "format": "uuid",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "ex_date": {
+            "format": "date",
+            "title": "Ex Date",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "ex_date",
+          "dividend_per_share",
+          "source"
+        ],
+        "title": "ValuationDividendRead",
+        "type": "object"
+      },
+      "ValuationRunRead": {
+        "properties": {
+          "blocked_count": {
+            "title": "Blocked Count",
+            "type": "integer"
+          },
+          "company_id": {
+            "format": "uuid",
+            "title": "Company Id",
+            "type": "string"
+          },
+          "computed_count": {
+            "title": "Computed Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "input_fingerprint": {
+            "title": "Input Fingerprint",
+            "type": "string"
+          },
+          "price": {
+            "title": "Price",
+            "type": "string"
+          },
+          "price_date": {
+            "format": "date",
+            "title": "Price Date",
+            "type": "string"
+          },
+          "price_source": {
+            "title": "Price Source",
+            "type": "string"
+          },
+          "provisional_count": {
+            "title": "Provisional Count",
+            "type": "integer"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/ValuationValueRead"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "statement_scope": {
+            "$ref": "#/components/schemas/StatementScope"
+          },
+          "valuation_version": {
+            "title": "Valuation Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "company_id",
+          "statement_scope",
+          "valuation_version",
+          "input_fingerprint",
+          "price_date",
+          "price",
+          "currency",
+          "price_source",
+          "computed_count",
+          "blocked_count",
+          "provisional_count",
+          "created_by",
+          "created_at",
+          "results"
+        ],
+        "title": "ValuationRunRead",
+        "type": "object"
+      },
+      "ValuationStatusRead": {
+        "properties": {
+          "latest_is_current": {
+            "title": "Latest Is Current",
+            "type": "boolean"
+          },
+          "latest_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValuationRunRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "latest_run",
+          "latest_is_current"
+        ],
+        "title": "ValuationStatusRead",
+        "type": "object"
+      },
+      "ValuationValueRead": {
+        "properties": {
+          "dividends": {
+            "items": {
+              "$ref": "#/components/schemas/ValuationDividendRead"
+            },
+            "title": "Dividends",
+            "type": "array"
+          },
+          "formula": {
+            "title": "Formula",
+            "type": "string"
+          },
+          "inputs": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Inputs",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "period_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provisional": {
+            "title": "Provisional",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MetricStatus"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/MetricUnit"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "unit",
+          "formula",
+          "status",
+          "period_type",
+          "period_start",
+          "period_end",
+          "value",
+          "reason_code",
+          "reason",
+          "provisional",
+          "inputs",
+          "dividends"
+        ],
+        "title": "ValuationValueRead",
+        "type": "object"
       }
     }
   },
@@ -5544,6 +5825,138 @@
         "summary": "Get Statement",
         "tags": [
           "facts"
+        ]
+      }
+    },
+    "/api/v1/companies/{symbol}/valuation-runs": {
+      "post": {
+        "description": "Value the company at its latest final price in one statement scope.\n\nReturns 201 for a new run, or 200 with the stored run when the price and\ninputs have not changed. 422 when no final price is stored.",
+        "operationId": "run_valuation_api_v1_companies__symbol__valuation_runs_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "title": "Symbol",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/StatementScope"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValuationRunRead"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValuationRunRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Run Valuation",
+        "tags": [
+          "valuation"
+        ]
+      }
+    },
+    "/api/v1/companies/{symbol}/valuation-runs/latest": {
+      "get": {
+        "description": "The latest stored run in a scope, and whether its inputs are still current.",
+        "operationId": "latest_valuation_run_api_v1_companies__symbol__valuation_runs_latest_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "title": "Symbol",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/StatementScope"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValuationStatusRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Latest Valuation Run",
+        "tags": [
+          "valuation"
         ]
       }
     },

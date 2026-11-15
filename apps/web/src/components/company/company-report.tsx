@@ -31,8 +31,9 @@ import { MetricTable } from "./metric-table";
 import { PriceSummary } from "./price-summary";
 import { PsxReports } from "./psx-reports";
 import { StatementTable } from "./statement-table";
+import { ValuationPanel } from "./valuation-panel";
 
-const TABS = ["overview", "financials", "metrics", "prices", "dividends", "evidence"] as const;
+const TABS = ["overview", "financials", "metrics", "valuation", "prices", "dividends", "evidence"] as const;
 type Tab = (typeof TABS)[number];
 const SCOPES: StatementScope[] = ["consolidated", "unconsolidated"];
 
@@ -291,6 +292,9 @@ export function CompanyReport() {
         </TabsPanel>
         <TabsPanel value="metrics">
           <MetricsPanel symbol={symbol} scope={scope} frequency={frequency} onFrequencyChange={setFrequency} />
+        </TabsPanel>
+        <TabsPanel value="valuation">
+          <ValuationPanel symbol={symbol} scope={scope} />
         </TabsPanel>
         <TabsPanel value="prices">
           <PricesPanel symbol={symbol} />

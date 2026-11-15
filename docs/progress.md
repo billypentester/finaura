@@ -75,11 +75,14 @@ No candidate has been approved yet.
 - [x] Tests on a mocked transport. **Live run** (2026-10-30): FFC and EFERT, 249 trading days each. Latest final prices on 29 Oct 2026: FFC 561.05, EFERT 198.07
 - [x] Source decision recorded in [source-policy.md](source-policy.md). psxterminal.com was assessed as a secondary cross-check (annual HTML only; its API is disallowed by robots.txt)
 
-### 3b. Valuation (not started)
+### 3b. Valuation (multiples complete, 2026-11-15; models not started)
 
-Multiples, discounted cash flow, dividend discount, bear/base/bull scenarios
-and sensitivity. The price input is now available. Valuation also needs
-earnings and book value from reviewed statements.
+- [x] Valuation runs (`valuation/`, `val-0.1.0`): P/E on trailing twelve months and on the last fiscal year, price to book, market capitalisation and trailing dividend yield at the latest final price, with every input traced to a fact, vendor figure, dividend or the price. EV/EBITDA is blocked (depreciation and amortisation aren't extracted). Rules in [calculations.md](calculations.md#valuation-multiples-3b-first-part)
+- [x] Face value on companies (PKR 10 for all five, from the PSX company pages); shares in issue = share capital / face value
+- [x] CLI `finura.cli valuation --company X --scope S`, API `POST /companies/{symbol}/valuation-runs` and `GET .../valuation-runs/latest`, and a Valuation tab on the company page (provisional values marked †)
+- [x] Prices stored for OGDC, MARI and PPL (248 days each); runs stored for all five companies in both scopes. FFC consolidated at PKR 569.12 (13 Nov 2026): trailing P/E 9.54× (provisional: FY2025 EPS is tickeranalysts'), price to book 2.97× and market capitalisation PKR 819.0bn from verified facts, dividend yield 8.79% (provisional)
+- [x] Tests: 586 backend, 75 frontend
+- [ ] Discounted cash flow, dividend discount model, bear/base/bull scenarios and sensitivity tables, with assumptions entered per run (owner decision, 2026-11-15)
 
 ### 3c. Dividend analysis (not started)
 

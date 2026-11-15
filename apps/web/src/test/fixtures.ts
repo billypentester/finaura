@@ -17,6 +17,7 @@ export const FFC: Company = {
   fiscal_year_end_month: 12,
   reporting_currency: "PKR",
   website: null,
+  face_value: "10",
   identity_status: "verified",
   identity_source_url: null,
   identity_verified_at: null,

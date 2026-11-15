@@ -1,8 +1,9 @@
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, ForeignKey, String
+from sqlalchemy import CheckConstraint, ForeignKey, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from finura.db.base import (
@@ -48,6 +49,9 @@ class Company(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     fiscal_year_end_month: Mapped[int]
     reporting_currency: Mapped[str] = mapped_column(String(3))
     website: Mapped[str | None] = mapped_column(String(512))
+    face_value: Mapped[Decimal | None] = mapped_column(Numeric)
+    """Par value per share, as the PSX company page states it; shares in issue are
+    share capital divided by it."""
 
     identity_status: Mapped[IdentityVerificationStatus] = mapped_column(
         enum_column_type(IdentityVerificationStatus, "identity_status")
@@ -66,6 +70,7 @@ class Company(Base, UUIDPrimaryKeyMixin, TimestampMixin):
             "fiscal_year_end_month BETWEEN 1 AND 12", name="fiscal_year_end_month_range"
         ),
         CheckConstraint("reporting_currency ~ '^[A-Z]{3}$'", name="reporting_currency_iso"),
+        CheckConstraint("face_value IS NULL OR face_value > 0", name="face_value_positive"),
         CheckConstraint(
             "identity_status <> 'verified' "
             "OR (identity_source_url IS NOT NULL AND identity_verified_at IS NOT NULL)",

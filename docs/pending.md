@@ -16,7 +16,7 @@ see [progress.md](progress.md#step-4-dividends-and-provisional-metrics-complete-
 |---|---|---|---|
 | 1 | [Step 3 follow-ups](#1-step-3-follow-ups-more-history-more-layouts) | — | History before 2026, oil and gas lines in the templates |
 | 2 | [Step 4: dividends and third-party fallback in metrics](#2-step-4-dividends-and-third-party-fallback-in-metrics) (done; follow-ups) | — | Official dividends, bonus adjustment |
-| 3 | [3b: valuation](#3-3b-valuation) | Verified earnings and book value (steps 2 and 3) | Fair value ranges in the report and analyst |
+| 3 | [3b: valuation](#3-3b-valuation) (multiples done; models left) | Owner-entered assumptions per run | Fair value ranges in the report and analyst |
 | 4 | [3c: dividend analysis](#4-3c-dividend-analysis) | Step 4 | Yield, payout and coverage history |
 | 5 | [Review backlog decisions](#5-review-backlog-decisions-owner) | Owner | Standalone statements, the last balance-sheet gaps |
 | 6 | [Phases 4 to 8](#6-phases-4-to-8) | Phase 3 | Research runs, AI analyst, more companies |
@@ -61,26 +61,20 @@ What is still open:
 
 ## 3. 3b: valuation
 
-**Covers:**
-- Multiples: P/E, P/B, dividend yield and EV/EBITDA, where inputs exist.
-- Discounted cash flow.
-- Dividend discount model.
-- Bear, base and bull scenarios.
-- Sensitivity tables.
+Multiples are done (2026-11-15, see [progress.md](progress.md#3b-valuation-multiples-complete-2026-11-15-models-not-started)).
+What is left:
 
-**Inputs:**
-- **Price:** the latest **final** price from `market_prices`.
-- **Earnings and book value:** from verified facts, or provisional
-  third-party ones (step 4), labelled.
-- **Assumptions:** discount rate, growth and payout are stored with each run.
+- **Models:** discounted cash flow, dividend discount, bear/base/bull
+  scenarios and sensitivity tables.
+- **Assumptions:** discount rate, growth and payout are **entered per run** by
+  the owner and stored with it; Finura ships no default rates (owner decision,
+  2026-11-15).
+- **EV/EBITDA:** needs depreciation and amortisation, which the extractor
+  doesn't read from the cash flow statement or notes yet.
+- **Analyst:** the analyst reply doesn't show valuation yet.
 
-**Rules:**
-- Deterministic and versioned.
-- Blocks when inputs are missing.
-- No buy, hold or sell wording (see the README disclaimer).
-
-**Done when:** FFC has a stored valuation run with every input traced to a
-fact, price or assumption, shown on the company page and in the analyst.
+**Rules:** deterministic and versioned, blocks when inputs are missing, no
+buy, hold or sell wording (see the README disclaimer).
 
 ## 4. 3c: dividend analysis
 

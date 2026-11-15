@@ -125,7 +125,9 @@ class MetricResult:
         return self.status is MetricStatus.COMPUTED and any(i.third_party for i in self.inputs)
 
 
-class _Unresolved(Exception):  # noqa: N818 - control flow, never escapes this module
+class UnresolvedInput(Exception):  # noqa: N818 - an outcome, not a fault
+    """An input that cannot be resolved; ``code`` is the reason code a result reports."""
+
     def __init__(self, code: str, message: str) -> None:
         super().__init__(message)
         self.code = code
@@ -173,12 +175,12 @@ class FactSet:
         """A verified value (read or derived), else one that uses third-party figures."""
         try:
             return self._resolve(concept, period, fallback=False)
-        except _Unresolved as verified_only:
+        except UnresolvedInput as verified_only:
             if not self._fallback:
                 raise
             try:
                 return self._resolve(concept, period, fallback=True)
-            except _Unresolved as exc:
+            except UnresolvedInput as exc:
                 raise exc if exc.code == "conflicting_input" else verified_only from None
 
     def _resolve(self, concept: str, period: PeriodKey, *, fallback: bool) -> InputUsed:
@@ -186,7 +188,7 @@ class FactSet:
         if found:
             values = {f.value for f in found}
             if len(values) > 1:
-                raise _Unresolved(
+                raise UnresolvedInput(
                     "conflicting_input",
                     f"verified facts disagree on {concept} {_describe(period)}: "
                     + ", ".join(sorted(str(v) for v in values)),
@@ -206,8 +208,8 @@ class FactSet:
             terms = DERIVED_CONCEPTS[concept]
             try:
                 parts = [self._resolve(c, period, fallback=fallback) for _, c in terms]
-            except _Unresolved as exc:
-                raise _Unresolved(
+            except UnresolvedInput as exc:
+                raise UnresolvedInput(
                     exc.code,
                     f"no verified {concept} {_describe(period)}, and it cannot be derived as "
                     f"{_formula(terms)}: {exc.message}",
@@ -228,7 +230,7 @@ class FactSet:
                     sorted({s for p in parts for s in p.third_party_sources})
                 ),
             )
-        raise _Unresolved("missing_input", f"no verified {concept} {_describe(period)}")
+        raise UnresolvedInput("missing_input", f"no verified {concept} {_describe(period)}")
 
     @staticmethod
     def _third_party(concept: str, period: PeriodKey, figures: list[ThirdPartyInput]) -> InputUsed:
@@ -238,7 +240,7 @@ class FactSet:
             f for f in figures if abs(f.value - best.value) > (f.precision + best.precision) / 2
         ]
         if disagree:
-            raise _Unresolved(
+            raise UnresolvedInput(
                 "conflicting_input",
                 f"no verified {concept} {_describe(period)}, and third-party sources disagree: "
                 + ", ".join(f"{f.source} {f.value}" for f in (best, *disagree)),
@@ -342,11 +344,11 @@ def _compute_metric(
     definition: MetricDefinition, period: PeriodKey, facts: FactSet
 ) -> MetricResult:
     inputs: dict[str, InputUsed] = {}
-    problems: list[_Unresolved] = []
+    problems: list[UnresolvedInput] = []
     for slot, concept, when in _requests(definition, period):
         try:
             inputs[slot] = facts.resolve(concept, when)
-        except _Unresolved as exc:
+        except UnresolvedInput as exc:
             problems.append(exc)
     if problems:
         code = (
@@ -443,7 +445,7 @@ def _compute_growth(
     try:
         current = facts.resolve(definition.concept, period)
         base = facts.resolve(definition.concept, base_period)
-    except _Unresolved as exc:
+    except UnresolvedInput as exc:
         return _blocked(definition, period, exc.code, exc.message)
     if base.value <= 0:
         return _blocked(

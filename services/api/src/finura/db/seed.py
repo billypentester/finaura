@@ -46,6 +46,7 @@ def seed_reference_data(session: Session) -> SeedSummary:
         company.fiscal_year_end_month = company_seed.fiscal_year_end_month
         company.reporting_currency = company_seed.reporting_currency
         company.website = company_seed.website
+        company.face_value = company_seed.face_value
         company.identity_status = IdentityVerificationStatus.VERIFIED
         company.identity_source_url = company_seed.identity_source_url
         company.identity_verified_at = company_seed.verified_at

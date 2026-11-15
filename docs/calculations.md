@@ -95,8 +95,40 @@ Short-term investments include government securities. Whether they count as
 cash-like is a judgement, which is why net debt is shown both with and
 without them.
 
+## Valuation multiples (3b, first part)
+
+The engine is in `services/api/src/finura/valuation/` (version `val-0.1.0`).
+A valuation run values one company in one statement scope at its latest
+**final** price, using the same inputs as the metric engine (verified facts,
+or third-party figures standing in for missing ones) and the third-party
+dividend history.
+
+```bash
+uv run --env-file ../../.env python -m finura.cli valuation --company FFC --scope consolidated
+curl -s -X POST "http://localhost:8000/api/v1/companies/FFC/valuation-runs?scope=consolidated"
+curl -s "http://localhost:8000/api/v1/companies/FFC/valuation-runs/latest?scope=consolidated"
+```
+
+| Multiple | Formula and inputs |
+|---|---|
+| P/E (trailing twelve months) | Price / EPS for the twelve months to the latest year-to-date period: year to date + last fiscal year − the same months a year earlier (the full year when it is the latest). Lone quarters that don't start the fiscal year are never a base. EPS is `eps_basic`, else `eps_basic_and_diluted` |
+| P/E (last fiscal year) | Price / the latest annual EPS |
+| Price to book | Price / (total equity / shares in issue), at the latest balance-sheet date with both. Total equity includes any non-controlling interest |
+| Market capitalisation | Price × shares in issue |
+| Dividend yield (trailing twelve months) | Dividends per share with an ex-date in the 365 days to the price date / price. Year-only placeholders and possible duplicates are left out. Always provisional (third-party dividends) |
+| EV / EBITDA | Blocked: depreciation and amortisation are not extracted yet |
+
+| Rule | Detail |
+|---|---|
+| Shares in issue | Share capital / face value, at the same balance-sheet date. Face values come from the PSX company pages (PKR 10 for all five). PPL's share capital includes its convertible preference shares, so its count is about 16,000 shares above the ordinary shares PSX lists |
+| Dates | Only financial inputs dated on or before the price date are used |
+| Not meaningful | Zero or negative EPS or equity blocks the multiple (`negative_denominator`) |
+| Provisional | Any third-party input (vendor figure or dividend) makes the value provisional, as in the metric engine |
+| Reproducibility | A run stores the price, the valuation version and a fingerprint of the price, the calculation inputs, the dividends used and the face value. The same inputs return the stored run (HTTP 200); a new final price or changed inputs give a new one (HTTP 201) |
+| No advice | Values only; no buy, hold or sell wording |
+
 ## Not yet in Phase 3
 
-- **Valuation** (multiples, DCF, dividend discount, scenarios, sensitivity): prices come from Sarmaaya (`market_prices`); see [pending.md](pending.md#3-3b-valuation).
+- **Valuation models** (discounted cash flow, dividend discount, bear/base/bull scenarios, sensitivity): assumptions are entered per run by the owner (decision 2026-11-15); see [pending.md](pending.md#3-3b-valuation).
 - **Dividend analysis** (dividend per share, payout ratio, cover, yield): dividends per share are available as third-party data (`dividend_events`, step 4). Official figures are in the directors' report and notes, which are not extracted yet.
 - **Multi-year trends:** need annual reports.
