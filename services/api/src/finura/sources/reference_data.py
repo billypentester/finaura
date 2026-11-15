@@ -135,6 +135,26 @@ SOURCES: tuple[SourceSeed, ...] = (
         supported_data_types=("financial_statements",),
     ),
     SourceSeed(
+        code="scstrade",
+        name="SCS Trade company financials pages",
+        provider="Standard Capital Securities",
+        category=SourceCategory.MARKET_DATA,
+        access_method=AccessMethod.HTTP_HTML,
+        access_policy=AccessPolicy.PERMITTED,
+        base_url="https://www.scstrade.com",
+        terms_url=None,
+        terms_summary=(
+            "Used at the project owner's direction (2026-11-15) without a terms review. "
+            "No robots.txt. The yearly and quarterly financials pages are fetched, with the "
+            "table data those pages request for themselves. Third-party figures in PKR "
+            "thousands (full precision), transcribed from company reports: used to corroborate "
+            "facts from company documents, and only where no official figure exists as "
+            "clearly labelled third-party data."
+        ),
+        attribution="Financial data: SCS Trade (scstrade.com), Standard Capital Securities",
+        supported_data_types=("financial_statements",),
+    ),
+    SourceSeed(
         code="psx_announcements",
         name="PSX company announcements (result PDFs)",
         provider="Pakistan Stock Exchange Limited",

@@ -83,6 +83,7 @@ class Settings(BaseSettings):
     # Third-party fundamentals (corroboration, and a labelled fallback).
     tickeranalysts_base_url: str = "https://tickeranalysts.com"
     psxterminal_base_url: str = "https://psxterminal.com"
+    scstrade_base_url: str = "https://www.scstrade.com"
     external_data_timeout_seconds: float = Field(default=30.0, gt=0, le=120)
     external_data_retries: int = Field(default=2, ge=0, le=5)
 

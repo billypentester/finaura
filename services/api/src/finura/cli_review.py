@@ -189,6 +189,7 @@ def register(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") ->
     auto = actions.add_parser(
         "auto",
         help=f"list (or with --apply, approve) values another official document "
+        f"or a full-precision source "
         f"corroborates, under policy {auto_approval.POLICY_VERSION}",
     )
     auto.add_argument("--company", required=True, help="PSX symbol, e.g. FFC")

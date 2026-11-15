@@ -1,19 +1,26 @@
 """Automatic approval of candidates that another official document corroborates.
 
-Policy ``corroboration-v1`` (owner decision of 2026-10-30; see docs/review.md).
-A pending candidate is approved only when all of these hold:
+Policy ``corroboration-v3`` (owner decisions of 2026-10-30 and 2026-11-15; see
+docs/review.md). A pending candidate is approved only when all of these hold:
 
 1. it has no errors;
-2. its only warnings are in ``ALLOWED_WARNINGS``;
+2. its only warnings are in ``ALLOWED_WARNINGS``, or are inferences the owner
+   accepted for the company (``OWNER_ACCEPTED_WARNINGS``);
 3. every reconciliation check its job ran on the same statement and scope passed;
-4. another document corroborates it: the same value for the same item and
-   period (a pending candidate or a verified fact), or an exact cross-report
-   flow equation (a period + the period that follows it = the two combined);
+4. something corroborates it: the same value for the same item and period in
+   another document (a pending candidate or a verified fact), an exact
+   cross-report flow equation (a period + the period that follows it = the two
+   combined), or a full-precision third-party figure: exactly the same value,
+   from a source known to report the candidate's scope, rounded no more coarsely
+   than the printed figure (scstrade's PKR thousands for a statement in
+   thousands; never a vendor that rounds to millions);
 5. nothing disagrees: no other document or fact states a different value, no
    cross-report equation fails, and no third-party figure differs beyond both
    figures' precision.
 
-Third-party agreement never corroborates. Approvals go through
+A full-precision match shows the value was read correctly; it settles no
+warning, so a candidate with a warning the owner has not accepted still needs
+a person. Approvals go through
 ``review.approve_candidate``, so facts and audit rows are written exactly as for
 a reviewer, under ``POLICY_ACTOR``. Changing a rule means a new
 ``POLICY_VERSION``, so audit rows always name the rules that approved a value.
@@ -31,6 +38,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from finura.companies.models import Company
 from finura.evidence.enums import EvidenceStatus
 from finura.evidence.models import SourceDocument
 from finura.financials.enums import FactUnit, StatementScope, StatementType
@@ -44,16 +52,30 @@ from finura.observations.types import CheckStatus as ExternalCheckStatus
 from finura.validation.issues import Severity
 from finura.validation.reconciliation import CHECK_STATEMENTS, CheckStatus
 
-POLICY_VERSION = "corroboration-v1"
+POLICY_VERSION = "corroboration-v3"
 POLICY_ACTOR = f"policy:{POLICY_VERSION}"
 ALLOWED_WARNINGS = frozenset({"ocr_value", "nil_value"})
-"""Warnings the policy accepts; any other warning needs a person."""
+"""Warnings the policy accepts for every company; any other warning needs a person."""
+OWNER_ACCEPTED_WARNINGS: dict[str, frozenset[str]] = {
+    # Owner decision of 2026-11-15: an unlabelled statement in a document that also
+    # presents labelled consolidated ones is the standalone statement, and EFERT's
+    # "Amounts in thousand" are PKR.
+    "EFERT": frozenset({"scope_inferred", "currency_inferred"}),
+    "OGDC": frozenset({"scope_inferred"}),
+    "MARI": frozenset({"scope_inferred"}),
+}
+"""Inferences the owner accepted once for all of a company's documents."""
+
+
+def accepted_warnings(symbol: str) -> frozenset[str]:
+    return ALLOWED_WARNINGS | OWNER_ACCEPTED_WARNINGS.get(symbol, frozenset())
 
 
 class FindingCode(StrEnum):
     # Corroborations.
     SAME_VALUE = "same_value"
     ARITHMETIC = "arithmetic"
+    FULL_PRECISION_SOURCE = "full_precision_source"
     # Reasons a candidate is not approved automatically.
     ERRORS = "errors"
     MANUAL_WARNINGS = "manual_warnings"
@@ -99,7 +121,10 @@ class Evaluation:
             return self.blockers
         return (
             *self.blockers,
-            Finding(FindingCode.NO_CORROBORATION, "no other official document confirms the value"),
+            Finding(
+                FindingCode.NO_CORROBORATION,
+                "no other official document or full-precision source confirms the value",
+            ),
         )
 
     @property
@@ -136,17 +161,18 @@ class Evidence:
 # --- rules (no database access) -------------------------------------------------
 
 
-def _issue_blockers(candidate: CandidateFact) -> list[Finding]:
+def _warnings(candidate: CandidateFact) -> set[str]:
+    return {i["code"] for i in candidate.issues if i["severity"] == Severity.WARNING}
+
+
+def _issue_blockers(candidate: CandidateFact, accepted: frozenset[str]) -> list[Finding]:
     found: list[Finding] = []
     errors = sorted({i["code"] for i in candidate.issues if i["severity"] == Severity.ERROR})
     if errors or candidate.status is not CandidateStatus.PENDING_REVIEW:
         found.append(
             Finding(FindingCode.ERRORS, f"has errors: {', '.join(errors) or candidate.status}")
         )
-    manual = sorted(
-        {i["code"] for i in candidate.issues if i["severity"] == Severity.WARNING}
-        - ALLOWED_WARNINGS
-    )
+    manual = sorted(_warnings(candidate) - accepted)
     if manual:
         found.append(
             Finding(
@@ -274,6 +300,27 @@ def _vendor_blockers(checks: Sequence[ExternalCheck]) -> list[Finding]:
     ]
 
 
+def _vendor_corroborations(
+    candidate: CandidateFact, checks: Sequence[ExternalCheck]
+) -> list[Finding]:
+    """Third-party figures that state exactly the candidate's value, in its scope,
+    at least as precisely as the document prints it."""
+    printed = observations.reported_precision(candidate.original_value, candidate.original_scale)
+    return [
+        Finding(
+            FindingCode.FULL_PRECISION_SOURCE,
+            f"{check.source} reports the same figure for {check.fiscal_label} "
+            f"(to {check.precision:,})",
+        )
+        for check in checks
+        if check.status is ExternalCheckStatus.AGREES
+        and check.source_scope is not None
+        and check.source_scope == candidate.statement_scope
+        and check.difference == 0
+        and check.precision <= printed
+    ]
+
+
 def assess(
     candidate: CandidateFact,
     *,
@@ -281,14 +328,16 @@ def assess(
     evidence: Evidence,
     reconciliations: Sequence[dict[str, Any]],
     vendor_checks: Sequence[ExternalCheck],
+    accepted: frozenset[str] = ALLOWED_WARNINGS,
 ) -> Evaluation:
-    """Apply every rule to one candidate. ``evidence`` may include the candidate itself."""
+    """Apply every rule to one candidate. ``evidence`` may include the candidate itself;
+    ``accepted`` are the warnings the policy accepts for its company."""
     blockers = [
-        *_issue_blockers(candidate),
+        *_issue_blockers(candidate, accepted),
         *_reconciliation_blockers(candidate, reconciliations),
         *_vendor_blockers(vendor_checks),
     ]
-    corroborations: list[Finding] = []
+    corroborations = _vendor_corroborations(candidate, vendor_checks)
     identity = candidate_identity(candidate)
     if identity is not None and candidate.normalized_value is not None:
         reading = Reading(
@@ -410,6 +459,7 @@ def evaluate(
         ).all()
     )
     vendor_checks = observations.external_checks(session, company_id, candidates)
+    accepted = accepted_warnings(session.get_one(Company, company_id).symbol)
     return [
         assess(
             candidate,
@@ -417,16 +467,21 @@ def evaluate(
             evidence=evidence,
             reconciliations=reconciliations.get(candidate.job_id, []),
             vendor_checks=vendor_checks.get(candidate.id, []),
+            accepted=accepted,
         )
         for candidate in candidates
     ]
 
 
 def approval_note(evaluation: Evaluation, *, triggered_by: str) -> str:
-    return (
+    note = (
         f"approved automatically by policy {POLICY_VERSION} (run by {triggered_by}); "
         "corroborated by " + "; ".join(f.message for f in evaluation.corroborations)
     )
+    relied_on = sorted(_warnings(evaluation.candidate) - ALLOWED_WARNINGS)
+    if relied_on:
+        note += f"; warnings accepted by the owner for the company: {', '.join(relied_on)}"
+    return note
 
 
 @dataclass(frozen=True)
@@ -449,8 +504,8 @@ def run(
     if apply:
         for evaluation in evaluations:
             if evaluation.eligible:
-                # Eligibility already limited the warnings to ALLOWED_WARNINGS, and the
-                # lock keeps them from changing since.
+                # Eligibility already limited the warnings to the accepted ones, and
+                # the lock keeps them from changing since.
                 review.approve_candidate(
                     session,
                     evaluation.candidate.id,

@@ -23,7 +23,7 @@ from finura.ingestion.models import CandidateFact, CandidateStatus
 from finura.observations import periods
 from finura.observations.models import ExternalObservation
 from finura.observations.types import CheckStatus, PeriodKind, ReportedValue, SourcePage
-from finura.sources import psxterminal, tickeranalysts
+from finura.sources import psxterminal, scstrade, tickeranalysts
 from finura.sources.models import AccessPolicy, Source
 
 logger = logging.getLogger(__name__)
@@ -55,9 +55,20 @@ def _psxterminal(
     )
 
 
+def _scstrade(symbol: str, settings: Settings, transport: httpx.BaseTransport | None) -> SourcePage:
+    return scstrade.fetch_page(
+        symbol,
+        base_url=settings.scstrade_base_url,
+        timeout_seconds=settings.external_data_timeout_seconds,
+        retries=settings.external_data_retries,
+        transport=transport,
+    )
+
+
 FETCHERS: dict[str, Fetcher] = {
     tickeranalysts.SOURCE_CODE: _tickeranalysts,
     psxterminal.SOURCE_CODE: _psxterminal,
+    scstrade.SOURCE_CODE: _scstrade,
 }
 
 
@@ -166,6 +177,7 @@ def refresh_observations(
             "currency": "PKR",
             "precision": value.precision,
             "note": value.note,
+            "statement_scope": value.scope,
         }
         observation = stored.get(key)
         if observation is None:
@@ -248,6 +260,9 @@ class ExternalCheck:
     note: str | None
     retrieved_at: datetime
     source_url: str
+    source_scope: StatementScope | None = None
+    """The scope the source reports (stated, or evident from agreeing values); ``None``
+    when it is not known."""
 
 
 class Comparable(Protocol):
@@ -397,6 +412,7 @@ def external_checks(
                         note=observation.note,
                         retrieved_at=observation.retrieved_at,
                         source_url=observation.source_url,
+                        source_scope=scope,
                     )
                 )
         if found:

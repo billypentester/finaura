@@ -349,7 +349,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     observations = commands.add_parser(
-        "observations", help="third-party figures for cross-checking (tickeranalysts, psxterminal)"
+        "observations",
+        help="third-party figures for cross-checking (tickeranalysts, psxterminal, scstrade)",
     )
     observations.add_argument("--symbol", required=True, help="PSX symbol, e.g. FFC")
     observations.add_argument(

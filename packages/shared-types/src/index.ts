@@ -82,3 +82,8 @@ export type Frequency = Schemas["Frequency"];
 export type Column = Schemas["ColumnRead"];
 export type MetricTable = Schemas["MetricTableRead"];
 export type MetricRow = Schemas["MetricRowRead"];
+
+export type CompanyBrief = Schemas["CompanyBriefRead"];
+export type BriefStatement = Schemas["BriefStatement"];
+export type BriefValue = Schemas["BriefValue"];
+export type BriefCaveat = Schemas["BriefCaveat"];

@@ -1,16 +1,18 @@
 """Third-party page adapters and fiscal periods, on SYNTHETIC pages in the sources' formats."""
 
+import json
 from datetime import date
 from decimal import Decimal
 
+import httpx
 import pytest
 
-from finura.financials.enums import FactUnit, PeriodType
+from finura.financials.enums import FactUnit, PeriodType, StatementScope
 from finura.observations import periods
 from finura.observations.service import reported_precision
 from finura.observations.types import ExternalDataError, PeriodKind, ReportedValue
-from finura.sources import psxterminal, tickeranalysts
-from tests.fixtures.external_pages import psxt_page, ta_page, table
+from finura.sources import psxterminal, scstrade, tickeranalysts
+from tests.fixtures.external_pages import psxt_page, sc_grid, sc_page, ta_page, table
 
 # --- fiscal periods -----------------------------------------------------------
 
@@ -188,3 +190,166 @@ def test_psxterminal_reads_amounts_with_their_suffix_precision() -> None:
 def test_psxterminal_rejects_unexpected_pages(page: str, message: str) -> None:
     with pytest.raises(ExternalDataError, match=message):
         psxterminal.parse_page(page)
+
+
+# --- scstrade -----------------------------------------------------------------
+
+SC_INCOME = sc_grid(
+    {"QYear": "Sales", "Q2025": "483,807", "Q2024": "411,254"},
+    {"QYear": "Cost Of Sales", "Q2025": "334,927", "Q2024": "267,509"},
+    {"QYear": "Taxation", "Q2025": "0", "Q2024": "23,958"},
+    {"QYear": "Profit After Tax", "Q2025": "83,170", "Q2024": "84,379"},
+    {"QYear": "EPS", "Q2025": "58.44", "Q2024": "59.29"},
+    {"QYear": "Depreciation", "Q2025": "10,048", "Q2024": "7,462"},
+    {"QYear": "Unknown Row", "Q2025": "1", "Q2024": "2"},
+)
+SC_QUARTER = sc_grid(
+    {
+        "Quarter_Year": "Sales",
+        "3M_2026": "109552954.00",
+        "Q1_2026": "109552954.00",
+        "Q1_2025": "75697395.00",
+        "1_Change": "44.72",
+    },
+)
+SC_BALANCE = sc_grid(
+    {"Quarter_Year": "Current Laibility", "Q4_2026": "0.00", "Q1_2026": "252267535.00"},
+    {"Quarter_Year": "Paid Up Capital", "Q4_2026": "0.00", "Q1_2026": "14390230.00"},
+)
+
+
+def _sc_values(
+    payload: object, kind: PeriodKind, scope: StatementScope | None = None
+) -> dict[tuple[str, int, str], ReportedValue]:
+    rows = scstrade._INCOME_ROWS if kind is PeriodKind.DURATION else scstrade._BALANCE_ROWS
+    return {
+        (v.field, v.fiscal_year, v.fiscal_period): v
+        for v in scstrade.parse_grid(payload, grid="test", kind=kind, rows=rows, scope=scope)
+    }
+
+
+def test_scstrade_reads_thousands_and_negates_costs() -> None:
+    values = _sc_values(SC_INCOME, PeriodKind.DURATION)
+
+    sales = values[("income.sales", 2025, "FY")]
+    assert (sales.concept, sales.value, sales.precision) == (
+        "revenue",
+        Decimal(483_807_000),
+        Decimal(1000),
+    )
+    assert values[("income.cost_of_sales", 2024, "FY")].value == Decimal(-267_509_000)
+    assert values[("income.taxation", 2024, "FY")].value == Decimal(-23_958_000)
+    assert ("income.taxation", 2025, "FY") not in values  # zero: not reported
+    eps = values[("income.eps", 2025, "FY")]
+    assert (eps.value, eps.unit, eps.precision) == (
+        Decimal("58.44"),
+        FactUnit.MONETARY_PER_SHARE,
+        Decimal("0.01"),
+    )
+    assert values[("income.depreciation", 2025, "FY")].concept is None
+    # Standalone (no scope stated): profit after tax is the company's.
+    assert values[("income.profit_after_tax", 2025, "FY")].concept == "profit_after_tax"
+    assert not any(field == "Unknown Row" for field, _, _ in values)
+
+
+def test_scstrade_consolidated_profit_after_tax_is_the_owners_share() -> None:
+    values = _sc_values(SC_INCOME, PeriodKind.DURATION, StatementScope.CONSOLIDATED)
+
+    profit = values[("income.profit_after_tax", 2025, "FY")]
+    assert profit.concept is None
+    assert profit.note is not None
+    assert {v.scope for v in values.values()} == {StatementScope.CONSOLIDATED}
+
+
+def test_scstrade_reads_discrete_quarters_and_balances() -> None:
+    quarters = _sc_values(SC_QUARTER, PeriodKind.DURATION)
+    assert set(quarters) == {("income.sales", 2026, "Q1"), ("income.sales", 2025, "Q1")}
+
+    balances = _sc_values(SC_BALANCE, PeriodKind.INSTANT)
+    liabilities = balances[("balance.current_liabilities", 2026, "Q1")]
+    assert (liabilities.concept, liabilities.value) == (
+        "total_current_liabilities",
+        Decimal(252_267_535_000),
+    )
+    assert balances[("balance.paid_up_capital", 2026, "Q1")].concept is None
+    assert ("balance.current_liabilities", 2026, "Q4") not in balances  # not yet published
+
+
+@pytest.mark.parametrize(
+    ("html", "expected"),
+    [
+        (
+            sc_page("SYNTH - Synthetic Fertilizer Company Ltd. Consolidated"),
+            StatementScope.CONSOLIDATED,
+        ),
+        (sc_page("SYNTH - Synthetic Fertilizer Company Ltd."), None),
+    ],
+)
+def test_scstrade_scope_from_the_company_name(html: str, expected: StatementScope | None) -> None:
+    assert scstrade.parse_scope(html, "SYNTH") is expected
+
+
+@pytest.mark.parametrize(
+    ("html", "message"),
+    [
+        ("<html></html>", "no company name"),
+        (sc_page("OTHER - Other Company Ltd."), "another company"),
+    ],
+)
+def test_scstrade_rejects_unexpected_pages(html: str, message: str) -> None:
+    with pytest.raises(ExternalDataError, match=message):
+        scstrade.parse_scope(html, "SYNTH")
+
+
+def test_scstrade_rejects_unexpected_grids() -> None:
+    with pytest.raises(ExternalDataError, match="not a list of rows"):
+        _sc_values({"error": "x"}, PeriodKind.DURATION)
+    with pytest.raises(ExternalDataError, match="not a number"):
+        _sc_values(sc_grid({"QYear": "Sales", "Q2025": "n/a"}), PeriodKind.DURATION)
+
+
+def test_scstrade_fetch_keeps_the_page_cookie_for_its_grid_requests() -> None:
+    grids = {"chart1": SC_INCOME, "chart3": sc_grid(), "isq1": SC_QUARTER}
+    posted: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(
+                200,
+                text=sc_page("SYNTH - Synthetic Fertilizer Company Ltd. Consolidated"),
+                headers={"Set-Cookie": "ASP.NET_SessionId=abc; path=/"},
+            )
+        assert request.headers.get("cookie") == "ASP.NET_SessionId=abc"
+        assert json.loads(request.content) == {"sym": "SYNTH"}
+        grid = request.url.path.rsplit("/", 1)[1]
+        posted.append(grid)
+        return httpx.Response(200, json=grids.get(grid, sc_grid()))
+
+    page = scstrade.fetch_page(
+        "synth",
+        base_url="https://scstrade.test/",
+        timeout_seconds=5,
+        retries=0,
+        transport=httpx.MockTransport(handler),
+    )
+
+    assert posted == ["chart1", "chart3", "isq1", "isq2", "isq3", "isq4", "chart5", "chart6"]
+    assert page.url == "https://scstrade.test/stockscreening/SS_CompanySnapShotYF.aspx?symbol=SYNTH"
+    assert {v.scope for v in page.values} == {StatementScope.CONSOLIDATED}
+    assert len(page.values) == 13  # 11 yearly income values (one zero skipped) + 2 quarterly
+
+
+def test_scstrade_rejects_a_grid_that_is_not_json() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(200, text=sc_page("SYNTH - Synthetic Fertilizer Company Ltd."))
+        return httpx.Response(200, text="<html>Runtime Error</html>")
+
+    with pytest.raises(ExternalDataError, match="did not return JSON"):
+        scstrade.fetch_page(
+            "SYNTH",
+            base_url="https://scstrade.test",
+            timeout_seconds=5,
+            retries=0,
+            transport=httpx.MockTransport(handler),
+        )

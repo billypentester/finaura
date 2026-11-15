@@ -1,7 +1,10 @@
 """Standard statement templates and the tables built from them.
 
 Every company is shown with the same line items in the same order, so
-statements can be read and compared side by side. A line shows the company's
+statements can be read and compared side by side. A few lines belong to one
+sector (royalty and exploration expenditure for exploration and production
+companies): every company of that sector shows them, no other company does.
+A line shows the company's
 verified fact for the period; where there is none, a third-party figure
 stands in, marked as such. A line with neither stays empty. Nothing is
 derived or estimated here.
@@ -45,10 +48,15 @@ class Line:
     concepts: tuple[str, ...]
     """The concepts that report this line, in order of preference."""
     emphasis: Emphasis = Emphasis.ITEM
+    sectors: frozenset[str] = frozenset()
+    """The sector codes the line is shown for; empty for every sector."""
 
     @property
     def key(self) -> str:
         return self.concepts[0]
+
+    def applies_to(self, sector_code: str) -> bool:
+        return not self.sectors or sector_code in self.sectors
 
 
 @dataclass(frozen=True)
@@ -68,11 +76,18 @@ class Template:
     """Interim periods are reported year to date (see ``fiscal.in_frequency``)."""
 
 
-def _line(label: str, *concepts: str, emphasis: Emphasis = Emphasis.ITEM) -> Line:
-    return Line(label, concepts, emphasis)
+def _line(
+    label: str,
+    *concepts: str,
+    emphasis: Emphasis = Emphasis.ITEM,
+    sectors: frozenset[str] = frozenset(),
+) -> Line:
+    return Line(label, concepts, emphasis, sectors)
 
 
 _SUBTOTAL, _TOTAL = Emphasis.SUBTOTAL, Emphasis.TOTAL
+# Exploration and production (OGDC, MARI, PPL).
+_EP = frozenset({"OIL_GAS_EXPLORATION"})
 
 TEMPLATES: dict[StatementKind, Template] = {
     StatementKind.INCOME_STATEMENT: Template(
@@ -83,14 +98,24 @@ TEMPLATES: dict[StatementKind, Template] = {
                 None,
                 (
                     _line("Revenue", "revenue"),
+                    _line("Royalty", "royalty", sectors=_EP),
+                    _line("Operating expenses", "operating_expenses", sectors=_EP),
+                    _line("Transportation charges", "transportation_charges", sectors=_EP),
                     _line("Cost of sales", "cost_of_sales"),
                     _line("Gross profit", "gross_profit", emphasis=_SUBTOTAL),
                     _line("Distribution costs", "distribution_costs"),
                     _line("Administrative expenses", "administrative_expenses"),
+                    _line("Exploration expenditure", "exploration_expenditure", sectors=_EP),
                     _line("Other expenses", "other_expenses"),
                     _line("Other income", "other_income"),
+                    _line("Finance and other income", "finance_and_other_income", sectors=_EP),
                     _line("Operating profit", "operating_profit", emphasis=_SUBTOTAL),
                     _line("Finance costs", "finance_costs"),
+                    _line(
+                        "Workers' profit participation fund",
+                        "workers_profit_participation_fund",
+                        sectors=_EP,
+                    ),
                     _line("Share of profit of associates", "share_of_profit_of_associates"),
                     _line(
                         "Profit before levies and income tax",
@@ -121,6 +146,16 @@ TEMPLATES: dict[StatementKind, Template] = {
                 "Assets",
                 (
                     _line("Property, plant and equipment", "property_plant_and_equipment"),
+                    _line(
+                        "Development and production assets",
+                        "development_and_production_assets",
+                        sectors=_EP,
+                    ),
+                    _line(
+                        "Exploration and evaluation assets",
+                        "exploration_and_evaluation_assets",
+                        sectors=_EP,
+                    ),
                     _line("Intangible assets", "intangible_assets"),
                     _line("Long-term investments", "long_term_investments"),
                     _line(
@@ -139,6 +174,7 @@ TEMPLATES: dict[StatementKind, Template] = {
                 "Equity",
                 (
                     _line("Share capital", "share_capital"),
+                    _line("Reserves", "reserves"),
                     _line("Unappropriated profit", "unappropriated_profit"),
                     _line("Non-controlling interest", "non_controlling_interest"),
                     _line("Total equity", "total_equity", emphasis=_SUBTOTAL),
@@ -150,6 +186,12 @@ TEMPLATES: dict[StatementKind, Template] = {
                     _line("Long-term borrowings", "long_term_borrowings"),
                     _line("Lease liabilities", "lease_liabilities"),
                     _line("Deferred tax liability", "deferred_tax_liability"),
+                    _line("Deferred employee benefits", "deferred_employee_benefits"),
+                    _line(
+                        "Provision for decommissioning cost",
+                        "provision_for_decommissioning_cost",
+                        sectors=_EP,
+                    ),
                     _line(
                         "Total non-current liabilities",
                         "total_non_current_liabilities",
@@ -333,7 +375,11 @@ def build_statement(
 ) -> StatementTable:
     """The company's statement in the standard template, latest ``periods`` columns first."""
     template = TEMPLATES[kind]
-    lines = [line for section in template.sections for line in section.lines]
+    sections = [
+        (section.title, [line for line in section.lines if line.applies_to(company.sector_code)])
+        for section in template.sections
+    ]
+    lines = [line for _, section_lines in sections for line in section_lines]
     concepts = {c for line in lines for c in line.concepts}
     facts = _latest_verified_facts(session, company.id, scope, concepts)
     third_party = {
@@ -375,12 +421,12 @@ def build_statement(
         columns,
         [
             TableSection(
-                section.title,
+                title,
                 [
                     TableLine(line, [cell(line, period) for period in columns])
-                    for line in section.lines
+                    for line in section_lines
                 ],
             )
-            for section in template.sections
+            for title, section_lines in sections
         ],
     )

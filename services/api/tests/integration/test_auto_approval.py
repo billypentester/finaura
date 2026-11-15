@@ -112,7 +112,7 @@ def test_apply_approves_corroborated_values_through_the_review_path(
     )
     assert candidate.reviewed_by == POLICY_ACTOR
     assert candidate.review_note is not None
-    assert "policy corroboration-v1 (run by test:reviewer)" in candidate.review_note
+    assert "policy corroboration-v3 (run by test:reviewer)" in candidate.review_note
     assert "the same value in 'SYNTHETIC " in candidate.review_note
     (event,) = candidate.review_events
     assert (event.actor, event.batch_id) == (POLICY_ACTOR, None)
@@ -310,7 +310,7 @@ def test_api_shows_the_assessment_and_the_policy_as_verifier(
     ).json()["items"]
     by_concept = {(c["concept"], c["period_type"], c["period_end"]): c for c in pending}
     assets = by_concept[("total_assets", "instant", "2025-09-30")]["auto_approval"]
-    assert assets["policy"] == "corroboration-v1"
+    assert assets["policy"] == "corroboration-v3"
     assert assets["eligible"] is True
     assert [f["code"] for f in assets["corroborations"]] == ["same_value"]
     assert assets["reasons"] == []
@@ -332,3 +332,63 @@ def test_api_shows_the_assessment_and_the_policy_as_verifier(
     assert _count(pipeline.session, FactVerificationEvent) == 2 * _count(
         pipeline.session, FinancialFact
     )
+
+
+def _observe_total_assets(pipeline: Pipeline, source_code: str, precision: int) -> None:
+    source = pipeline.session.scalar(select(Source).where(Source.code == source_code))
+    assert source is not None
+    pipeline.session.add(
+        ExternalObservation(
+            company_id=synthetic_company(pipeline.session).id,
+            source_id=source.id,
+            source_field="balance.total_assets",
+            source_label="Total assets",
+            concept="total_assets",
+            statement_scope=StatementScope.UNCONSOLIDATED,
+            period_type=PeriodType.INSTANT,
+            period_end=date(2025, 9, 30),
+            fiscal_label="FY2025 Q3",
+            value=Decimal(250_000_000),  # ours: 250,000 thousand
+            unit=FactUnit.MONETARY,
+            currency="PKR",
+            precision=Decimal(precision),
+            source_url=f"https://example.invalid/{source_code}/SYNTH",
+            retrieved_at=utc_now(),
+            raw={},
+        )
+    )
+    pipeline.session.flush()
+
+
+def _total_assets_at_september(result: auto_approval.AutoApprovalRun) -> auto_approval.Evaluation:
+    (found,) = [
+        e
+        for e in result.evaluations
+        if e.candidate.concept == "total_assets" and e.candidate.period_end == date(2025, 9, 30)
+    ]
+    return found
+
+
+def test_an_exact_full_precision_source_corroborates_a_value_one_report_states(
+    pipeline: Pipeline,
+) -> None:
+    pipeline.ingest(quarterly_report())
+    assert not _total_assets_at_september(_run(pipeline, apply=False)).eligible
+
+    _observe_total_assets(pipeline, "scstrade", precision=1000)
+
+    result = _run(pipeline, apply=True)
+    evaluation = _total_assets_at_september(result)
+    assert [f.code for f in evaluation.corroborations] == [FindingCode.FULL_PRECISION_SOURCE]
+    assert evaluation.eligible
+    assert evaluation.candidate.id in {e.candidate.id for e in result.approvable}
+    # Nothing else in the report is corroborated.
+    assert len(result.approvable) == 1
+
+
+def test_the_same_figure_rounded_to_millions_does_not_corroborate(pipeline: Pipeline) -> None:
+    pipeline.ingest(quarterly_report())
+    _observe_total_assets(pipeline, "psxterminal", precision=1_000_000)
+
+    evaluation = _total_assets_at_september(_run(pipeline, apply=False))
+    assert [f.code for f in evaluation.reasons] == [FindingCode.NO_CORROBORATION]

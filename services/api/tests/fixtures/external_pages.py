@@ -29,3 +29,17 @@ def psxt_page(*tables: str) -> str:
         f'<div id="panel-financials">{"".join(tables)}</div>'
         '<div id="panel-ratios"><table><tr><td>P/E</td><td>9.6</td></tr></table></div>'
     )
+
+
+def sc_page(company_name: str) -> str:
+    """A financials page naming the company the way the site does."""
+    return (
+        "<html><body><li>Snapshot / "
+        f'<span id="ContentPlaceHolder1_lbl_companyname">{company_name}</span>'
+        " / Yearly Financials Basic</li></body></html>"
+    )
+
+
+def sc_grid(*rows: dict[str, str]) -> dict[str, object]:
+    """A grid's JSON response: one record per row label."""
+    return {"d": list(rows)}

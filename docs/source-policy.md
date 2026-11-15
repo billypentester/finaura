@@ -97,8 +97,37 @@ no official figure exists, labelled as third-party data.
 - Contents: the last two fiscal years of income statement, balance sheet and cash flows, plus ratios, valuation, dividends and TTM panels (not yet read).
 - Precision: two decimals of the printed scale ("483.81B" is ±PKR 5m, "1.85T" ±PKR 5bn). Vendor groupings differ from company statements (FFC FY2025 "Cash & Equivalents" 2.18B against 13.97B cash and bank balances), so only clearly defined totals are mapped. Its FY2025 figures for FFC also differ from tickeranalysts' (gross profit 141.6bn against 148.9bn).
 
-#### `scstrade.com` (assessed, not integrated)
-- No `robots.txt` (no restriction). The company snapshot page is server-rendered and holds derived figures (EPS by period, P/E, book value per share, margins, returns). Planned for cross-checking calculated metrics rather than facts.
+#### `scstrade` (permitted at the owner's direction, 2026-11-15)
+- No `robots.txt` (404, no restriction). Footer: "© Standard Capital"; data "for information only", no warranty.
+- The snapshot page (`/stockscreening/SS_CompanySnapShot.aspx?symbol=X`) is server-rendered and holds derived figures (EPS, P/E, book value per share, margins, returns, payout).
+- The yearly and quarterly financials pages (`SS_CompanySnapShotYF.aspx`, `SS_CompanySnapShotQF.aspx`) fill their tables from JSON that the page itself requests (`POST <page>/chart1`, `chart2`, `chart3`, `isq1`…`isq4`, body `{"sym": "X"}`). Some of those calls need the session cookie the page sets.
+- Contents:
+  - five fiscal years of income statement (sales, cost of sales, gross profit, EBIT, **depreciation, amortisation**, EBITDA, other income, finance cost, profit before tax, taxation, profit after tax, EPS)
+  - a balance-sheet summary (cash, inventory, current assets, investments, fixed assets, total assets, current and non-current liabilities, paid-up capital, total equity)
+  - distributions as a percentage of face value, with **bonus and right issues**
+  - quarterly income statements with the comparative quarter
+- Precision: **thousands of rupees**, i.e. full precision, not rounded to millions.
+- Scope: one per symbol. FFC is labelled "Consolidated"; EFERT and OGDC carry no label and match the standalone statements.
+- Checked against Finura (2026-11-15):
+  - FFC consolidated balance sheet at 31 Dec 2025: 7 of 8 items equal verified facts to the thousand. Total equity is 366,742 higher, which is the "share in revaluation reserve of associates" (the 9M report's definition).
+  - FFC Q1 2026 and Q1 2025 profit or loss: revenue, cost of sales, gross profit, other income, finance costs and profit before tax equal verified facts to the thousand.
+  - EFERT standalone FY2025 (revenue, cost of sales, gross profit, tax) and OGDC standalone FY2026 (revenue, gross profit, tax, profit after tax) equal pending candidates to the thousand.
+- Known defects:
+  - Taxation is `0` in several periods where the report has tax (FFC FY2022, FY2024, FY2025, Q1 2025).
+  - "Profit after tax" is the profit attributable to owners, not total profit.
+  - Its figures are transcribed from the same reports, so a match shows Finura read the number correctly, not that the number is right.
+- **Integrated 2026-11-15** (`sources/scstrade.py`, owner: "go for it"). Finura loads both financials pages and requests the grids they use: `chart1` (annual income), `chart3` (annual balance sheet), `isq1`–`isq4` (discrete quarters with the comparative quarter) and `chart5`/`chart6` (quarter-end balance sheets). Zeros are skipped as "not reported"; costs are negated; depreciation, amortisation, EBITDA, operating profit, inventory, investments and paid-up capital are stored but not mapped; consolidated profit after tax is not mapped (owners' share). Distribution grids are not read yet.
+- Because its figures are full precision, an exact match in a known scope can corroborate a candidate under policy `corroboration-v2` ([review.md](review.md#automatic-approval-by-corroboration)). Any difference sends the value to a person. It has errors of its own (FFC Q3 2026 profit before tax), which can block a value but never approve one.
+
+#### `investify.pk` (assessed 2026-11-15, not integrated)
+- `robots.txt` allows `/company/` pages (disallows `/api/v1/`, `/api/account/`, `/api/auth/` and `/settings`); content signal `ai-input=yes`.
+- Terms on the page: market data under a PSX data licence held by Recube Technologies; "Free to view on Investify. Shown for viewing only, not for redistribution."
+- `/company/{X}/fundamentals` holds per-share figures and ratios only (EPS annual, quarterly and YTD; DPS; book value per share; P/E; P/B; margins; ROE and ROA; liquidity and leverage; payout). There is no statement page.
+- Its FFC figures equal scstrade's snapshot (EPS 58.44, P/E 9.74, ROE 31.41%, latest dividend 41.5), so the two likely share a data feed and are not independent of each other.
+- Use: at most a cross-check for calculated ratios. It cannot check extracted line items.
+
+#### `askanalyst.com.pk` (not used)
+- `robots.txt` explicitly disallows `ClaudeBot` and `anthropic-ai`, among other AI agents (content signal `ai-train=no`). Not fetched and not integrated, like finhisaab.
 
 #### `finhisaab.com` (not used)
 - `robots.txt` explicitly disallows Anthropic's agents (`ClaudeBot`, `Claude-Web`, `anthropic-ai`) and forbids AI training through content signals. Not fetched and not integrated.

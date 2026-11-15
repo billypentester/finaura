@@ -671,6 +671,519 @@
         "title": "Body_register_document_api_v1_documents_post",
         "type": "object"
       },
+      "BriefCaveat": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/CaveatCode"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "BriefCaveat",
+        "type": "object"
+      },
+      "BriefCompany": {
+        "properties": {
+          "face_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Face Value"
+          },
+          "fiscal_year_end_month": {
+            "title": "Fiscal Year End Month",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reporting_currency": {
+            "title": "Reporting Currency",
+            "type": "string"
+          },
+          "sector_code": {
+            "title": "Sector Code",
+            "type": "string"
+          },
+          "sector_name": {
+            "title": "Sector Name",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "name",
+          "sector_code",
+          "sector_name",
+          "fiscal_year_end_month",
+          "reporting_currency",
+          "face_value"
+        ],
+        "title": "BriefCompany",
+        "type": "object"
+      },
+      "BriefCoverage": {
+        "properties": {
+          "blocked": {
+            "title": "Blocked",
+            "type": "integer"
+          },
+          "documents": {
+            "title": "Documents",
+            "type": "integer"
+          },
+          "latest_period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Period End"
+          },
+          "pending_review": {
+            "title": "Pending Review",
+            "type": "integer"
+          },
+          "verified_facts": {
+            "title": "Verified Facts",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "verified_facts",
+          "latest_period_end",
+          "pending_review",
+          "blocked",
+          "documents"
+        ],
+        "title": "BriefCoverage",
+        "type": "object"
+      },
+      "BriefLine": {
+        "properties": {
+          "emphasis": {
+            "$ref": "#/components/schemas/Emphasis"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          },
+          "values": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/BriefValue"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "section",
+          "emphasis",
+          "values"
+        ],
+        "title": "BriefLine",
+        "type": "object"
+      },
+      "BriefMetric": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/Category"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_label": {
+            "title": "Period Label",
+            "type": "string"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "period_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provisional": {
+            "title": "Provisional",
+            "type": "boolean"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/MetricUnit"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "category",
+          "unit",
+          "period_type",
+          "period_start",
+          "period_end",
+          "period_label",
+          "value",
+          "provisional"
+        ],
+        "title": "BriefMetric",
+        "type": "object"
+      },
+      "BriefMetrics": {
+        "properties": {
+          "calculation_version": {
+            "title": "Calculation Version",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BriefMetric"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "latest_is_current": {
+            "title": "Latest Is Current",
+            "type": "boolean"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "calculation_version",
+          "created_at",
+          "latest_is_current",
+          "items"
+        ],
+        "title": "BriefMetrics",
+        "type": "object"
+      },
+      "BriefPrice": {
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "price": {
+            "title": "Price",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "trade_date": {
+            "format": "date",
+            "title": "Trade Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trade_date",
+          "price",
+          "currency",
+          "source"
+        ],
+        "title": "BriefPrice",
+        "type": "object"
+      },
+      "BriefStatement": {
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ColumnRead"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/Frequency"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/BriefLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "statement": {
+            "$ref": "#/components/schemas/StatementKind"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "statement",
+          "title",
+          "frequency",
+          "columns",
+          "lines"
+        ],
+        "title": "BriefStatement",
+        "type": "object"
+      },
+      "BriefValuation": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BriefValuationItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "latest_is_current": {
+            "title": "Latest Is Current",
+            "type": "boolean"
+          },
+          "price": {
+            "title": "Price",
+            "type": "string"
+          },
+          "price_date": {
+            "format": "date",
+            "title": "Price Date",
+            "type": "string"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "valuation_version": {
+            "title": "Valuation Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "valuation_version",
+          "price_date",
+          "price",
+          "latest_is_current",
+          "items"
+        ],
+        "title": "BriefValuation",
+        "type": "object"
+      },
+      "BriefValuationItem": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "provisional": {
+            "title": "Provisional",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MetricStatus"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/MetricUnit"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "unit",
+          "status",
+          "value",
+          "reason",
+          "provisional"
+        ],
+        "title": "BriefValuationItem",
+        "type": "object"
+      },
+      "BriefValue": {
+        "properties": {
+          "basis": {
+            "$ref": "#/components/schemas/ValueBasis"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          },
+          "fact_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fact Id"
+          },
+          "page_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Number"
+          },
+          "scope_confirmed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope Confirmed"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/FactUnit"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "unit",
+          "basis",
+          "fact_id",
+          "document_id",
+          "page_number",
+          "source",
+          "scope_confirmed"
+        ],
+        "title": "BriefValue",
+        "type": "object"
+      },
       "CalculationRunRead": {
         "properties": {
           "blocked_count": {
@@ -1243,6 +1756,33 @@
         "title": "CandidateStatus",
         "type": "string"
       },
+      "Category": {
+        "enum": [
+          "profitability",
+          "balance_sheet",
+          "cash_flow",
+          "growth"
+        ],
+        "title": "Category",
+        "type": "string"
+      },
+      "CaveatCode": {
+        "enum": [
+          "no_verified_facts",
+          "values_pending_review",
+          "statement_without_figures",
+          "third_party_figures",
+          "no_calculation_run",
+          "calculation_run_out_of_date",
+          "provisional_metrics",
+          "no_price",
+          "no_valuation_run",
+          "valuation_run_out_of_date",
+          "dividend_issues"
+        ],
+        "title": "CaveatCode",
+        "type": "string"
+      },
       "CheckStatus": {
         "description": "How a third-party figure compares with ours.",
         "enum": [
@@ -1287,6 +1827,113 @@
           "period_end"
         ],
         "title": "ColumnRead",
+        "type": "object"
+      },
+      "CompanyBriefRead": {
+        "properties": {
+          "brief_version": {
+            "title": "Brief Version",
+            "type": "string"
+          },
+          "caveats": {
+            "items": {
+              "$ref": "#/components/schemas/BriefCaveat"
+            },
+            "title": "Caveats",
+            "type": "array"
+          },
+          "company": {
+            "$ref": "#/components/schemas/BriefCompany"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/BriefCoverage"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "disclaimer": {
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "dividend_source": {
+            "title": "Dividend Source",
+            "type": "string"
+          },
+          "dividends": {
+            "items": {
+              "$ref": "#/components/schemas/DividendRead"
+            },
+            "title": "Dividends",
+            "type": "array"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BriefMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BriefPrice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scope_basis": {
+            "$ref": "#/components/schemas/ScopeBasis"
+          },
+          "statement_scope": {
+            "$ref": "#/components/schemas/StatementScope"
+          },
+          "statements": {
+            "items": {
+              "$ref": "#/components/schemas/BriefStatement"
+            },
+            "title": "Statements",
+            "type": "array"
+          },
+          "valuation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BriefValuation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "brief_version",
+          "generated_at",
+          "company",
+          "statement_scope",
+          "scope_basis",
+          "currency",
+          "coverage",
+          "price",
+          "statements",
+          "metrics",
+          "valuation",
+          "dividend_source",
+          "dividends",
+          "caveats",
+          "disclaimer"
+        ],
+        "title": "CompanyBriefRead",
         "type": "object"
       },
       "CompanyPage": {
@@ -2365,6 +3012,7 @@
         "enum": [
           "same_value",
           "arithmetic",
+          "full_precision_source",
           "errors",
           "manual_warnings",
           "not_reconciled",
@@ -3630,6 +4278,14 @@
         "title": "RevisionRead",
         "type": "object"
       },
+      "ScopeBasis": {
+        "enum": [
+          "requested",
+          "more_verified_facts"
+        ],
+        "title": "ScopeBasis",
+        "type": "string"
+      },
       "SectorRead": {
         "properties": {
           "code": {
@@ -4276,6 +4932,14 @@
         ],
         "title": "ValuationValueRead",
         "type": "object"
+      },
+      "ValueBasis": {
+        "enum": [
+          "verified",
+          "third_party"
+        ],
+        "title": "ValueBasis",
+        "type": "string"
       }
     }
   },
@@ -4721,6 +5385,75 @@
         "summary": "Get Company",
         "tags": [
           "companies"
+        ]
+      }
+    },
+    "/api/v1/companies/{symbol}/brief": {
+      "get": {
+        "description": "Statements, latest metrics, valuation, dividends, price and caveats in one read.\n\nRead only: runs that are out of date are reported as caveats, not refreshed.\nWithout ``scope``, the scope with more verified facts is used.",
+        "operationId": "get_brief_api_v1_companies__symbol__brief_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "title": "Symbol",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/StatementScope"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scope"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyBriefRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Get Brief",
+        "tags": [
+          "briefs"
         ]
       }
     },

@@ -4,6 +4,7 @@ from datetime import date
 
 import pytest
 
+from finura.companies.reference_data import SECTORS
 from finura.financials.enums import PeriodType, StatementType
 from finura.financials.fiscal import Frequency, fiscal_label, in_frequency
 from finura.financials.statements import TEMPLATES, StatementKind
@@ -77,3 +78,25 @@ def test_templates_use_known_concepts_of_their_statement_once(kind: StatementKin
     for line in lines:
         for concept in line.concepts:
             assert _STATEMENT_TYPES[kind] in concepts[concept].statement_types, concept
+
+
+def test_sector_lines_name_registered_sectors() -> None:
+    registered = {sector.code for sector in SECTORS}
+    for template in TEMPLATES.values():
+        for section in template.sections:
+            for line in section.lines:
+                assert line.sectors <= registered, line.key
+
+
+def test_exploration_lines_show_for_exploration_companies_only() -> None:
+    lines = [
+        line
+        for section in TEMPLATES[StatementKind.INCOME_STATEMENT].sections
+        for line in section.lines
+    ]
+    royalty = next(line for line in lines if line.key == "royalty")
+    revenue = next(line for line in lines if line.key == "revenue")
+    assert royalty.applies_to("OIL_GAS_EXPLORATION")
+    assert not royalty.applies_to("FERTILIZER")
+    assert revenue.applies_to("FERTILIZER")
+    assert revenue.applies_to("OIL_GAS_EXPLORATION")

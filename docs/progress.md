@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-11-14.
+Last updated: 2026-11-15.
 
 What is left, in the recommended order, is in [pending.md](pending.md).
 
@@ -107,6 +107,15 @@ are in the directors' report and notes, which the extractor does not read yet.
 - [x] Step 3: reports for all five companies (2026-11-15, see [below](#step-3-reports-for-all-five-companies-complete-2026-11-15))
 - [x] Step 4: dividends and third-party figures as a labelled fallback for metrics (2026-11-15, see [below](#step-4-dividends-and-provisional-metrics-complete-2026-11-15))
 
+### scstrade and corroboration-v2 (2026-11-15)
+
+- [x] Sources assessed at the owner's request: scstrade (integrated), investify (ratios only, same feed as scstrade's snapshot; not integrated), askanalyst (robots.txt blocks Anthropic agents; not used). See [source-policy.md](source-policy.md)
+- [x] scstrade adapter (`sources/scstrade.py`): annual and quarterly income statements and balance sheets in PKR thousands, with the scope the page states. Stored for all five companies (1,080 values). Mappings checked against verified facts and candidates: exact agreement on every mapped total except definitional differences and point errors
+- [x] Policy `corroboration-v2`: an exact full-precision vendor figure in a known scope corroborates; warnings and disagreements still go to a person. First run approved 29 values (FFC 5, PPL 24); 227 more agree exactly but carry `scope_inferred`, `currency_inferred` or `subtotal_inferred` ([review.md](review.md#first-run-of-v2-2026-11-15))
+- [x] Metric and valuation runs recalculated for all ten company scopes. The standalone scopes of EFERT, OGDC and MARI now compute 120 to 160 provisional metrics each from scstrade figures
+- [x] Policy `corroboration-v3` (owner decision, 2026-11-15): `scope_inferred` accepted for EFERT, OGDC and MARI, and `currency_inferred` for EFERT. It approved 395 values (EFERT 254, OGDC 89, MARI 52). Verified facts: FFC 233, EFERT 254, PPL 131, OGDC 139, MARI 84
+- [x] Tests: 614 backend, 75 frontend
+
 ### Step 4: dividends and provisional metrics (complete, 2026-11-15)
 
 **Dividends**
@@ -151,6 +160,24 @@ are in the directors' report and notes, which the extractor does not read yet.
 - [x] A cell holds the verified fact for the period or, where none exists, a third-party figure marked as such. Nothing is derived or estimated
 - [x] Metric table: every defined metric by fiscal period, from the latest stored run, without calculating. The overview shows key annual figures
 - [x] API `GET /companies/{symbol}/statements/{statement}?scope=&frequency=&periods=` and `GET /companies/{symbol}/metric-table?scope=`
+- [x] Sector lines (2026-11-15): exploration and production companies (OGDC, MARI, PPL) also show royalty, operating expenses, transportation charges, exploration expenditure, finance and other income, workers' profit participation fund, development and production assets, exploration and evaluation assets and the decommissioning provision. Every company shows reserves and deferred employee benefits. A sector line appears for every company of its sector and no other
+
+### Company brief (2026-11-15)
+
+- [x] `GET /companies/{symbol}/brief?scope=` (`briefs/`, `brief-0.1.0`): the company's record in one fixed, machine-readable shape for the analyst and the coming AI layer. It holds:
+  - identity and sector
+  - coverage: verified facts, latest period, values pending review or blocked, documents
+  - the latest final price
+  - the three statements, annual (5 years) and quarterly (8 periods), in the standard template, each figure marked `verified` (with fact, document and page) or `third_party` (with source)
+  - each metric's latest computed value, from the latest stored run
+  - the latest valuation run
+  - the 8 most recent dividend events with their issues
+  - deterministic caveats (no facts, statements without figures, third-party figures, runs missing or out of date, provisional metrics, dividend issues)
+  - the disclaimer
+- [x] Read only: nothing is calculated, fetched or written. An out-of-date run is reported as a caveat. Without `scope`, the scope with more verified facts is used (consolidated when equal), as on the company page
+- [x] No outlook, forecast or recommendation is generated. Those are for the AI layer (Phase 5), which must cite the brief's figures
+- [x] On the development data: FFC consolidated is 228 verified facts and 210 third-party statement figures, with metrics current. OGDC consolidated has no income statement or cash flow figures (all its P&L values are still pending review), and its brief says so
+- [x] Tests: 593 backend, 75 frontend (611 after scstrade)
 
 ### More verified facts
 

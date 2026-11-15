@@ -14,6 +14,8 @@ from finura.ingestion.auto_approval import (
     Evidence,
     FindingCode,
     Reading,
+    accepted_warnings,
+    approval_note,
     assess,
 )
 from finura.ingestion.conflicts import candidate_identity
@@ -97,19 +99,41 @@ def _reading(
     )
 
 
-def _vendor(status: ExternalCheckStatus, value: str = "1000000") -> ExternalCheck:
+def _vendor(
+    status: ExternalCheckStatus,
+    value: str = "1000000",
+    *,
+    source: str = "psxterminal",
+    precision: int = 1_000_000,
+    difference: int = 0,
+    scope: StatementScope | None = CONSOLIDATED,
+) -> ExternalCheck:
     return ExternalCheck(
-        source="psxterminal",
+        source=source,
         attribution=None,
         label="Total assets",
         fiscal_label="FY2025",
         value=Decimal(value),
-        precision=Decimal(1_000_000),
+        precision=Decimal(precision),
         status=status,
-        difference=Decimal(0),
+        difference=Decimal(difference),
         note=None,
         retrieved_at=datetime(2026, 11, 1, tzinfo=UTC),
         source_url="https://example.invalid",
+        source_scope=scope,
+    )
+
+
+def _in_thousands(candidate: CandidateFact) -> CandidateFact:
+    """The candidate as a statement in thousands prints it: "1,000" for 1,000,000."""
+    candidate.original_value = "1,000"
+    candidate.original_scale = Decimal(1000)
+    return candidate
+
+
+def _full_precision(**overrides: Any) -> ExternalCheck:
+    return _vendor(
+        ExternalCheckStatus.AGREES, **{"source": "scstrade", "precision": 1000, **overrides}
     )
 
 
@@ -119,6 +143,7 @@ def _assess(
     *,
     reconciliations: list[dict[str, Any]] | None = None,
     vendor: list[ExternalCheck] | None = None,
+    accepted: frozenset[str] = ALLOWED_WARNINGS,
 ) -> Evaluation:
     return assess(
         candidate,
@@ -126,6 +151,7 @@ def _assess(
         evidence=Evidence(readings or []),
         reconciliations=reconciliations or [],
         vendor_checks=vendor or [],
+        accepted=accepted,
     )
 
 
@@ -240,13 +266,52 @@ def test_a_differing_vendor_figure_blocks() -> None:
     ]
 
 
-def test_vendor_agreement_alone_never_corroborates() -> None:
-    candidate = _candidate()
+def test_agreement_from_a_vendor_that_rounds_to_millions_never_corroborates() -> None:
+    candidate = _in_thousands(_candidate())
     evaluation = _assess(
         candidate,
         vendor=[_vendor(ExternalCheckStatus.AGREES), _vendor(ExternalCheckStatus.OTHER_SCOPE)],
     )
     assert _codes(evaluation) == {FindingCode.NO_CORROBORATION}
+
+
+def test_an_exact_full_precision_figure_in_the_same_scope_corroborates() -> None:
+    candidate = _in_thousands(_candidate())
+    evaluation = _assess(candidate, vendor=[_full_precision()])
+
+    assert evaluation.eligible
+    assert [(f.code, f.message) for f in evaluation.corroborations] == [
+        (
+            FindingCode.FULL_PRECISION_SOURCE,
+            "scstrade reports the same figure for FY2025 (to 1,000)",
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    "check",
+    [
+        _full_precision(scope=None),  # the source's scope is not known
+        _full_precision(scope=StatementScope.UNCONSOLIDATED),
+        _full_precision(difference=1000),  # within rounding, but not the same figure
+    ],
+)
+def test_full_precision_figures_that_do_not_corroborate(check: ExternalCheck) -> None:
+    assert _codes(_assess(_in_thousands(_candidate()), vendor=[check])) == {
+        FindingCode.NO_CORROBORATION
+    }
+
+
+def test_a_source_coarser_than_the_printed_figure_does_not_corroborate() -> None:
+    candidate = _candidate()  # printed in rupees
+    assert _codes(_assess(candidate, vendor=[_full_precision()])) == {FindingCode.NO_CORROBORATION}
+
+
+def test_a_full_precision_match_settles_no_warning() -> None:
+    candidate = _in_thousands(_candidate(issues=[("scope_inferred", "warning")]))
+    evaluation = _assess(candidate, vendor=[_full_precision()])
+    assert evaluation.corroborations
+    assert _codes(evaluation) == {FindingCode.MANUAL_WARNINGS}
 
 
 # --- issues and reconciliation -----------------------------------------------------
@@ -436,3 +501,32 @@ def test_per_share_amounts_are_not_added_up() -> None:
         ],
     )
     assert _codes(evaluation) == {FindingCode.NO_CORROBORATION}
+
+
+# --- inferences the owner accepted for a company ------------------------------------
+
+
+def test_owner_accepted_inferences_are_per_company() -> None:
+    assert accepted_warnings("EFERT") == ALLOWED_WARNINGS | {"scope_inferred", "currency_inferred"}
+    assert accepted_warnings("OGDC") == ALLOWED_WARNINGS | {"scope_inferred"}
+    assert accepted_warnings("FFC") == ALLOWED_WARNINGS  # not decided for FFC
+    assert "subtotal_inferred" not in accepted_warnings("EFERT")
+
+
+def test_an_accepted_inference_still_needs_corroboration() -> None:
+    candidate = _candidate(issues=[("scope_inferred", "warning"), ("currency_inferred", "warning")])
+    accepted = accepted_warnings("EFERT")
+
+    assert _codes(_assess(candidate, accepted=accepted)) == {FindingCode.NO_CORROBORATION}
+    evaluation = _assess(candidate, [_reading(candidate)], accepted=accepted)
+    assert evaluation.eligible
+    note = approval_note(evaluation, triggered_by="test")
+    assert note.endswith(
+        "warnings accepted by the owner for the company: currency_inferred, scope_inferred"
+    )
+
+
+def test_an_inference_accepted_for_one_company_blocks_another() -> None:
+    candidate = _candidate(issues=[("currency_inferred", "warning")])
+    evaluation = _assess(candidate, [_reading(candidate)], accepted=accepted_warnings("OGDC"))
+    assert _codes(evaluation) == {FindingCode.MANUAL_WARNINGS}

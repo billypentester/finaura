@@ -129,6 +129,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/companies/{symbol}/brief": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Brief
+         * @description Statements, latest metrics, valuation, dividends, price and caveats in one read.
+         *
+         *     Read only: runs that are out of date are reported as caveats, not refreshed.
+         *     Without ``scope``, the scope with more verified facts is used.
+         */
+        get: operations["get_brief_api_v1_companies__symbol__brief_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/companies/{symbol}/calculation-runs": {
         parameters: {
             query?: never;
@@ -941,6 +964,174 @@ export interface components {
             /** Usage Restrictions */
             usage_restrictions?: string | null;
         };
+        /** BriefCaveat */
+        BriefCaveat: {
+            code: components["schemas"]["CaveatCode"];
+            /** Message */
+            message: string;
+        };
+        /** BriefCompany */
+        BriefCompany: {
+            /** Face Value */
+            face_value: string | null;
+            /** Fiscal Year End Month */
+            fiscal_year_end_month: number;
+            /** Name */
+            name: string;
+            /** Reporting Currency */
+            reporting_currency: string;
+            /** Sector Code */
+            sector_code: string;
+            /** Sector Name */
+            sector_name: string;
+            /** Symbol */
+            symbol: string;
+        };
+        /** BriefCoverage */
+        BriefCoverage: {
+            /** Blocked */
+            blocked: number;
+            /** Documents */
+            documents: number;
+            /** Latest Period End */
+            latest_period_end: string | null;
+            /** Pending Review */
+            pending_review: number;
+            /** Verified Facts */
+            verified_facts: number;
+        };
+        /** BriefLine */
+        BriefLine: {
+            emphasis: components["schemas"]["Emphasis"];
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Section */
+            section: string | null;
+            /** Values */
+            values: (components["schemas"]["BriefValue"] | null)[];
+        };
+        /** BriefMetric */
+        BriefMetric: {
+            category: components["schemas"]["Category"];
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /** Period Label */
+            period_label: string;
+            /** Period Start */
+            period_start: string | null;
+            period_type: components["schemas"]["PeriodType"] | null;
+            /** Provisional */
+            provisional: boolean;
+            unit: components["schemas"]["MetricUnit"];
+            /** Value */
+            value: string;
+        };
+        /** BriefMetrics */
+        BriefMetrics: {
+            /** Calculation Version */
+            calculation_version: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Items */
+            items: components["schemas"]["BriefMetric"][];
+            /** Latest Is Current */
+            latest_is_current: boolean;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+        };
+        /** BriefPrice */
+        BriefPrice: {
+            /** Currency */
+            currency: string;
+            /** Price */
+            price: string;
+            /** Source */
+            source: string;
+            /**
+             * Trade Date
+             * Format: date
+             */
+            trade_date: string;
+        };
+        /** BriefStatement */
+        BriefStatement: {
+            /** Columns */
+            columns: components["schemas"]["ColumnRead"][];
+            frequency: components["schemas"]["Frequency"];
+            /** Lines */
+            lines: components["schemas"]["BriefLine"][];
+            statement: components["schemas"]["StatementKind"];
+            /** Title */
+            title: string;
+        };
+        /** BriefValuation */
+        BriefValuation: {
+            /** Items */
+            items: components["schemas"]["BriefValuationItem"][];
+            /** Latest Is Current */
+            latest_is_current: boolean;
+            /** Price */
+            price: string;
+            /**
+             * Price Date
+             * Format: date
+             */
+            price_date: string;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Valuation Version */
+            valuation_version: string;
+        };
+        /** BriefValuationItem */
+        BriefValuationItem: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Provisional */
+            provisional: boolean;
+            /** Reason */
+            reason: string | null;
+            status: components["schemas"]["MetricStatus"];
+            unit: components["schemas"]["MetricUnit"];
+            /** Value */
+            value: string | null;
+        };
+        /** BriefValue */
+        BriefValue: {
+            basis: components["schemas"]["ValueBasis"];
+            /** Document Id */
+            document_id: string | null;
+            /** Fact Id */
+            fact_id: string | null;
+            /** Page Number */
+            page_number: number | null;
+            /** Scope Confirmed */
+            scope_confirmed: boolean | null;
+            /** Source */
+            source: string | null;
+            unit: components["schemas"]["FactUnit"];
+            /** Value */
+            value: string;
+        };
         /** CalculationRunRead */
         CalculationRunRead: {
             /** Blocked Count */
@@ -1126,6 +1317,16 @@ export interface components {
          */
         CandidateStatus: "pending_review" | "blocked" | "approved" | "rejected" | "superseded";
         /**
+         * Category
+         * @enum {string}
+         */
+        Category: "profitability" | "balance_sheet" | "cash_flow" | "growth";
+        /**
+         * CaveatCode
+         * @enum {string}
+         */
+        CaveatCode: "no_verified_facts" | "values_pending_review" | "statement_without_figures" | "third_party_figures" | "no_calculation_run" | "calculation_run_out_of_date" | "provisional_metrics" | "no_price" | "no_valuation_run" | "valuation_run_out_of_date" | "dividend_issues";
+        /**
          * CheckStatus
          * @description How a third-party figure compares with ours.
          * @enum {string}
@@ -1143,6 +1344,35 @@ export interface components {
             /** Period Start */
             period_start: string | null;
             period_type: components["schemas"]["PeriodType"];
+        };
+        /** CompanyBriefRead */
+        CompanyBriefRead: {
+            /** Brief Version */
+            brief_version: string;
+            /** Caveats */
+            caveats: components["schemas"]["BriefCaveat"][];
+            company: components["schemas"]["BriefCompany"];
+            coverage: components["schemas"]["BriefCoverage"];
+            /** Currency */
+            currency: string;
+            /** Disclaimer */
+            disclaimer: string;
+            /** Dividend Source */
+            dividend_source: string;
+            /** Dividends */
+            dividends: components["schemas"]["DividendRead"][];
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            metrics: components["schemas"]["BriefMetrics"] | null;
+            price: components["schemas"]["BriefPrice"] | null;
+            scope_basis: components["schemas"]["ScopeBasis"];
+            statement_scope: components["schemas"]["StatementScope"];
+            /** Statements */
+            statements: components["schemas"]["BriefStatement"][];
+            valuation: components["schemas"]["BriefValuation"] | null;
         };
         /** CompanyPage */
         CompanyPage: {
@@ -1523,7 +1753,7 @@ export interface components {
          * FindingCode
          * @enum {string}
          */
-        FindingCode: "same_value" | "arithmetic" | "errors" | "manual_warnings" | "not_reconciled" | "no_corroboration" | "document_disagrees" | "fact_disagrees" | "arithmetic_fails" | "vendor_disagrees";
+        FindingCode: "same_value" | "arithmetic" | "full_precision_source" | "errors" | "manual_warnings" | "not_reconciled" | "no_corroboration" | "document_disagrees" | "fact_disagrees" | "arithmetic_fails" | "vendor_disagrees";
         /**
          * Frequency
          * @enum {string}
@@ -1957,6 +2187,11 @@ export interface components {
              */
             trade_date: string;
         };
+        /**
+         * ScopeBasis
+         * @enum {string}
+         */
+        ScopeBasis: "requested" | "more_verified_facts";
         /** SectorRead */
         SectorRead: {
             /** Code */
@@ -2180,6 +2415,11 @@ export interface components {
             /** Value */
             value: string | null;
         };
+        /**
+         * ValueBasis
+         * @enum {string}
+         */
+        ValueBasis: "verified" | "third_party";
     };
     responses: never;
     parameters: never;
@@ -2467,6 +2707,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompanyRead"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_brief_api_v1_companies__symbol__brief_get: {
+        parameters: {
+            query?: {
+                scope?: components["schemas"]["StatementScope"] | null;
+            };
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyBriefRead"];
                 };
             };
             /** @description Not Found */

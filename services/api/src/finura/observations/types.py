@@ -6,7 +6,7 @@ from decimal import Decimal
 from enum import StrEnum
 
 from finura.core.errors import UpstreamError
-from finura.financials.enums import FactUnit
+from finura.financials.enums import FactUnit, StatementScope
 
 
 class ExternalDataError(UpstreamError):
@@ -43,6 +43,8 @@ class ReportedValue:
     unit: FactUnit
     precision: Decimal
     note: str | None
+    scope: StatementScope | None = None
+    """The statement scope, when the source states it."""
 
 
 @dataclass(frozen=True)

@@ -18,7 +18,7 @@ see [progress.md](progress.md#step-4-dividends-and-provisional-metrics-complete-
 | 2 | [Step 4: dividends and third-party fallback in metrics](#2-step-4-dividends-and-third-party-fallback-in-metrics) (done; follow-ups) | — | Official dividends, bonus adjustment |
 | 3 | [3b: valuation](#3-3b-valuation) (multiples done; models left) | Owner-entered assumptions per run | Fair value ranges in the report and analyst |
 | 4 | [3c: dividend analysis](#4-3c-dividend-analysis) | Step 4 | Yield, payout and coverage history |
-| 5 | [Review backlog decisions](#5-review-backlog-decisions-owner) | Owner | Standalone statements, the last balance-sheet gaps |
+| 5 | [Review backlog decisions](#5-review-backlog-decisions-owner) | Owner | FFC's standalone statements, the last balance-sheet gaps |
 | 6 | [Phases 4 to 8](#6-phases-4-to-8) | Phase 3 | Research runs, AI analyst, more companies |
 | 7 | [Engineering loose ends](#7-engineering-loose-ends) | — | Confidence that the app keeps working |
 
@@ -32,10 +32,9 @@ What it did not cover:
   only, so MARI's and OGDC's earlier FY2026 quarters and every company's
   previous annual reports are missing. They come from company investor
   relations pages or PSX, by upload or a new retriever.
-- **Statement templates for oil and gas:** the new concepts (royalty,
-  exploration expenditure, development and production assets, ...) are
-  extracted but the standard company template doesn't show them yet, and no
-  metric uses them.
+- **Oil and gas in metrics:** the statement templates show the exploration
+  and production lines (royalty, exploration expenditure, development and
+  production assets, ...) since 2026-11-15, but no metric uses them yet.
 - **OCR line splits:** on PPL's scanned December 2025 quarter, OCR paired the
   "Revenue" label with the operating-expenses figures. The revenue sign rule
   blocks those values; a layout fix would recover them.
@@ -54,7 +53,9 @@ What is still open:
   which the extractor doesn't read yet. An official value would replace the
   third-party one.
 - **Bonus issues:** the market database lists cash dividends only, so earlier
-  dividends per share are not adjusted (MARI's 2024 bonus issue).
+  dividends per share are not adjusted (MARI's 2024 bonus issue). scstrade's
+  distributions grids list bonus and right issues; the adapter doesn't read
+  them yet.
 - **Vendor disagreements:** tickeranalysts and psxterminal disagree on FFC's
   FY2024 and FY2025 gross profit and profit before tax, so those metrics stay
   blocked until the 2024 and 2025 annual reports are in Finura.
@@ -70,7 +71,9 @@ What is left:
   the owner and stored with it; Finura ships no default rates (owner decision,
   2026-11-15).
 - **EV/EBITDA:** needs depreciation and amortisation, which the extractor
-  doesn't read from the cash flow statement or notes yet.
+  doesn't read from the cash flow statement or notes yet. scstrade's annual
+  depreciation and amortisation are stored (unmapped) and could stand in as
+  provisional figures once a concept exists.
 - **Analyst:** the analyst reply doesn't show valuation yet.
 
 **Rules:** deterministic and versioned, blocks when inputs are missing, no
@@ -90,19 +93,17 @@ buy, hold or sell wording (see the README disclaimer).
 
 These need a person because the right answer is a judgement:
 
-- **`scope_inferred` (313 candidates):**
-  - The unlabelled statements in FFC's reports are taken to be the standalone
-    (unconsolidated) ones.
-  - If you accept that inference once per document, the corroboration policy
-    can treat the warning as acknowledged for that document (a new policy
-    version, and a place to record the acceptance).
-  - That unlocks the 115 standalone values that are already corroborated and
-    blocked by nothing else (profit or loss 58, balance sheet 51, cash flows 6).
-- **`currency_inferred` (all 466 pending EFERT values):** EFERT's statements
-  say "Amounts in thousand" without a currency; Finura reads them as PKR, the
-  company's reporting currency, and asks a person to confirm. If you accept
-  that once (EFERT reports in PKR), it can be added to the policy's
-  allowlist for EFERT, and its corroborated values approve automatically.
+- **Decided 2026-11-15:** the standalone inference (`scope_inferred`) for
+  EFERT, OGDC and MARI, and EFERT's PKR currency (`currency_inferred`). Policy
+  `corroboration-v3` accepts them and approved 395 values (see
+  [review.md](review.md#first-run-of-v3-2026-11-15)).
+- **12 pending values scstrade disagrees with** (FFC 2, EFERT 5, PPL 5):
+  mostly OCR misreads in candidates, to correct or reject by hand on the review
+  page.
+- **FFC `scope_inferred` (313 candidates):** the same standalone inference,
+  not yet decided for FFC. Accepting it means adding FFC to
+  `OWNER_ACCEPTED_WARNINGS` (a new policy version). It unlocks about 115
+  standalone values that are already corroborated and blocked by nothing else.
 - **Cross-report sums that fail (EFERT 12, PPL 45):** EFERT's 2025 nine-month
   administrative expenses and other income in the 9M 2026 report differ from
   H1 + Q3 of the earlier reports by about PKR 556 million (a reclassified
@@ -143,6 +144,9 @@ From [implementation-plan.md](implementation-plan.md):
   - A checker for unsupported claims.
   - The analyst chat (`components/analyst/`) is where it answers. Today that
     chat is deterministic only.
+  - Its input is the company brief (`GET /companies/{symbol}/brief`): one
+    fixed shape for every company, each figure marked verified or third-party,
+    with caveats. Results and outlook must cite it.
 - **6. Live sources:** freshness checks, and only adapters whose use is
   decided.
 - **7. Frontend, the rest:**

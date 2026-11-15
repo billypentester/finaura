@@ -6,6 +6,7 @@ import { formatDate, formatDecimal, formatMoney } from "@/lib/format";
 export const SOURCE_NAMES: Record<string, string> = {
   tickeranalysts: "Ticker Analysts",
   psxterminal: "PSX Terminal",
+  scstrade: "SCS Trade",
 };
 
 const STATUS: Record<CheckStatus, { symbol: string; label: string; variant: "secondary" | "outline" | "destructive" }> = {

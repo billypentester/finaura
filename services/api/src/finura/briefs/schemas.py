@@ -1,0 +1,169 @@
+"""The company brief: one company's verified record in a fixed, machine-readable shape."""
+
+import uuid
+from datetime import date
+from decimal import Decimal
+from enum import StrEnum
+
+from pydantic import AwareDatetime, BaseModel
+
+from finura.calculations.definitions import Category, MetricUnit
+from finura.calculations.engine import MetricStatus
+from finura.dividends.schemas import DividendRead
+from finura.financials.enums import FactUnit, PeriodType, StatementScope
+from finura.financials.fiscal import Frequency
+from finura.financials.schemas import ColumnRead
+from finura.financials.statements import Emphasis, StatementKind
+
+
+class ScopeBasis(StrEnum):
+    REQUESTED = "requested"
+    MORE_VERIFIED_FACTS = "more_verified_facts"
+    """No scope was asked for: the one with more verified facts (consolidated when equal)."""
+
+
+class ValueBasis(StrEnum):
+    VERIFIED = "verified"
+    """A fact read from a company document and approved."""
+    THIRD_PARTY = "third_party"
+    """A vendor figure standing in where no verified fact exists."""
+
+
+class BriefCompany(BaseModel):
+    symbol: str
+    name: str
+    sector_code: str
+    sector_name: str
+    fiscal_year_end_month: int
+    reporting_currency: str
+    face_value: Decimal | None
+
+
+class BriefCoverage(BaseModel):
+    verified_facts: int
+    latest_period_end: date | None
+    """The latest period end of any verified fact in the scope."""
+    pending_review: int
+    """Extracted values in the scope awaiting a decision; never used in the brief."""
+    blocked: int
+    documents: int
+
+
+class BriefPrice(BaseModel):
+    trade_date: date
+    price: Decimal
+    currency: str
+    source: str
+
+
+class BriefValue(BaseModel):
+    value: Decimal
+    unit: FactUnit
+    basis: ValueBasis
+    fact_id: uuid.UUID | None
+    document_id: uuid.UUID | None
+    page_number: int | None
+    source: str | None
+    """The third-party source code; null for verified facts."""
+    scope_confirmed: bool | None
+    """Third-party only: the source is known to report this statement scope."""
+
+
+class BriefLine(BaseModel):
+    key: str
+    label: str
+    section: str | None
+    emphasis: Emphasis
+    values: list[BriefValue | None]
+    """One per column; null when neither a fact nor a third-party figure exists."""
+
+
+class BriefStatement(BaseModel):
+    statement: StatementKind
+    title: str
+    frequency: Frequency
+    columns: list[ColumnRead]
+    lines: list[BriefLine]
+
+
+class BriefMetric(BaseModel):
+    key: str
+    name: str
+    category: Category
+    unit: MetricUnit
+    period_type: PeriodType | None
+    period_start: date | None
+    period_end: date
+    period_label: str
+    value: Decimal
+    provisional: bool
+
+
+class BriefMetrics(BaseModel):
+    run_id: uuid.UUID
+    calculation_version: str
+    created_at: AwareDatetime
+    latest_is_current: bool
+    items: list[BriefMetric]
+    """Each metric's computed value for its most recent period."""
+
+
+class BriefValuationItem(BaseModel):
+    key: str
+    name: str
+    unit: MetricUnit
+    status: MetricStatus
+    value: Decimal | None
+    reason: str | None
+    provisional: bool
+
+
+class BriefValuation(BaseModel):
+    run_id: uuid.UUID
+    valuation_version: str
+    price_date: date
+    price: Decimal
+    latest_is_current: bool
+    items: list[BriefValuationItem]
+
+
+class CaveatCode(StrEnum):
+    NO_VERIFIED_FACTS = "no_verified_facts"
+    VALUES_PENDING_REVIEW = "values_pending_review"
+    STATEMENT_WITHOUT_FIGURES = "statement_without_figures"
+    THIRD_PARTY_FIGURES = "third_party_figures"
+    NO_CALCULATION_RUN = "no_calculation_run"
+    CALCULATION_RUN_OUT_OF_DATE = "calculation_run_out_of_date"
+    PROVISIONAL_METRICS = "provisional_metrics"
+    NO_PRICE = "no_price"
+    NO_VALUATION_RUN = "no_valuation_run"
+    VALUATION_RUN_OUT_OF_DATE = "valuation_run_out_of_date"
+    DIVIDEND_ISSUES = "dividend_issues"
+
+
+class BriefCaveat(BaseModel):
+    code: CaveatCode
+    message: str
+
+
+class CompanyBriefRead(BaseModel):
+    brief_version: str
+    generated_at: AwareDatetime
+    company: BriefCompany
+    statement_scope: StatementScope
+    scope_basis: ScopeBasis
+    currency: str
+    coverage: BriefCoverage
+    price: BriefPrice | None
+    """The latest final close."""
+    statements: list[BriefStatement]
+    """Income statement, balance sheet and cash flow, annual then quarterly."""
+    metrics: BriefMetrics | None
+    """From the latest stored calculation run; null when there is none."""
+    valuation: BriefValuation | None
+    """From the latest stored valuation run; null when there is none."""
+    dividend_source: str
+    dividends: list[DividendRead]
+    """The most recent third-party dividend events, newest first."""
+    caveats: list[BriefCaveat]
+    disclaimer: str
