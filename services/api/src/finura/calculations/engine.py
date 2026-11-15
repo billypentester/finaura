@@ -3,6 +3,11 @@
 Pure functions: the same facts and ``CALCULATION_VERSION`` always produce the
 same results. Nothing is estimated or filled in: a metric whose inputs are
 missing, conflicting or not meaningful is reported as blocked with the reason.
+
+Where no verified fact (or derivation from verified facts) exists, a
+third-party figure may stand in. The result is then provisional, and every
+input says where it came from; verified and third-party values are never
+mixed silently.
 """
 
 import calendar
@@ -61,6 +66,26 @@ class FactInput:
 
 
 @dataclass(frozen=True)
+class ThirdPartyInput:
+    """A third-party figure that may stand in for a missing verified fact."""
+
+    observation_id: uuid.UUID
+    source: str
+    concept: str
+    value: Decimal
+    precision: Decimal
+    """The rounding unit of the source's figure."""
+    currency: str | None
+    period_type: PeriodType
+    period_start: date | None
+    period_end: date
+
+    @property
+    def period(self) -> PeriodKey:
+        return (self.period_type, self.period_start, self.period_end)
+
+
+@dataclass(frozen=True)
 class InputUsed:
     concept: str
     value: Decimal
@@ -70,6 +95,13 @@ class InputUsed:
     pages: tuple[int, ...]
     derived_from: str | None = None
     """Formula when the input itself was derived from other facts."""
+    observation_ids: tuple[uuid.UUID, ...] = ()
+    """Third-party figures used in place of verified facts."""
+    third_party_sources: tuple[str, ...] = ()
+
+    @property
+    def third_party(self) -> bool:
+        return bool(self.observation_ids)
 
 
 @dataclass(frozen=True)
@@ -87,6 +119,11 @@ class MetricResult:
     reason: str | None = None
     inputs: tuple[InputUsed, ...] = ()
 
+    @property
+    def provisional(self) -> bool:
+        """Computed with at least one third-party figure in place of a verified fact."""
+        return self.status is MetricStatus.COMPUTED and any(i.third_party for i in self.inputs)
+
 
 class _Unresolved(Exception):  # noqa: N818 - control flow, never escapes this module
     def __init__(self, code: str, message: str) -> None:
@@ -103,24 +140,48 @@ def _describe(period: PeriodKey) -> str:
 
 
 class FactSet:
-    """Verified facts of one company and one statement scope, indexed for lookup."""
+    """Verified facts of one company and one statement scope, indexed for lookup,
+    with any third-party figures that may stand in for missing ones."""
 
-    def __init__(self, facts: Iterable[FactInput]) -> None:
+    def __init__(
+        self, facts: Iterable[FactInput], third_party: Iterable[ThirdPartyInput] = ()
+    ) -> None:
         self._index: dict[tuple[str, PeriodKey], list[FactInput]] = defaultdict(list)
         for fact in facts:
             self._index[(fact.concept, fact.period)].append(fact)
+        self._fallback: dict[tuple[str, PeriodKey], list[ThirdPartyInput]] = defaultdict(list)
+        for figure in third_party:
+            self._fallback[(figure.concept, figure.period)].append(figure)
+        for figures in self._fallback.values():
+            figures.sort(key=lambda f: (f.precision, f.source, f.observation_id))
 
     @property
     def facts(self) -> list[FactInput]:
         return [f for group in self._index.values() for f in group]
 
+    @property
+    def third_party(self) -> list[ThirdPartyInput]:
+        return [f for group in self._fallback.values() for f in group]
+
     def periods(self, concepts: Iterable[str]) -> set[PeriodKey]:
         wanted = set(concepts)
         for concept in list(wanted):
             wanted.update(c for _, c in DERIVED_CONCEPTS.get(concept, ()))
-        return {period for concept, period in self._index if concept in wanted}
+        return {period for concept, period in (*self._index, *self._fallback) if concept in wanted}
 
     def resolve(self, concept: str, period: PeriodKey) -> InputUsed:
+        """A verified value (read or derived), else one that uses third-party figures."""
+        try:
+            return self._resolve(concept, period, fallback=False)
+        except _Unresolved as verified_only:
+            if not self._fallback:
+                raise
+            try:
+                return self._resolve(concept, period, fallback=True)
+            except _Unresolved as exc:
+                raise exc if exc.code == "conflicting_input" else verified_only from None
+
+    def _resolve(self, concept: str, period: PeriodKey, *, fallback: bool) -> InputUsed:
         found = self._index.get((concept, period), [])
         if found:
             values = {f.value for f in found}
@@ -138,10 +199,13 @@ class FactSet:
                 document_ids=tuple(sorted({f.document_id for f in found})),
                 pages=tuple(sorted({f.page_number for f in found if f.page_number is not None})),
             )
+        figures = self._fallback.get((concept, period), []) if fallback else []
+        if figures:
+            return self._third_party(concept, period, figures)
         if concept in DERIVED_CONCEPTS:
             terms = DERIVED_CONCEPTS[concept]
             try:
-                parts = [self.resolve(c, period) for _, c in terms]
+                parts = [self._resolve(c, period, fallback=fallback) for _, c in terms]
             except _Unresolved as exc:
                 raise _Unresolved(
                     exc.code,
@@ -159,12 +223,42 @@ class FactSet:
                 document_ids=tuple(sorted({i for p in parts for i in p.document_ids})),
                 pages=tuple(sorted({n for p in parts for n in p.pages})),
                 derived_from=_formula(terms),
+                observation_ids=tuple(sorted(i for p in parts for i in p.observation_ids)),
+                third_party_sources=tuple(
+                    sorted({s for p in parts for s in p.third_party_sources})
+                ),
             )
         raise _Unresolved("missing_input", f"no verified {concept} {_describe(period)}")
 
+    @staticmethod
+    def _third_party(concept: str, period: PeriodKey, figures: list[ThirdPartyInput]) -> InputUsed:
+        """The most precise figure, when every source agrees within its rounding."""
+        best = figures[0]
+        disagree = [
+            f for f in figures if abs(f.value - best.value) > (f.precision + best.precision) / 2
+        ]
+        if disagree:
+            raise _Unresolved(
+                "conflicting_input",
+                f"no verified {concept} {_describe(period)}, and third-party sources disagree: "
+                + ", ".join(f"{f.source} {f.value}" for f in (best, *disagree)),
+            )
+        return InputUsed(
+            concept=concept,
+            value=best.value,
+            period=period,
+            fact_ids=(),
+            document_ids=(),
+            pages=(),
+            observation_ids=(best.observation_id,),
+            third_party_sources=(best.source,),
+        )
+
     def currencies(self, inputs: Iterable[InputUsed]) -> set[str]:
-        ids = {i for used in inputs for i in used.fact_ids}
-        return {f.currency for f in self.facts if f.fact_id in ids and f.currency}
+        ids = {i for used in inputs for i in (*used.fact_ids, *used.observation_ids)}
+        return {f.currency for f in self.facts if f.fact_id in ids and f.currency} | {
+            f.currency for f in self.third_party if f.observation_id in ids and f.currency
+        }
 
 
 def _formula(terms: tuple[Term, ...]) -> str:
@@ -423,6 +517,10 @@ def input_fingerprint(facts: FactSet) -> str:
     rows = sorted(
         f"{f.fact_id}|{f.concept}|{f.value}|{f.period_type.value}|{f.period_start}|{f.period_end}"
         for f in facts.facts
+    ) + sorted(
+        f"third_party|{f.observation_id}|{f.source}|{f.concept}|{f.value}|{f.precision}|"
+        f"{f.period_type.value}|{f.period_start}|{f.period_end}"
+        for f in facts.third_party
     )
     payload = "\n".join([CALCULATION_VERSION, *rows]).encode()
     return hashlib.sha256(payload).hexdigest()

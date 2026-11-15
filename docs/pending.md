@@ -9,11 +9,13 @@ Step 2 (automatic approval by corroboration) is done: policy
 after every ingestion. See [review.md](review.md#automatic-approval-by-corroboration).
 Step 3 (reports for all five companies) is done: 13 PSX results reports were
 fetched for EFERT, OGDC, MARI and PPL; see [progress.md](progress.md).
+Step 4 (dividends and provisional metrics from third-party figures) is done;
+see [progress.md](progress.md#step-4-dividends-and-provisional-metrics-complete-2026-11-15).
 
 | # | Item | Depends on | Unlocks |
 |---|---|---|---|
 | 1 | [Step 3 follow-ups](#1-step-3-follow-ups-more-history-more-layouts) | — | History before 2026, oil and gas lines in the templates |
-| 2 | [Step 4: dividends and third-party fallback in metrics](#2-step-4-dividends-and-third-party-fallback-in-metrics) | Market database adapter (done in step 3) | 3c dividend analysis, fewer blocked metrics |
+| 2 | [Step 4: dividends and third-party fallback in metrics](#2-step-4-dividends-and-third-party-fallback-in-metrics) (done; follow-ups) | — | Official dividends, bonus adjustment |
 | 3 | [3b: valuation](#3-3b-valuation) | Verified earnings and book value (steps 2 and 3) | Fair value ranges in the report and analyst |
 | 4 | [3c: dividend analysis](#4-3c-dividend-analysis) | Step 4 | Yield, payout and coverage history |
 | 5 | [Review backlog decisions](#5-review-backlog-decisions-owner) | Owner | Standalone statements, the last balance-sheet gaps |
@@ -45,29 +47,17 @@ What it did not cover:
 
 ## 2. Step 4: dividends and third-party fallback in metrics
 
-**Dividends**
-- Import `dividend_events` from the market database as external
-  observations: ex-date, face value, payout %, dividend per share. They are
-  third-party, so they are labelled as such and never verified facts.
-- **Data quality first:** the earliest ex-date for each of the five companies
-  is exactly 2015-01-01, which looks like a placeholder. Exclude or flag such
-  rows. Cross-check DPS against payout % × face value.
-- **Official DPS later:** extract it from the directors' report and the
-  notes, which the extractor doesn't read yet. When an official value exists,
-  it replaces the third-party one.
+Done 2026-11-15 (see [progress.md](progress.md#step-4-dividends-and-provisional-metrics-complete-2026-11-15)).
+What is still open:
 
-**Third-party fallback in metrics**
-- The statement tables already show a vendor figure, marked, where no
-  verified fact exists. The metric engine doesn't use fallbacks yet.
-- Where an input has no verified fact, a metric may use a third-party figure.
-  The result is then labelled **provisional, third-party** and lists the
-  vendor input.
-- Verified and provisional values are never mixed silently.
-- Bump `CALCULATION_VERSION`.
-
-**Done when:** dividend history shows on the company page with its source.
-Metrics that were blocked only by missing inputs show provisional values,
-clearly marked, and become verified once the facts exist.
+- **Official dividends per share** from the directors' report and the notes,
+  which the extractor doesn't read yet. An official value would replace the
+  third-party one.
+- **Bonus issues:** the market database lists cash dividends only, so earlier
+  dividends per share are not adjusted (MARI's 2024 bonus issue).
+- **Vendor disagreements:** tickeranalysts and psxterminal disagree on FFC's
+  FY2024 and FY2025 gross profit and profit before tax, so those metrics stay
+  blocked until the 2024 and 2025 annual reports are in Finura.
 
 ## 3. 3b: valuation
 
@@ -177,9 +167,10 @@ From [implementation-plan.md](implementation-plan.md):
   Push, then confirm it passes.
 - **Browser tests:** none yet. The web app is covered by unit tests and manual
   checks only.
-- **tickeranalysts observations:** never stored, because the site couldn't be
-  reached from the development sandbox. Refresh them from the company page's
-  Evidence tab.
+- **tickeranalysts observations:** stored for FFC (1,995 values, 2026-11-14)
+  but not for EFERT, OGDC, MARI or PPL, because the site couldn't be reached
+  from the development sandbox. Refresh them from each company page's
+  Evidence tab; metrics then recalculate with them as provisional inputs.
 - **Docker image builds** on this machine sometimes fail on DNS lookups in
   Docker Desktop. Retry `docker compose up -d --build api web`.
 

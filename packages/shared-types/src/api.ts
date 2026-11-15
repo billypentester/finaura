@@ -175,6 +175,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/companies/{symbol}/dividends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Dividends
+         * @description Stored dividends, newest first, each with the issues found in it.
+         */
+        get: operations["list_dividends_api_v1_companies__symbol__dividends_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/companies/{symbol}/dividends/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh Dividends
+         * @description Read the company's dividends from the market database and store new ones.
+         */
+        post: operations["refresh_dividends_api_v1_companies__symbol__dividends_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/companies/{symbol}/facts": {
         parameters: {
             query?: never;
@@ -887,6 +927,8 @@ export interface components {
             id: string;
             /** Input Fingerprint */
             input_fingerprint: string;
+            /** Provisional Count */
+            provisional_count: number;
             statement_scope: components["schemas"]["StatementScope"];
             /** Values */
             values: components["schemas"]["MetricValueRead"][];
@@ -920,6 +962,8 @@ export interface components {
             id: string;
             /** Input Fingerprint */
             input_fingerprint: string;
+            /** Provisional Count */
+            provisional_count: number;
             statement_scope: components["schemas"]["StatementScope"];
         };
         /** CalculationStatusRead */
@@ -1110,6 +1154,82 @@ export interface components {
             /** Query */
             query: string;
             status: components["schemas"]["ResolutionStatus"];
+        };
+        /**
+         * DividendIssue
+         * @enum {string}
+         */
+        DividendIssue: "year_only_date" | "payout_mismatch" | "possible_duplicate";
+        /** DividendList */
+        DividendList: {
+            /** Attribution */
+            attribution: string | null;
+            /** Items */
+            items: components["schemas"]["DividendRead"][];
+            /** Source */
+            source: string;
+            /** Symbol */
+            symbol: string;
+            /** Third Party */
+            third_party: boolean;
+        };
+        /** DividendRead */
+        DividendRead: {
+            /** Currency */
+            currency: string;
+            /** Dividend Per Share */
+            dividend_per_share: string;
+            /** Ex Date */
+            ex_date: string | null;
+            /** Face Value */
+            face_value: string;
+            /** Issues */
+            issues: components["schemas"]["DividendIssue"][];
+            /** Payout Percent */
+            payout_percent: string;
+            /**
+             * Retrieved At
+             * Format: date-time
+             */
+            retrieved_at: string;
+            /** Source Reference */
+            source_reference: string;
+            /** Year */
+            year: number;
+        };
+        /** DividendRefreshRead */
+        DividendRefreshRead: {
+            /** Inserted */
+            inserted: number;
+            /** No Longer Listed */
+            no_longer_listed: number;
+            /** Received */
+            received: number;
+            /**
+             * Retrieved At
+             * Format: date-time
+             */
+            retrieved_at: string;
+            /** Revisions */
+            revisions: components["schemas"]["DividendRevisionRead"][];
+            /** Symbol */
+            symbol: string;
+            /** Unchanged */
+            unchanged: number;
+        };
+        /** DividendRevisionRead */
+        DividendRevisionRead: {
+            /**
+             * Ex Date
+             * Format: date
+             */
+            ex_date: string;
+            /** Reference */
+            reference: string;
+            /** Reported */
+            reported: string;
+            /** Stored */
+            stored: string;
         };
         /** DocumentList */
         DocumentList: {
@@ -1530,6 +1650,8 @@ export interface components {
             /** Period Start */
             period_start: string | null;
             period_type: components["schemas"]["PeriodType"] | null;
+            /** Provisional */
+            provisional: boolean;
             /** Reason */
             reason: string | null;
             /** Reason Code */
@@ -2309,6 +2431,122 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_dividends_api_v1_companies__symbol__dividends_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DividendList"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    refresh_dividends_api_v1_companies__symbol__dividends_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DividendRefreshRead"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

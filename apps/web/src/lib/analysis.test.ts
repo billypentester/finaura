@@ -31,6 +31,7 @@ function metric(overrides: Partial<MetricValue>): MetricValue {
     currency: null,
     reason_code: null,
     reason: null,
+    provisional: false,
     inputs: [],
     ...overrides,
   };

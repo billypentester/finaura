@@ -1,6 +1,7 @@
 "use client";
 
 import type { CalculationRun, Company, StatementScope } from "@finura/shared-types";
+import { cn } from "cn";
 import { TriangleAlert } from "lucide-react";
 import Link from "next/link";
 
@@ -133,7 +134,10 @@ export function CompanySnapshot({
                   <span>{m.name}</span>
                   <span className="text-xs text-muted-foreground">{formatPeriod(m.period_type, m.period_end)}</span>
                 </dt>
-                <dd className="tabular-nums">{m.value !== null ? formatMetric(m.value, m.unit, m.currency) : "—"}</dd>
+                <dd className={cn("tabular-nums", m.provisional && "text-muted-foreground italic")}>
+                  {m.value !== null ? formatMetric(m.value, m.unit, m.currency) : "—"}
+                  {m.provisional ? <sup aria-label="provisional, third-party">†</sup> : null}
+                </dd>
               </div>
             ))}
           </dl>
@@ -142,7 +146,9 @@ export function CompanySnapshot({
         )}
         {run ? (
           <p className="text-xs text-muted-foreground">
-            {run.computed_count} computed, {run.blocked_count} blocked ·{" "}
+            {run.computed_count} computed
+            {run.provisional_count ? ` (${run.provisional_count} provisional †, using third-party figures)` : ""},{" "}
+            {run.blocked_count} blocked ·{" "}
             <Link href={`${reportHref}?tab=metrics`} className="underline underline-offset-2">
               formulas, sources and blocked reasons
             </Link>
@@ -154,7 +160,8 @@ export function CompanySnapshot({
 
       <p className="text-xs text-muted-foreground">
         Valuation, dividend analysis and written commentary are not available yet. Figures above are
-        verified facts and deterministic calculations only.
+        verified facts and deterministic calculations; values marked † are provisional, using a third-party
+        figure where no verified fact exists.
       </p>
     </div>
   );

@@ -23,6 +23,7 @@ from finura.calculations.engine import (
     InputUsed,
     MetricResult,
     MetricStatus,
+    ThirdPartyInput,
     calculate,
     input_fingerprint,
 )
@@ -33,10 +34,17 @@ from finura.evidence.enums import EvidenceStatus
 from finura.financials.enums import PeriodType, StatementScope
 from finura.financials.fiscal import Column, Frequency, column, in_frequency
 from finura.financials.models import FinancialFact
+from finura.observations import service as observations
 
 
-def verified_facts(session: Session, company_id: uuid.UUID, scope: StatementScope) -> FactSet:
-    """Only ``verified`` facts: provisional, conflicted, stale or rejected facts never count."""
+def calculation_inputs(session: Session, company_id: uuid.UUID, scope: StatementScope) -> FactSet:
+    """Verified facts, and the third-party figures that may stand in for missing ones.
+
+    Only ``verified`` facts count: provisional, conflicted, stale or rejected
+    facts never do. Third-party figures are those the statement tables show
+    for the scope (``observations.fallback_values``), limited to sources whose
+    scope for the company is stated or evident.
+    """
     facts = session.scalars(
         select(FinancialFact).where(
             FinancialFact.company_id == company_id,
@@ -44,7 +52,7 @@ def verified_facts(session: Session, company_id: uuid.UUID, scope: StatementScop
             FinancialFact.validation_status == EvidenceStatus.VERIFIED,
         )
     )
-    return FactSet(
+    verified = [
         FactInput(
             fact_id=f.id,
             concept=f.concept,
@@ -57,7 +65,26 @@ def verified_facts(session: Session, company_id: uuid.UUID, scope: StatementScop
             page_number=f.page_number,
         )
         for f in facts
-    )
+    ]
+    third_party = [
+        ThirdPartyInput(
+            observation_id=value.observation.id,
+            source=value.source.code,
+            concept=concept,
+            value=value.observation.value,
+            precision=value.observation.precision,
+            currency=value.observation.currency,
+            period_type=period_type,
+            period_start=period_start,
+            period_end=period_end,
+        )
+        for (concept, period_type, period_start, period_end), values in (
+            observations.fallback_values(session, company_id, scope).items()
+        )
+        for value in values
+        if value.scope_confirmed
+    ]
+    return FactSet(verified, third_party)
 
 
 def _input_json(used: InputUsed) -> dict[str, Any]:
@@ -72,6 +99,8 @@ def _input_json(used: InputUsed) -> dict[str, Any]:
         "document_ids": [str(i) for i in used.document_ids],
         "pages": list(used.pages),
         "derived_from": used.derived_from,
+        "observation_ids": [str(i) for i in used.observation_ids],
+        "third_party_sources": list(used.third_party_sources),
     }
 
 
@@ -92,6 +121,7 @@ def _row(position: int, result: MetricResult) -> MetricValue:
         currency=result.currency,
         reason_code=result.reason_code,
         reason=result.reason,
+        provisional=result.provisional,
         inputs=[_input_json(i) for i in result.inputs],
     )
 
@@ -101,7 +131,7 @@ def run_calculations(
 ) -> tuple[CalculationRun, bool]:
     """Calculate every metric; returns the run and whether it was newly created."""
     company = get_company_by_symbol(session, company_symbol)
-    facts = verified_facts(session, company.id, scope)
+    facts = calculation_inputs(session, company.id, scope)
     fingerprint = input_fingerprint(facts)
     same_inputs = select(CalculationRun).where(
         CalculationRun.company_id == company.id,
@@ -126,6 +156,7 @@ def run_calculations(
         fact_count=len(facts.facts),
         computed_count=sum(r.status is MetricStatus.COMPUTED for r in results),
         blocked_count=sum(r.status is MetricStatus.BLOCKED for r in results),
+        provisional_count=sum(r.provisional for r in results),
         created_by=actor,
         values=[_row(position, r) for position, r in enumerate(results)],
     )
@@ -155,7 +186,8 @@ class CalculationStatus:
     """Verified facts in the scope now."""
     latest_run: CalculationRun | None
     latest_is_current: bool
-    """The latest run used exactly the current verified facts and calculation version."""
+    """The latest run used exactly the current inputs (verified facts and third-party
+    figures) and calculation version."""
 
 
 def calculation_status(
@@ -163,7 +195,7 @@ def calculation_status(
 ) -> CalculationStatus:
     """The most recent stored run, and whether the verified facts have changed since. Read only."""
     company = get_company_by_symbol(session, company_symbol)
-    facts = verified_facts(session, company.id, scope)
+    facts = calculation_inputs(session, company.id, scope)
     latest = session.scalar(
         select(CalculationRun)
         .where(CalculationRun.company_id == company.id, CalculationRun.statement_scope == scope)

@@ -4,6 +4,7 @@ from finura.api.errors import ErrorResponse
 from finura.api.v1 import (
     calculations,
     companies,
+    dividends,
     documents,
     facts,
     health,
@@ -28,5 +29,6 @@ api_router.include_router(ingestion.router)
 api_router.include_router(review_batches.router)
 api_router.include_router(calculations.router)
 api_router.include_router(prices.router)
+api_router.include_router(dividends.router)
 api_router.include_router(observations.router)
 api_router.include_router(reports.router)

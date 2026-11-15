@@ -7,6 +7,7 @@ import type {
   Company,
   CompanyPage,
   CompanyResolution,
+  DividendList,
   DocumentList,
   DocumentPage,
   Frequency,
@@ -30,6 +31,7 @@ export const queryKeys = {
   company: (symbol: string) => ["company", symbol] as const,
   resolve: (query: string) => ["resolve", query] as const,
   prices: (symbol: string, limit: number) => ["company", symbol, "prices", limit] as const,
+  dividends: (symbol: string) => ["company", symbol, "dividends"] as const,
   statement: (symbol: string, statement: StatementKind, scope: StatementScope, frequency: Frequency) =>
     ["company", symbol, "statement", statement, scope, frequency] as const,
   metricTable: (symbol: string, scope: StatementScope, frequency: Frequency) =>
@@ -73,6 +75,15 @@ export function usePrices(symbol: string, limit: number) {
         signal,
         params: { limit },
       }),
+  });
+}
+
+/** Third-party dividend history, newest first, with the issues found in each event. */
+export function useDividends(symbol: string) {
+  return useQuery({
+    queryKey: queryKeys.dividends(symbol),
+    queryFn: ({ signal }) =>
+      apiGet<DividendList>(`/companies/${encodeURIComponent(symbol)}/dividends`, { signal }),
   });
 }
 

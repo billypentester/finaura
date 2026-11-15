@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from finura.calculations import service as calculations
 from finura.calculations.definitions import GROWTH, METRICS
 from finura.companies.models import Company
 from finura.financials.enums import PeriodType, StatementScope, StatementType
@@ -122,6 +123,35 @@ def test_quarterly_income_statement_prefers_facts_and_falls_back_to_third_party(
     assert _present(basic).value == Decimal("5.50")
     assert _line(table, "eps_diluted")[0] == basic
     assert _line(table, "operating_profit") == [None, None, None]  # not reported: stays empty
+
+
+@pytest.mark.usefixtures("report")
+def test_metrics_use_the_same_third_party_figures_and_are_provisional(
+    pipeline: Pipeline,
+) -> None:
+    run, _ = calculations.run_calculations(
+        pipeline.session, company_symbol="SYNTH", scope=UNCONSOLIDATED, actor=ACTOR
+    )
+    by_key = {(v.metric_key, v.period_type, v.period_end): v for v in run.values if v.period_end}
+    # Q3 revenue is verified; Q2 is only the vendor's (as in the statement table).
+    growth = by_key[("revenue_growth_qoq", PeriodType.QUARTER, date(2025, 9, 30))]
+    assert growth.provisional
+    assert growth.value == (Decimal(40_000_000) / Decimal(38_000_000) - 1).quantize(
+        Decimal("1e-10")
+    )
+    current, base = growth.inputs
+    assert (current["fact_ids"] != [], current["observation_ids"]) == (True, [])
+    assert (base["fact_ids"], base["third_party_sources"]) == ([], ["tickeranalysts"])
+
+    margin = by_key[("gross_margin", PeriodType.QUARTER, date(2025, 9, 30))]
+    assert (margin.status.value, margin.provisional) == ("computed", False)
+    assert run.provisional_count == sum(v.provisional for v in run.values) > 0
+
+    # Nothing stands in for the other scope: the source evidently reports this one.
+    consolidated, _ = calculations.run_calculations(
+        pipeline.session, company_symbol="SYNTH", scope=StatementScope.CONSOLIDATED, actor=ACTOR
+    )
+    assert consolidated.computed_count == 0
 
 
 @pytest.mark.usefixtures("report")

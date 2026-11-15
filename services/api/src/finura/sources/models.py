@@ -21,6 +21,8 @@ class AccessMethod(StrEnum):
     OFFICIAL_API = "official_api"
     PUBLIC_API = "public_api"
     """An unofficial, unauthenticated endpoint published by a third party."""
+    DATABASE = "database"
+    """Read-only SQL access to a database someone else maintains."""
     MANUAL_UPLOAD = "manual_upload"
     FIXTURE_FILE = "fixture_file"
 

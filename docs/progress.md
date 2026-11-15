@@ -81,10 +81,10 @@ Multiples, discounted cash flow, dividend discount, bear/base/bull scenarios
 and sensitivity. The price input is now available. Valuation also needs
 earnings and book value from reviewed statements.
 
-### 3c. Dividend analysis (not started; blocked)
+### 3c. Dividend analysis (not started)
 
-Needs dividend-per-share facts from the directors' report and notes, which
-the extractor does not read yet, and annual reports for history.
+Third-party dividend history is stored (step 4). Official dividends per share
+are in the directors' report and notes, which the extractor does not read yet.
 
 ### Unlabelled balance-sheet totals (extractor 0.3.0, 2026-10-30)
 
@@ -102,7 +102,25 @@ the extractor does not read yet, and annual reports for history.
 - [x] Tests: 452 backend, 68 frontend
 - [x] Step 2: automatic approval by corroboration (2026-11-14, see [below](#step-2-automatic-approval-by-corroboration-complete-2026-11-14))
 - [x] Step 3: reports for all five companies (2026-11-15, see [below](#step-3-reports-for-all-five-companies-complete-2026-11-15))
-- [ ] Step 4: dividends; third-party figures as a labelled fallback for metrics (owner approved)
+- [x] Step 4: dividends and third-party figures as a labelled fallback for metrics (2026-11-15, see [below](#step-4-dividends-and-provisional-metrics-complete-2026-11-15))
+
+### Step 4: dividends and provisional metrics (complete, 2026-11-15)
+
+**Dividends**
+
+- [x] `dividend_events`: cash dividends as the owner's market database lists them (source `owner_market_database`, access method `database`), with the source's row id, ex-date, dividend per share, face value and payout percentage. Stored exactly as reported; a stored event is never overwritten (a later, different value is reported as a revision) and events the source drops are kept and counted
+- [x] Quality checks worked out when the events are read (`dividends/quality.py`), so they never go stale: `year_only_date` (ex-date 1 January, the source's placeholder; shown as "year only"), `payout_mismatch` (dividend per share isn't the payout percentage of face value), `possible_duplicate` (same amount within 14 days of an earlier event)
+- [x] CLI `finura.cli dividends --symbol X [--save]`, API `GET /companies/{symbol}/dividends` and `POST /companies/{symbol}/dividends/refresh`, and a Dividends tab on the company page, labelled third-party with every issue explained
+- [x] Stored for all five companies: FFC 30, EFERT 29, OGDC 31, MARI 18, PPL 23. 25 are year-only placeholders (2015 to 2019) and 1 is a possible duplicate (FFC, 7 Dec 2020); none has a payout mismatch
+- [x] Tests: 556 backend, 72 frontend
+- [ ] Bonus issues are not in the source, so earlier dividends per share are not adjusted for them
+
+**Third-party figures in metrics** (rules in [calculations.md](calculations.md#third-party-figures-provisional-values))
+- [x] Where an input has no verified fact (and can't be derived from verified facts), the engine uses the third-party figure the statement table shows for the scope, from a source whose scope is stated or evident. The value is `provisional`, its inputs name the observation and source, and the run counts provisional values. Sources that disagree beyond their rounding block the metric
+- [x] `CALCULATION_VERSION` calc-0.2.0; the input fingerprint covers the third-party figures, so new vendor data makes the latest run out of date
+- [x] Web app: provisional values are italic and marked † in the metric table and the overview (also in the analyst), with the vendor named in the inputs
+- [x] All five companies recalculated, both scopes. FFC consolidated: 1,506 computed (1,413 provisional, mostly tickeranalysts' history back to 2003) and 93 from verified facts alone, as before. 18 FFC values are blocked because tickeranalysts and psxterminal disagree (FY2024 and FY2025 gross profit by about 5%, profit before tax by about 20%). EFERT has its first values (17, all provisional)
+- [x] Tests: 567 backend, 73 frontend
 
 ### Step 2: automatic approval by corroboration (complete, 2026-11-14)
 
@@ -177,7 +195,7 @@ The owner decided Finura has no login: it is a single-user local tool.
 - [x] Read-only user `finura_ro`: `SELECT` on market tables only, TLS required. Checked that it can't read user tables, can't write and can't connect without TLS
 - [x] `FINURA_MARKET_DATABASE_URL` and `FINURA_MARKET_DATABASE_CA` in `.env` (not committed)
 - [x] Contents and caveats documented in [source-policy.md](source-policy.md#owner-market-database-permitted-at-the-project-owners-direction-2026-11-14): dividends back to 2015 for all five companies, result, board-meeting and insider announcements from Feb 2026 with PSX PDF links, sectors, daily closes
-- [x] Read by step 3 to find results reports (2026-11-15). Dividends (step 4 / 3c) are not read yet
+- [x] Read by step 3 to find results reports (2026-11-15) and by step 4 for dividend history (2026-11-15)
 
 ## Phases 4 to 8
 

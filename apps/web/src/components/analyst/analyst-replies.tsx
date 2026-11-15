@@ -25,7 +25,7 @@ export function HelpReply({ onAsk }: { onAsk: Ask }) {
       <p>I can answer from Finura&apos;s verified data and deterministic calculations:</p>
       <ul className="list-disc pl-5">
         <li>
-          <strong>Analyze FFC</strong>: price, metrics calculated from verified facts, and what is missing.
+          <strong>Analyze FFC</strong>: price, metrics calculated from verified facts (provisional ones marked †), and what is missing.
         </li>
         <li>
           <strong>Price of EFERT</strong>: the latest close and recent price history.

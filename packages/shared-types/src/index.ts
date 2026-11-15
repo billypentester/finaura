@@ -29,6 +29,11 @@ export type Price = Schemas["PriceRead"];
 export type PriceList = Schemas["PriceList"];
 export type PriceRefresh = Schemas["RefreshRead"];
 
+export type DividendList = Schemas["DividendList"];
+export type Dividend = Schemas["DividendRead"];
+export type DividendIssue = Dividend["issues"][number];
+export type DividendRefresh = Schemas["DividendRefreshRead"];
+
 export type SourceDocument = Schemas["DocumentRead"];
 export type DocumentList = Schemas["DocumentList"];
 export type DocumentType = Schemas["DocumentType"];

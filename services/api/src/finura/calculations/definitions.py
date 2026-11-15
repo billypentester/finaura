@@ -19,7 +19,7 @@ period (see ``engine``).
 from dataclasses import dataclass
 from enum import StrEnum
 
-CALCULATION_VERSION = "calc-0.1.1"
+CALCULATION_VERSION = "calc-0.2.0"
 """Bump whenever a formula or rule changes, so stored results stay attributable."""
 
 # Sectors whose statements make these industrial metrics meaningless

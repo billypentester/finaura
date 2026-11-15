@@ -5,6 +5,7 @@ import { cn } from "cn";
 import Link from "next/link";
 import { useState } from "react";
 
+import { sourceName } from "@/components/evidence/external-checks";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate, formatDecimal, formatMetric, formatPeriod, humanize } from "@/lib/format";
 
@@ -16,12 +17,14 @@ interface MetricInput {
   document_ids: string[];
   pages: number[];
   derived_from: string | null;
+  third_party_sources: string[];
 }
 
 /** The API types inputs loosely (JSON objects); keep only well-formed ones. */
 function readInputs(value: MetricValue): MetricInput[] {
   return value.inputs.flatMap((raw) => {
-    const { concept, value: amount, period_type, period_end, document_ids, pages, derived_from } = raw;
+    const { concept, value: amount, period_type, period_end, document_ids, pages, derived_from, third_party_sources } =
+      raw;
     if (typeof concept !== "string" || typeof amount !== "string" || typeof period_end !== "string") {
       return [];
     }
@@ -34,6 +37,9 @@ function readInputs(value: MetricValue): MetricInput[] {
         document_ids: Array.isArray(document_ids) ? document_ids.filter((d) => typeof d === "string") : [],
         pages: Array.isArray(pages) ? pages.filter((p) => typeof p === "number") : [],
         derived_from: typeof derived_from === "string" ? derived_from : null,
+        third_party_sources: Array.isArray(third_party_sources)
+          ? third_party_sources.filter((s) => typeof s === "string")
+          : [],
       },
     ];
   });
@@ -69,6 +75,12 @@ export function MetricValueDetails({ value }: { value: MetricValue }) {
         <code className="font-mono text-xs">{value.formula}</code>
       </p>
       {value.reason ? <p className="text-muted-foreground">{value.reason}</p> : null}
+      {value.provisional ? (
+        <p className="text-muted-foreground">
+          Provisional: a third-party figure stands in for a missing verified fact. It becomes verified once the
+          company&apos;s reports supply the fact.
+        </p>
+      ) : null}
       {inputs.length ? (
         <ul className="flex flex-col gap-1">
           {inputs.map((input) => (
@@ -83,6 +95,11 @@ export function MetricValueDetails({ value }: { value: MetricValue }) {
                 {input.derived_from ? ` · derived: ${input.derived_from}` : ""}
               </span>
               <InputSources input={input} />
+              {input.third_party_sources.length ? (
+                <span className="text-muted-foreground italic">
+                  third-party: {input.third_party_sources.map(sourceName).join(", ")}
+                </span>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -113,21 +130,24 @@ function MetricCell({
       type="button"
       onClick={onSelect}
       aria-pressed={selected}
-      title={value.reason ?? value.formula}
+      title={value.provisional ? "Provisional: uses a third-party figure" : (value.reason ?? value.formula)}
       className={cn(
         "rounded px-1 underline-offset-2 hover:underline aria-pressed:bg-muted",
         value.status !== "computed" && "text-xs text-muted-foreground",
+        value.provisional && "text-muted-foreground italic",
       )}
     >
       {cellText(value)}
+      {value.provisional ? <sup aria-label="provisional, third-party">†</sup> : null}
     </button>
   );
 }
 
 /**
  * Every metric Finura defines, by fiscal period: the same rows for every
- * company. Blocked cells name what is missing; select a value for its formula
- * and the verified facts it used.
+ * company. Blocked cells name what is missing; provisional values (a
+ * third-party figure standing in for a missing fact) are italic and marked †.
+ * Select a value for its formula and inputs.
  */
 export function MetricTable({ table }: { table: MetricTableData }) {
   const [selected, setSelected] = useState<string | null>(null);
@@ -187,8 +207,8 @@ export function MetricTable({ table }: { table: MetricTableData }) {
         </TableBody>
       </Table>
       <p className="text-xs text-muted-foreground">
-        Calculated from verified facts only. Margins and returns are for the period shown and are not
-        annualized. — No value for that period.
+        Calculated from verified facts. † Provisional: a third-party figure stands in for a missing fact. Margins
+        and returns are for the period shown and are not annualized. — No value for that period.
       </p>
       {chosen ? (
         <section aria-label="Metric details" className="flex flex-col gap-1 rounded-lg border bg-muted/30 p-3">

@@ -152,4 +152,22 @@ SOURCES: tuple[SourceSeed, ...] = (
         attribution="Pakistan Stock Exchange Limited",
         supported_data_types=("financial_statements",),
     ),
+    SourceSeed(
+        code="owner_market_database",
+        name="Owner's market database: dividend history",
+        provider="Project owner's market database (Sarmaaya-sourced)",
+        category=SourceCategory.MARKET_DATA,
+        access_method=AccessMethod.DATABASE,
+        access_policy=AccessPolicy.PERMITTED,
+        base_url=None,
+        terms_url=None,
+        terms_summary=(
+            "The owner's MySQL database (2026-11-14), read as the read-only user finura_ro over "
+            "verified TLS. Every row is Sarmaaya-sourced third-party data: dividends are shown "
+            "labelled as such and are never verified facts. Ex-dates of 1 January are the "
+            "database's year-only placeholders (2015 to 2019), not real ex-dates."
+        ),
+        attribution="Dividend data: Sarmaaya, via the owner's market database",
+        supported_data_types=("dividends",),
+    ),
 )

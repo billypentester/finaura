@@ -712,6 +712,10 @@
             "title": "Input Fingerprint",
             "type": "string"
           },
+          "provisional_count": {
+            "title": "Provisional Count",
+            "type": "integer"
+          },
           "statement_scope": {
             "$ref": "#/components/schemas/StatementScope"
           },
@@ -732,6 +736,7 @@
           "fact_count",
           "computed_count",
           "blocked_count",
+          "provisional_count",
           "created_by",
           "created_at",
           "values"
@@ -780,6 +785,10 @@
             "title": "Input Fingerprint",
             "type": "string"
           },
+          "provisional_count": {
+            "title": "Provisional Count",
+            "type": "integer"
+          },
           "statement_scope": {
             "$ref": "#/components/schemas/StatementScope"
           }
@@ -793,6 +802,7 @@
           "fact_count",
           "computed_count",
           "blocked_count",
+          "provisional_count",
           "created_by",
           "created_at"
         ],
@@ -1439,6 +1449,199 @@
           "candidates"
         ],
         "title": "CompanyResolution",
+        "type": "object"
+      },
+      "DividendIssue": {
+        "enum": [
+          "year_only_date",
+          "payout_mismatch",
+          "possible_duplicate"
+        ],
+        "title": "DividendIssue",
+        "type": "string"
+      },
+      "DividendList": {
+        "properties": {
+          "attribution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribution"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DividendRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "third_party": {
+            "title": "Third Party",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "symbol",
+          "source",
+          "attribution",
+          "third_party",
+          "items"
+        ],
+        "title": "DividendList",
+        "type": "object"
+      },
+      "DividendRead": {
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "dividend_per_share": {
+            "title": "Dividend Per Share",
+            "type": "string"
+          },
+          "ex_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ex Date"
+          },
+          "face_value": {
+            "title": "Face Value",
+            "type": "string"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/DividendIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "payout_percent": {
+            "title": "Payout Percent",
+            "type": "string"
+          },
+          "retrieved_at": {
+            "format": "date-time",
+            "title": "Retrieved At",
+            "type": "string"
+          },
+          "source_reference": {
+            "title": "Source Reference",
+            "type": "string"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ex_date",
+          "year",
+          "dividend_per_share",
+          "face_value",
+          "payout_percent",
+          "currency",
+          "issues",
+          "source_reference",
+          "retrieved_at"
+        ],
+        "title": "DividendRead",
+        "type": "object"
+      },
+      "DividendRefreshRead": {
+        "properties": {
+          "inserted": {
+            "title": "Inserted",
+            "type": "integer"
+          },
+          "no_longer_listed": {
+            "title": "No Longer Listed",
+            "type": "integer"
+          },
+          "received": {
+            "title": "Received",
+            "type": "integer"
+          },
+          "retrieved_at": {
+            "format": "date-time",
+            "title": "Retrieved At",
+            "type": "string"
+          },
+          "revisions": {
+            "items": {
+              "$ref": "#/components/schemas/DividendRevisionRead"
+            },
+            "title": "Revisions",
+            "type": "array"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "unchanged": {
+            "title": "Unchanged",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "symbol",
+          "retrieved_at",
+          "received",
+          "inserted",
+          "unchanged",
+          "revisions",
+          "no_longer_listed"
+        ],
+        "title": "DividendRefreshRead",
+        "type": "object"
+      },
+      "DividendRevisionRead": {
+        "properties": {
+          "ex_date": {
+            "format": "date",
+            "title": "Ex Date",
+            "type": "string"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          },
+          "reported": {
+            "title": "Reported",
+            "type": "string"
+          },
+          "stored": {
+            "title": "Stored",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference",
+          "ex_date",
+          "stored",
+          "reported"
+        ],
+        "title": "DividendRevisionRead",
         "type": "object"
       },
       "DocumentList": {
@@ -2665,6 +2868,10 @@
               }
             ]
           },
+          "provisional": {
+            "title": "Provisional",
+            "type": "boolean"
+          },
           "reason": {
             "anyOf": [
               {
@@ -2719,6 +2926,7 @@
           "currency",
           "reason_code",
           "reason",
+          "provisional",
           "inputs"
         ],
         "title": "MetricValueRead",
@@ -4364,6 +4572,152 @@
         "summary": "Latest Calculation Run",
         "tags": [
           "calculations"
+        ]
+      }
+    },
+    "/api/v1/companies/{symbol}/dividends": {
+      "get": {
+        "description": "Stored dividends, newest first, each with the issues found in it.",
+        "operationId": "list_dividends_api_v1_companies__symbol__dividends_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "title": "Symbol",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DividendList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "List Dividends",
+        "tags": [
+          "dividends"
+        ]
+      }
+    },
+    "/api/v1/companies/{symbol}/dividends/refresh": {
+      "post": {
+        "description": "Read the company's dividends from the market database and store new ones.",
+        "operationId": "refresh_dividends_api_v1_companies__symbol__dividends_refresh_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "title": "Symbol",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DividendRefreshRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Refresh Dividends",
+        "tags": [
+          "dividends"
         ]
       }
     },

@@ -1,10 +1,13 @@
 # Financial calculations
 
-Finura calculates metrics only from **verified** financial facts: values a
-reviewer approved (see [review.md](review.md)). Calculations are deterministic:
-the same facts and calculation version always give the same results. Nothing is
-estimated, annualized or filled in. A metric whose inputs are missing,
-conflicting or not meaningful is reported as **blocked**, with the reason.
+Finura calculates metrics from **verified** financial facts: values a
+reviewer approved (see [review.md](review.md)). Where no verified fact exists,
+a third-party figure may stand in, and the result is then **provisional**
+(see [Third-party figures](#third-party-figures-provisional-values)).
+Calculations are deterministic: the same inputs and calculation version always
+give the same results. Nothing is estimated, annualized or filled in. A metric
+whose inputs are missing, conflicting or not meaningful is reported as
+**blocked**, with the reason.
 
 The engine is in `services/api/src/finura/calculations/`. Every formula is
 listed in `definitions.py` and served at `GET /api/v1/metric-definitions`.
@@ -29,7 +32,7 @@ curl -s http://localhost:8000/api/v1/calculation-runs/<run-id>
 
 | Rule | Detail |
 |---|---|
-| Inputs | Verified facts only. Provisional, conflicted, stale and rejected facts never count, and unreviewed candidates are never used |
+| Inputs | Verified facts. Provisional, conflicted, stale and rejected facts never count, and unreviewed candidates are never used. Third-party figures stand in only where no verified fact exists (below) |
 | One scope per run | A run covers either consolidated or unconsolidated (standalone) statements, never both |
 | Periods | Ratio inputs must share the exact period. A quarter is never combined with a cumulative (6M/9M) figure. Balance-sheet inputs must share the same date |
 | Conflicts | If two verified facts disagree on the same item and period, the metric is blocked (`conflicting_input`) |
@@ -40,8 +43,25 @@ curl -s http://localhost:8000/api/v1/calculation-runs/<run-id>
 | Derived inputs | `total_equity` is used as reported. If it is not reported, it is derived as total equity and liabilities minus total liabilities, and the derivation is recorded in the inputs |
 | Precision | Exact decimal arithmetic. Amounts are exact. Ratios and multiples are rounded half-even to 10 decimal places |
 | Sectors | These industrial metrics are `not_applicable` to banks, insurers, modarabas and investment companies. Sector-specific metrics come in Phase 8 |
-| Reproducibility | A run stores the calculation version (`calc-0.1.1`) and a fingerprint of its exact input facts. Running again with unchanged facts returns the stored run (HTTP 200). Changed facts produce a new run (HTTP 201) |
-| Provenance | Every computed value lists its inputs: concept, value, period, the fact ids, source document ids and page numbers |
+| Reproducibility | A run stores the calculation version (`calc-0.2.0`) and a fingerprint of its exact inputs, verified facts and third-party figures. Running again with unchanged inputs returns the stored run (HTTP 200). Changed inputs produce a new run (HTTP 201) |
+| Provenance | Every computed value lists its inputs: concept, value, period, the fact ids, source document ids and page numbers, or the third-party observation ids and sources |
+
+## Third-party figures (provisional values)
+
+Owner decision (2026-10-30): where no official figure exists, a metric may use
+a third-party one, labelled, never mixed silently with verified values.
+
+| Rule | Detail |
+|---|---|
+| Which figures | The ones the statement tables show for the scope (`observations.fallback_values`), limited to sources whose scope for the company is stated or evident (at least three of their figures agree with ours in that scope). A figure whose scope is not evident is shown in the tables but never calculated with |
+| Order | For each input: the verified fact; else its derivation from verified facts; else a third-party figure; else a derivation that uses one |
+| Agreement | When several sources have the item, the most precise is used if they all agree within their rounding. If they disagree, the metric is blocked (`conflicting_input`) and the reason names each source's figure |
+| Labelling | A value computed with any third-party input is `provisional` (marked † in the web app). Its inputs name the observation and the source. The run counts them (`provisional_count`, included in `computed_count`) |
+| Becoming verified | When the facts are verified, the inputs change, so the next run uses them and the value is no longer provisional |
+
+Third-party histories can reach further back than the scope evidence: for FFC,
+tickeranalysts' annual figures start in 2003, while its consolidated scope is
+evident only from recent years. Treat old provisional values with that in mind.
 
 ## Metrics
 
@@ -77,6 +97,6 @@ without them.
 
 ## Not yet in Phase 3
 
-- **Valuation** (multiples, DCF, dividend discount, scenarios, sensitivity): needs a share price. Finura does not fetch PSX prices, because PSX's terms prohibit it, so a price source must be decided first (see [source-policy.md](source-policy.md)).
-- **Dividend analysis** (dividend per share, payout ratio, cover, yield): needs dividend-per-share facts. They are in the directors' report and notes, which are not extracted yet.
+- **Valuation** (multiples, DCF, dividend discount, scenarios, sensitivity): prices come from Sarmaaya (`market_prices`); see [pending.md](pending.md#3-3b-valuation).
+- **Dividend analysis** (dividend per share, payout ratio, cover, yield): dividends per share are available as third-party data (`dividend_events`, step 4). Official figures are in the directors' report and notes, which are not extracted yet.
 - **Multi-year trends:** need annual reports.

@@ -1,7 +1,8 @@
-"""Reading result announcements from the market database (an in-memory SQLite copy
-of its tables; the announcements are synthetic)."""
+"""Reading result announcements and dividends from the market database (an in-memory
+SQLite copy of its tables; the rows are synthetic)."""
 
-from datetime import date
+from datetime import UTC, date, datetime
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,7 @@ from sqlalchemy import Engine, create_engine, text
 from finura.reports.market_database import (
     MarketDatabaseError,
     create_market_engine,
+    dividend_events,
     period_end_from_title,
     result_announcements,
 )
@@ -23,6 +25,10 @@ SCHEMA = (
     "period_ended DATE)",
     "CREATE TABLE corporate_announcement_attachments (id TEXT PRIMARY KEY, "
     "announcement_id TEXT NOT NULL, url TEXT NOT NULL, type TEXT NOT NULL)",
+    "CREATE TABLE dividend_events (id TEXT PRIMARY KEY, stock_id TEXT NOT NULL, "
+    "ex_date DATE NOT NULL, face_value NUMERIC NOT NULL, payout_percentage NUMERIC NOT NULL, "
+    "dividend_per_share NUMERIC NOT NULL, payout_type TEXT NOT NULL, source TEXT NOT NULL, "
+    "created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL)",
 )
 PDF = "https://dps.psx.com.pk/download/document/{}.pdf"
 
@@ -37,6 +43,16 @@ def market() -> Engine:
         "('a1', 's1', 'RESULT', 'Financial Results for the Quarter Ended 31 March 2026', "
         "'2026-04-29', '100001')",
         "INSERT INTO result_announcements VALUES ('r1', 'a1', '2026-03-31')",
+        "INSERT INTO dividend_events VALUES "
+        "('d2', 's1', '2026-08-10', 10, 145, '14.5', 'dividend', 'sarmaaya', "
+        "'2026-09-19 12:46:50', '2026-09-19 12:46:50'), "
+        "('d1', 's1', '2015-01-01', 10, 118.6, '11.86', 'dividend', 'sarmaaya', "
+        "'2026-09-19 13:57:15', '2026-09-19 13:57:15'), "
+        # Not a cash dividend, or not this company: never listed.
+        "('d3', 's1', '2026-09-01', 10, 10, '1', 'bonus', 'sarmaaya', "
+        "'2026-09-19 12:00:00', '2026-09-19 12:00:00'), "
+        "('d4', 's2', '2026-08-10', 10, 50, '5', 'dividend', 'sarmaaya', "
+        "'2026-09-19 12:00:00', '2026-09-19 12:00:00')",
         # A result without a stored period (read from its title) or result row.
         "INSERT INTO corporate_announcements VALUES "
         "('a2', 's1', 'RESULT', 'Financial Results for the Quarter Ended on September 30, "
@@ -81,11 +97,28 @@ def test_lists_a_companys_result_pdfs_oldest_first(market: Engine) -> None:
     assert result_announcements(market, "NONE") == []
 
 
+def test_lists_a_companys_cash_dividends_oldest_first(market: Engine) -> None:
+    found = dividend_events(market, "SYNTH")
+    assert [(d.reference, d.ex_date, d.dividend_per_share, d.payout_percent) for d in found] == [
+        ("d1", date(2015, 1, 1), Decimal("11.86"), Decimal("118.6")),
+        ("d2", date(2026, 8, 10), Decimal("14.5"), Decimal("145")),
+    ]
+    assert (found[1].face_value, found[1].source, found[1].symbol) == (
+        Decimal("10"),
+        "sarmaaya",
+        "SYNTH",
+    )
+    assert found[1].updated_at == datetime(2026, 9, 19, 12, 46, 50, tzinfo=UTC)
+    assert dividend_events(market, "NONE") == []
+
+
 def test_a_failing_database_raises_a_safe_error() -> None:
     engine = create_engine("sqlite://")  # no tables
     with pytest.raises(MarketDatabaseError, match="could not be read") as raised:
         result_announcements(engine, "SYNTH")
     assert "no such table" not in raised.value.message
+    with pytest.raises(MarketDatabaseError, match="could not be read"):
+        dividend_events(engine, "SYNTH")
 
 
 @pytest.mark.parametrize(

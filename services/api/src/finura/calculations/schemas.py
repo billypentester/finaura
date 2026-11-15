@@ -28,6 +28,8 @@ class MetricValueRead(BaseModel):
     currency: str | None
     reason_code: str | None
     reason: str | None
+    provisional: bool
+    """Computed with a third-party figure in place of a verified fact (listed in ``inputs``)."""
     inputs: list[dict[str, Any]]
 
 
@@ -42,6 +44,8 @@ class CalculationRunSummary(BaseModel):
     fact_count: int
     computed_count: int
     blocked_count: int
+    provisional_count: int
+    """Computed values that used a third-party figure (included in ``computed_count``)."""
     created_by: str
     created_at: AwareDatetime
 

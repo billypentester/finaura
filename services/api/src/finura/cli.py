@@ -23,14 +23,18 @@ from finura.calculations.engine import MetricStatus
 from finura.core.config import Settings, get_settings
 from finura.core.errors import FinuraError
 from finura.core.logging import configure_logging
+from finura.db.base import utc_now
 from finura.db.seed import seed_reference_data
 from finura.db.session import session_scope
+from finura.dividends import service as dividend_service
+from finura.dividends.quality import assess
 from finura.evidence.models import DocumentType
 from finura.financials.enums import StatementScope
 from finura.ingestion import service
 from finura.ingestion.models import CandidateFact, CandidateStatus
 from finura.market import service as market_service
 from finura.observations import service as observation_service
+from finura.reports.market_database import company_dividend_events
 from finura.sources import sarmaaya
 
 
@@ -216,6 +220,35 @@ def _prices(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
+def _dividends(args: argparse.Namespace, settings: Settings) -> int:
+    symbol = args.symbol.upper()
+    reported = company_dividend_events(settings, symbol)
+    if not args.save:
+        # Any PSX symbol; nothing is stored.
+        print(f"{symbol}: {len(reported)} dividends in the market database (not stored)")
+        for dividend, issues in zip(reported, assess(reported), strict=True):
+            flags = f"  ({', '.join(issues)})" if issues else ""
+            print(
+                f"  {dividend.ex_date}  PKR {dividend.dividend_per_share:>9}  "
+                f"{dividend.payout_percent:>7}% of {dividend.face_value}{flags}"
+            )
+        return 0
+    with session_scope() as session:
+        result = dividend_service.refresh_dividends(
+            session, symbol, reported, retrieved_at=utc_now(), actor=_actor()
+        )
+        print(
+            f"{result.symbol}: received {result.received}, stored {result.inserted} new, "
+            f"{result.unchanged} unchanged, {result.no_longer_listed} no longer listed"
+        )
+        for revision in result.revisions:
+            print(
+                f"  REVISION NOT APPLIED {revision.ex_date} ({revision.reference}): "
+                f"stored {revision.stored}, source now reports {revision.reported}"
+            )
+    return 0
+
+
 def _observations(args: argparse.Namespace, settings: Settings) -> int:
     sources = sorted(observation_service.FETCHERS) if args.source == "all" else [args.source]
     for source in sources:
@@ -283,6 +316,14 @@ def _build_parser() -> argparse.ArgumentParser:
         "--save", action="store_true", help="store them (registered companies only)"
     )
 
+    dividends = commands.add_parser(
+        "dividends", help="dividend history from the owner's market database (third-party)"
+    )
+    dividends.add_argument("--symbol", required=True, help="any PSX symbol, e.g. FFC")
+    dividends.add_argument(
+        "--save", action="store_true", help="store them (registered companies only)"
+    )
+
     observations = commands.add_parser(
         "observations", help="third-party figures for cross-checking (tickeranalysts, psxterminal)"
     )
@@ -317,6 +358,7 @@ COMMANDS: dict[str, Callable[[argparse.Namespace, Settings], int]] = {
     "reports": cli_reports.run,
     "metrics": _metrics,
     "prices": _prices,
+    "dividends": _dividends,
     "observations": _observations,
 }
 

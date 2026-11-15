@@ -1,9 +1,10 @@
 """Read-only access to the owner's market database (MySQL on Aiven).
 
-Every row there is third-party (Sarmaaya-sourced) data. Finura uses it only to
-find companies' result announcements and the links to their PSX PDFs; the PDFs
-themselves are the evidence. The connection verifies the server's certificate
-and hostname, and each session is read-only on top of the read-only grants.
+Every row there is third-party (Sarmaaya-sourced) data. Finura uses it to find
+companies' result announcements and the links to their PSX PDFs (the PDFs
+themselves are the evidence), and for dividend history, which stays labelled as
+third-party. The connection verifies the server's certificate and hostname, and
+each session is read-only on top of the read-only grants.
 """
 
 import logging
@@ -12,10 +13,22 @@ import ssl
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
+from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
-from sqlalchemy import Date, Engine, create_engine, event, make_url, text
+from sqlalchemy import (
+    Date,
+    DateTime,
+    Engine,
+    Numeric,
+    TextualSelect,
+    create_engine,
+    event,
+    make_url,
+    text,
+)
 from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.pool import ConnectionPoolEntry
@@ -57,6 +70,42 @@ _RESULTS_QUERY = text(
     ORDER BY a.posting_date, a.source_reference, t.url
     """
 ).columns(posting_date=Date, period_ended=Date)
+
+
+@dataclass(frozen=True)
+class MarketDividend:
+    """A cash dividend as the database lists it, before any quality checks."""
+
+    reference: str
+    """The database's own row id."""
+    symbol: str
+    ex_date: date
+    face_value: Decimal
+    payout_percent: Decimal
+    """Of face value."""
+    dividend_per_share: Decimal
+    source: str
+    """The database's own source tag, e.g. ``sarmaaya``."""
+    updated_at: datetime
+    """When the database last changed the row (its application stores UTC)."""
+
+
+_DIVIDENDS_QUERY = text(
+    """
+    SELECT d.id, d.ex_date, d.face_value, d.payout_percentage, d.dividend_per_share,
+           d.source, d.updated_at
+    FROM dividend_events d
+    JOIN stock_funds s ON s.id = d.stock_id
+    WHERE s.integration_id = :symbol AND d.payout_type = 'dividend'
+    ORDER BY d.ex_date, d.id
+    """
+).columns(
+    ex_date=Date,
+    face_value=Numeric(asdecimal=True),
+    payout_percentage=Numeric(asdecimal=True),
+    dividend_per_share=Numeric(asdecimal=True),
+    updated_at=DateTime,
+)
 
 _MONTHS = {
     name: number
@@ -105,15 +154,18 @@ def period_end_from_title(title: str) -> date | None:
     return None
 
 
-def result_announcements(engine: Engine, symbol: str) -> list[ResultAnnouncement]:
-    """Every financial-results announcement of a company that links a PDF."""
+def _rows(engine: Engine, query: TextualSelect, symbol: str) -> list[tuple[Any, ...]]:
     try:
         with engine.connect() as connection:
-            rows = connection.execute(_RESULTS_QUERY, {"symbol": symbol}).all()
+            return [tuple(row) for row in connection.execute(query, {"symbol": symbol})]
     except SQLAlchemyError as exc:
         cause = exc.orig if isinstance(exc, DBAPIError) else exc
         logger.warning("market database query failed", extra={"error": str(cause)})
         raise MarketDatabaseError("the market database could not be read") from exc
+
+
+def result_announcements(engine: Engine, symbol: str) -> list[ResultAnnouncement]:
+    """Every financial-results announcement of a company that links a PDF."""
     return [
         ResultAnnouncement(
             reference=str(reference) if reference is not None else url,
@@ -123,7 +175,32 @@ def result_announcements(engine: Engine, symbol: str) -> list[ResultAnnouncement
             period_end=period_ended or period_end_from_title(title),
             pdf_url=url,
         )
-        for reference, title, posted_on, period_ended, url in rows
+        for reference, title, posted_on, period_ended, url in _rows(engine, _RESULTS_QUERY, symbol)
+    ]
+
+
+def dividend_events(engine: Engine, symbol: str) -> list[MarketDividend]:
+    """Every cash dividend the database lists for a company, oldest ex-date first."""
+    return [
+        MarketDividend(
+            reference=str(reference),
+            symbol=symbol,
+            ex_date=ex_date,
+            face_value=face_value,
+            payout_percent=payout_percent,
+            dividend_per_share=dividend_per_share,
+            source=source,
+            updated_at=updated_at.replace(tzinfo=UTC),
+        )
+        for (
+            reference,
+            ex_date,
+            face_value,
+            payout_percent,
+            dividend_per_share,
+            source,
+            updated_at,
+        ) in _rows(engine, _DIVIDENDS_QUERY, symbol)
     ]
 
 
@@ -174,3 +251,9 @@ def company_result_announcements(settings: Settings, symbol: str) -> list[Result
     """A company's results announcements, read from the configured market database."""
     with market_engine(settings) as engine:
         return result_announcements(engine, symbol)
+
+
+def company_dividend_events(settings: Settings, symbol: str) -> list[MarketDividend]:
+    """A company's cash dividends, read from the configured market database."""
+    with market_engine(settings) as engine:
+        return dividend_events(engine, symbol)

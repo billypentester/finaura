@@ -24,14 +24,15 @@ import {
 } from "@/lib/queries";
 
 import { RecalculateButton, RefreshPricesButton } from "./company-actions";
-import { PsxReports } from "./psx-reports";
 import { CompanyHeading, CompanySnapshot } from "./company-snapshot";
+import { DividendsPanel } from "./dividends-panel";
 import { FrequencyToggle } from "./frequency-toggle";
 import { MetricTable } from "./metric-table";
 import { PriceSummary } from "./price-summary";
+import { PsxReports } from "./psx-reports";
 import { StatementTable } from "./statement-table";
 
-const TABS = ["overview", "financials", "metrics", "prices", "evidence"] as const;
+const TABS = ["overview", "financials", "metrics", "prices", "dividends", "evidence"] as const;
 type Tab = (typeof TABS)[number];
 const SCOPES: StatementScope[] = ["consolidated", "unconsolidated"];
 
@@ -293,6 +294,9 @@ export function CompanyReport() {
         </TabsPanel>
         <TabsPanel value="prices">
           <PricesPanel symbol={symbol} />
+        </TabsPanel>
+        <TabsPanel value="dividends">
+          <DividendsPanel symbol={symbol} />
         </TabsPanel>
         <TabsPanel value="evidence">
           <EvidencePanel symbol={symbol} status={status} />

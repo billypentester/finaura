@@ -10,7 +10,8 @@ register a financial-statement PDF (or fetch the results reports FFC, EFERT,
 OGDC, MARI and PPL file with PSX), extract its statements into candidate facts
 with page-level provenance, review them into verified facts (values another
 official report confirms are approved automatically), calculate metrics
-from those facts, and store daily market prices. All of it is available in the
+from those facts, and store daily market prices and third-party dividend
+history. All of it is available in the
 web app: type `Analyze FFC` in the analyst view to see the price, the
 calculated metrics and what evidence is still missing, with sources you can
 open. Valuation, dividend analysis and the AI analyst (written analysis and
@@ -22,7 +23,7 @@ follow-up questions) are **not built yet**. See [docs/progress.md](docs/progress
 - [Architecture](docs/architecture.md): components, data model and conventions
 - [Ingesting a document manually](docs/ingestion.md): CLI and API walkthrough, review rules, issue codes
 - [Reviewing values in batches](docs/review.md): preview, confirmation and audit trail
-- [Financial calculations](docs/calculations.md): metrics from verified facts, rules and formulas
+- [Financial calculations](docs/calculations.md): metrics from verified facts (provisional where a third-party figure stands in), rules and formulas
 - [Source policy](docs/source-policy.md): which sources may be used, and why
 - [Progress](docs/progress.md): what works today
 - [Pending work](docs/pending.md): what is left, in order, starting with step 3 follow-ups (older reports) and step 4 (dividends)
@@ -76,8 +77,8 @@ recorded as `api:<FINURA_OPERATOR_NAME>`.
 
 | Page | What it does |
 |---|---|
-| `/` Analyst | Type `Analyze FFC`, `Price of EFERT` or `help`. Answers are built from verified facts, stored prices and deterministic calculations. Unknown names are never guessed. The conversation lives only in the browser tab |
-| `/companies/{symbol}` | Report tabs: Overview, Financials (verified facts by statement and period; select a value for its source page), Metrics (formulas, inputs, blocked reasons; Recalculate), Prices (chart, history; Refresh prices), Evidence (documents, price source, calculation fingerprint) |
+| `/` Analyst | Type `Analyze FFC`, `Price of EFERT` or `help`. Answers are built from verified facts, stored prices and deterministic calculations; values that use a third-party figure are marked provisional (†). Unknown names are never guessed. The conversation lives only in the browser tab |
+| `/companies/{symbol}` | Report tabs: Overview, Financials (verified facts by statement and period; select a value for its source page), Metrics (formulas, inputs, blocked reasons; Recalculate), Prices (chart, history; Refresh prices), Dividends (third-party history with quality flags; Refresh dividends), Evidence (documents, price source, calculation fingerprint) |
 | `/documents` | Registered reports; upload a PDF |
 | `/documents/{id}` | Provenance, extraction jobs (live status, reconciliation checks), start or repeat extraction, page text viewer |
 | `/review/{jobId}` | Candidates by status with their evidence and issues. Approve (note; warnings must be acknowledged; errors block) or reject (reason), one at a time or as a previewed batch confirmed by typing the item count |
@@ -142,7 +143,7 @@ uv run --env-file ../../.env alembic upgrade head
 | POST | `/api/v1/review-batches/{id}/apply` | Confirm: decide every previewed candidate, or none (note and item count required) |
 | POST | `/api/v1/review-batches/{id}/cancel` | Cancel a preview |
 | GET | `/api/v1/review-batches/{id}/audit` | One audit event per decided candidate, with evidence |
-| POST | `/api/v1/companies/{symbol}/calculation-runs?scope=` | Calculate every metric from verified facts in one scope (201 new, 200 unchanged) |
+| POST | `/api/v1/companies/{symbol}/calculation-runs?scope=` | Calculate every metric from verified facts in one scope, with third-party figures where none exist, marked provisional (201 new, 200 unchanged) |
 | GET | `/api/v1/companies/{symbol}/calculation-runs/latest?scope=` | The latest stored run and whether verified facts changed since (calculates nothing) |
 | GET | `/api/v1/companies/{symbol}/metric-table?scope=` | Every defined metric by fiscal period, from the latest stored run (calculates nothing) |
 | GET | `/api/v1/calculation-runs/{id}` | A stored calculation run with every metric, its inputs and any block reasons |
@@ -151,6 +152,8 @@ uv run --env-file ../../.env alembic upgrade head
 | POST | `/api/v1/companies/{symbol}/observations/refresh?source=` | Fetch and store a source's figures for the company |
 | GET | `/api/v1/companies/{symbol}/prices?limit=` | Stored daily prices (Sarmaaya), newest first. `is_final=false` rows may be intraday |
 | POST | `/api/v1/companies/{symbol}/prices/refresh?days=` | Fetch and store prices (final days are never overwritten) |
+| GET | `/api/v1/companies/{symbol}/dividends` | Stored dividends (third-party, owner's market database), newest first, each with its quality issues |
+| POST | `/api/v1/companies/{symbol}/dividends/refresh` | Read dividends from the market database and store new ones (stored ones are never overwritten) |
 
 Errors use one shape: `{"error": {"code", "message", "request_id"}}`.
 

@@ -12,6 +12,7 @@ from finura.calculations.engine import (
     FactSet,
     MetricResult,
     MetricStatus,
+    ThirdPartyInput,
     calculate,
     input_fingerprint,
 )
@@ -47,8 +48,32 @@ def fact(
     )
 
 
-def results(*facts: FactInput, sector: str = "FERTILIZER") -> list[MetricResult]:
-    return calculate(FactSet(facts), sector_code=sector, fiscal_year_end_month=12)
+def vendor(
+    concept: str,
+    value: str,
+    period: tuple[PeriodType, date | None, date] = Q1_2026,
+    *,
+    source: str = "vendor_a",
+    precision: str = "1000000",
+) -> ThirdPartyInput:
+    period_type, start, end = period
+    return ThirdPartyInput(
+        observation_id=uuid.uuid4(),
+        source=source,
+        concept=concept,
+        value=Decimal(value),
+        precision=Decimal(precision),
+        currency="PKR",
+        period_type=period_type,
+        period_start=start,
+        period_end=end,
+    )
+
+
+def results(
+    *facts: FactInput, sector: str = "FERTILIZER", third_party: tuple[ThirdPartyInput, ...] = ()
+) -> list[MetricResult]:
+    return calculate(FactSet(facts, third_party), sector_code=sector, fiscal_year_end_month=12)
 
 
 def one(found: list[MetricResult], key: str, period: object = Q1_2026) -> MetricResult:
@@ -321,3 +346,116 @@ def test_failed_derivation_explains_both_routes() -> None:
     reason = one(found, "equity_ratio", MAR_2026).reason or ""
     assert reason.startswith("no verified total_equity at 2026-03-31, and it cannot be derived")
     assert "no verified total_liabilities" in reason
+
+
+# --- third-party figures in place of missing facts ------------------------------
+
+
+def test_a_third_party_figure_stands_in_and_makes_the_result_provisional() -> None:
+    revenue = vendor("revenue", "1000000000")
+    found = results(fact("gross_profit", "300000000"), third_party=(revenue,))
+    result = one(found, "gross_margin")
+    assert result.status is MetricStatus.COMPUTED
+    assert result.provisional
+    assert result.value == Decimal("0.3000000000")
+    used = next(i for i in result.inputs if i.concept == "revenue")
+    assert (used.observation_ids, used.third_party_sources, used.fact_ids) == (
+        (revenue.observation_id,),
+        ("vendor_a",),
+        (),
+    )
+    assert not next(i for i in result.inputs if i.concept == "gross_profit").third_party
+
+
+def test_verified_facts_are_used_whenever_they_exist() -> None:
+    found = results(
+        fact("revenue", "1000"),
+        fact("gross_profit", "300"),
+        third_party=(vendor("revenue", "2000000000"),),
+    )
+    result = one(found, "gross_margin")
+    assert result.value == Decimal("0.3000000000")
+    assert not result.provisional
+
+
+def test_derivation_from_verified_facts_beats_a_third_party_figure() -> None:
+    found = results(
+        fact("total_equity_and_liabilities", "1000", MAR_2026),
+        fact("total_liabilities", "600", MAR_2026),
+        fact("total_assets", "1000", MAR_2026),
+        third_party=(vendor("total_equity", "390", MAR_2026),),
+    )
+    result = one(found, "equity_ratio", MAR_2026)
+    assert (result.value, result.provisional) == (Decimal("0.4000000000"), False)
+
+
+def test_a_derivation_with_a_third_party_part_is_provisional_and_cites_it() -> None:
+    liabilities = vendor("total_liabilities", "600", MAR_2026)
+    found = results(
+        fact("total_equity_and_liabilities", "1000", MAR_2026),
+        fact("total_assets", "1000", MAR_2026),
+        third_party=(liabilities,),
+    )
+    result = one(found, "equity_ratio", MAR_2026)
+    assert (result.value, result.provisional) == (Decimal("0.4000000000"), True)
+    equity = next(i for i in result.inputs if i.concept == "total_equity")
+    assert equity.derived_from == "total_equity_and_liabilities - total_liabilities"
+    assert equity.observation_ids == (liabilities.observation_id,)
+    assert len(equity.fact_ids) == 1
+
+
+def test_third_party_periods_are_calculated_too() -> None:
+    q1_2025 = results(
+        third_party=(vendor("revenue", "1000", Q1_2025), vendor("gross_profit", "250", Q1_2025))
+    )
+    result = one(q1_2025, "gross_margin", Q1_2025)
+    assert (result.value, result.provisional) == (Decimal("0.2500000000"), True)
+
+
+def test_the_most_precise_agreeing_figure_is_used() -> None:
+    found = results(
+        fact("gross_profit", "300000"),
+        third_party=(
+            vendor("revenue", "1000000", source="vendor_b", precision="1000000"),
+            vendor("revenue", "1000400", source="vendor_a", precision="1000"),
+        ),
+    )
+    result = one(found, "gross_margin")
+    used = next(i for i in result.inputs if i.concept == "revenue")
+    assert (used.value, used.third_party_sources) == (Decimal("1000400"), ("vendor_a",))
+
+
+def test_third_party_sources_that_disagree_block() -> None:
+    found = results(
+        fact("gross_profit", "300000000"),
+        third_party=(
+            vendor("revenue", "1000000000", source="vendor_a"),
+            vendor("revenue", "1100000000", source="vendor_b"),
+        ),
+    )
+    result = one(found, "gross_margin")
+    assert (result.status, result.reason_code) == (MetricStatus.BLOCKED, "conflicting_input")
+    assert "third-party sources disagree: vendor_a 1000000000, vendor_b 1100000000" in (
+        result.reason or ""
+    )
+
+
+def test_a_missing_input_still_names_the_verified_fact_it_lacks() -> None:
+    found = results(fact("gross_profit", "300"), third_party=(vendor("revenue", "9", Q1_2025),))
+    assert one(found, "gross_margin").reason == "no verified revenue quarter 2026-01-01..2026-03-31"
+
+
+def test_growth_can_use_a_third_party_base() -> None:
+    found = results(fact("revenue", "1200"), third_party=(vendor("revenue", "1000", Q1_2025),))
+    growth = one(found, "revenue_growth_yoy")
+    assert (growth.value, growth.provisional) == (Decimal("0.2000000000"), True)
+
+
+def test_third_party_figures_change_the_fingerprint() -> None:
+    facts = _balance_sheet()
+    figure = vendor("revenue", "1000", Q1_2025)
+    assert input_fingerprint(FactSet(facts, [figure])) != input_fingerprint(FactSet(facts))
+    changed = ThirdPartyInput(**{**figure.__dict__, "value": Decimal("1001")})
+    assert input_fingerprint(FactSet(facts, [changed])) != input_fingerprint(
+        FactSet(facts, [figure])
+    )

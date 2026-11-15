@@ -36,6 +36,7 @@ export const GROSS_MARGIN: MetricValue = {
   currency: null,
   reason_code: null,
   reason: null,
+  provisional: false,
   inputs: [],
 };
 
@@ -49,6 +50,7 @@ export function run(overrides: Partial<CalculationRun> = {}): CalculationRun {
     fact_count: 40,
     computed_count: 1,
     blocked_count: 0,
+    provisional_count: 0,
     created_by: "api:test",
     created_at: "2026-10-30T08:00:00Z",
     values: [GROSS_MARGIN],

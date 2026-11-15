@@ -129,17 +129,24 @@ is **third-party data**: it can corroborate or stand in for official figures
   `board_meeting_announcements`, `insider_transaction_announcements` and
   `corporate_announcement_attachments` (links to PSX PDFs and images on
   `dps.psx.com.pk`), from Feb 2026.
-- **Caveats found on 2026-11-14:**
-  - The earliest `ex_date` for each of the five covered stocks is
-    exactly 2015-01-01, which looks like a placeholder floor rather than a
-    real ex-date. Check it before using dividend history.
+- **Caveats found on 2026-11-14 and 2026-11-15:**
+  - Every `ex_date` of **1 January** (2015 to 2019, about 200 stocks a
+    year) is a placeholder, not a real ex-date: 1 January is a PSX holiday.
+    Each such row may be a whole year's dividends. Finura keeps the row as
+    reported, shows it as "year only" and flags it `year_only_date`.
+  - Every row is `payout_type = 'dividend'`: bonus issues are not listed, so
+    dividends per share before a bonus issue are not adjusted (MARI's fall
+    from PKR 134 in 2024 to about PKR 21 after its bonus issue).
+  - FFC lists PKR 2.55 on both 3 and 7 December 2020. Finura flags the later
+    one `possible_duplicate` (same amount within 14 days).
   - FFC's three 2026 result announcements carry no dividend fields.
   - The result PDFs are the same PSX documents as the uploaded reports
     (see above), so they are not independent evidence.
 - **Use:** `reports/market_database.py` reads result announcements (title,
   posting date, period ended, PDF links) to find new reports (step 3), over
-  verified TLS and in read-only sessions. Dividend history (3c, step 4) is not
-  read yet. Tests never connect to it: the test settings clear its URL.
+  verified TLS and in read-only sessions. Dividend history is read into
+  `dividend_events` (step 4, 2026-11-15) as source `owner_market_database`,
+  labelled third-party. Tests never connect to it: the test settings clear its URL.
 
 ### `psx_announcements` (permitted at the project owner's direction, 2026-11-14)
 

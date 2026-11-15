@@ -3,6 +3,7 @@
 from finura.calculations.models import CalculationRun, MetricValue
 from finura.companies.models import Company, CompanyAlias, Sector
 from finura.db.base import Base
+from finura.dividends.models import DividendEvent
 from finura.evidence.models import SourceDocument
 from finura.financials.models import FactVerificationEvent, FinancialFact
 from finura.ingestion.models import (
@@ -25,6 +26,7 @@ __all__ = [
     "CandidateReviewEvent",
     "Company",
     "CompanyAlias",
+    "DividendEvent",
     "DocumentPage",
     "ExternalObservation",
     "FactVerificationEvent",
