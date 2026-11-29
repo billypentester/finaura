@@ -213,7 +213,9 @@ export interface paths {
          *
          *     The last line is the checked answer, with the figures Finura could not find
          *     in its data, or an error (``llm_unavailable`` when the model cannot be
-         *     reached or stalls; see ``FINURA_OLLAMA_*`` and ``FINURA_LLM_*``).
+         *     reached or stalls; see ``FINURA_LLM_*``, ``FINURA_OLLAMA_*`` and
+         *     ``FINURA_GEMINI_*``). 502 before streaming when the chosen model is not
+         *     configured.
          */
         post: operations["ask_api_v1_companies__symbol__chat_post"];
         delete?: never;
@@ -489,6 +491,30 @@ export interface paths {
          *     or the assumptions are invalid.
          */
         post: operations["run_valuation_models_api_v1_companies__symbol__valuation_model_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/companies/{symbol}/valuation-model-runs/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Valuation Model Defaults
+         * @description The market-based default assumptions for the company, ready to run or adjust.
+         *
+         *     Cost of equity from the 10-year PIB yield plus an equity risk premium, set
+         *     growth rates, and the company's own average payout. 422 when no payout can
+         *     be worked out.
+         */
+        get: operations["valuation_model_defaults_api_v1_companies__symbol__valuation_model_runs_defaults_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1167,6 +1193,8 @@ export interface components {
         };
         /** BriefModelValue */
         BriefModelValue: {
+            /** Difference To Price */
+            difference_to_price: string | null;
             model: components["schemas"]["Model"];
             /** Name */
             name: string;
@@ -1178,6 +1206,18 @@ export interface components {
             status: components["schemas"]["MetricStatus"];
             /** Value Per Share */
             value_per_share: string | null;
+        };
+        /**
+         * BriefPeer
+         * @description A company of the same sector, in the scope with more verified facts.
+         */
+        BriefPeer: {
+            /** Name */
+            name: string;
+            statement_scope: components["schemas"]["StatementScope"];
+            /** Symbol */
+            symbol: string;
+            valuation: components["schemas"]["BriefValuation"] | null;
         };
         /** BriefPrice */
         BriefPrice: {
@@ -1263,6 +1303,28 @@ export interface components {
              * Format: uuid
              */
             run_id: string;
+        };
+        /**
+         * BriefValuationYear
+         * @description The company's multiples at a past fiscal year end, from inputs dated by then.
+         */
+        BriefValuationYear: {
+            /** Fiscal Year */
+            fiscal_year: string;
+            /** Items */
+            items: components["schemas"]["BriefValuationItem"][];
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /** Price */
+            price: string;
+            /**
+             * Price Date
+             * Format: date
+             */
+            price_date: string;
         };
         /** BriefValue */
         BriefValue: {
@@ -1591,12 +1653,16 @@ export interface components {
              */
             generated_at: string;
             metrics: components["schemas"]["BriefMetrics"] | null;
+            /** Peers */
+            peers: components["schemas"]["BriefPeer"][];
             price: components["schemas"]["BriefPrice"] | null;
             scope_basis: components["schemas"]["ScopeBasis"];
             statement_scope: components["schemas"]["StatementScope"];
             /** Statements */
             statements: components["schemas"]["BriefStatement"][];
             valuation: components["schemas"]["BriefValuation"] | null;
+            /** Valuation History */
+            valuation_history: components["schemas"]["BriefValuationYear"][];
             valuation_models: components["schemas"]["BriefValuationModels"] | null;
         };
         /** CompanyPage */
@@ -2264,7 +2330,7 @@ export interface components {
         Model: "dcf" | "ddm";
         /**
          * ModelAssumptions
-         * @description The owner's assumptions for one run; Finura has no defaults (decision of 2026-11-15).
+         * @description One run's assumptions: the owner's own, or the market defaults (defaults.py).
          */
         ModelAssumptions: {
             /** Forecast Years */
@@ -2767,12 +2833,20 @@ export interface components {
             source: string;
         };
         /** ValuationModelRunCreate */
-        ValuationModelRunCreate: {
+        "ValuationModelRunCreate-Input": {
             /** Forecast Years */
             forecast_years: number;
             /** Note */
             note?: string | null;
             scenarios: components["schemas"]["ScenariosInput-Input"];
+        };
+        /** ValuationModelRunCreate */
+        "ValuationModelRunCreate-Output": {
+            /** Forecast Years */
+            forecast_years: number;
+            /** Note */
+            note?: string | null;
+            scenarios: components["schemas"]["ScenariosInput-Output"];
         };
         /** ValuationModelRunRead */
         ValuationModelRunRead: {
@@ -3396,6 +3470,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4070,7 +4153,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ValuationModelRunCreate"];
+                "application/json": components["schemas"]["ValuationModelRunCreate-Input"];
             };
         };
         responses: {
@@ -4090,6 +4173,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValuationModelRunRead"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    valuation_model_defaults_api_v1_companies__symbol__valuation_model_runs_defaults_get: {
+        parameters: {
+            query: {
+                scope: components["schemas"]["StatementScope"];
+            };
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValuationModelRunCreate-Output"];
                 };
             };
             /** @description Not Found */

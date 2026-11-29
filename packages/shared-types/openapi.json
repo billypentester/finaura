@@ -973,6 +973,17 @@
       },
       "BriefModelValue": {
         "properties": {
+          "difference_to_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difference To Price"
+          },
           "model": {
             "$ref": "#/components/schemas/Model"
           },
@@ -1019,10 +1030,45 @@
           "name",
           "status",
           "value_per_share",
+          "difference_to_price",
           "reason",
           "provisional"
         ],
         "title": "BriefModelValue",
+        "type": "object"
+      },
+      "BriefPeer": {
+        "description": "A company of the same sector, in the scope with more verified facts.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "statement_scope": {
+            "$ref": "#/components/schemas/StatementScope"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "valuation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BriefValuation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "symbol",
+          "name",
+          "statement_scope",
+          "valuation"
+        ],
+        "title": "BriefPeer",
         "type": "object"
       },
       "BriefPrice": {
@@ -1246,6 +1292,45 @@
           "items"
         ],
         "title": "BriefValuationModels",
+        "type": "object"
+      },
+      "BriefValuationYear": {
+        "description": "The company's multiples at a past fiscal year end, from inputs dated by then.",
+        "properties": {
+          "fiscal_year": {
+            "title": "Fiscal Year",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BriefValuationItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "price": {
+            "title": "Price",
+            "type": "string"
+          },
+          "price_date": {
+            "format": "date",
+            "title": "Price Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fiscal_year",
+          "period_end",
+          "price_date",
+          "price",
+          "items"
+        ],
+        "title": "BriefValuationYear",
         "type": "object"
       },
       "BriefValue": {
@@ -2208,6 +2293,13 @@
               }
             ]
           },
+          "peers": {
+            "items": {
+              "$ref": "#/components/schemas/BriefPeer"
+            },
+            "title": "Peers",
+            "type": "array"
+          },
           "price": {
             "anyOf": [
               {
@@ -2241,6 +2333,13 @@
               }
             ]
           },
+          "valuation_history": {
+            "items": {
+              "$ref": "#/components/schemas/BriefValuationYear"
+            },
+            "title": "Valuation History",
+            "type": "array"
+          },
           "valuation_models": {
             "anyOf": [
               {
@@ -2264,6 +2363,8 @@
           "statements",
           "metrics",
           "valuation",
+          "valuation_history",
+          "peers",
           "valuation_models",
           "dividend_analysis",
           "dividend_source",
@@ -4309,7 +4410,7 @@
       },
       "ModelAssumptions": {
         "additionalProperties": false,
-        "description": "The owner's assumptions for one run; Finura has no defaults (decision of 2026-11-15).",
+        "description": "One run's assumptions: the owner's own, or the market defaults (defaults.py).",
         "properties": {
           "forecast_years": {
             "maximum": 20.0,
@@ -5822,7 +5923,7 @@
         "title": "ValuationDividendRead",
         "type": "object"
       },
-      "ValuationModelRunCreate": {
+      "ValuationModelRunCreate-Input": {
         "additionalProperties": false,
         "properties": {
           "forecast_years": {
@@ -5845,6 +5946,38 @@
           },
           "scenarios": {
             "$ref": "#/components/schemas/ScenariosInput-Input"
+          }
+        },
+        "required": [
+          "forecast_years",
+          "scenarios"
+        ],
+        "title": "ValuationModelRunCreate",
+        "type": "object"
+      },
+      "ValuationModelRunCreate-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "forecast_years": {
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Forecast Years",
+            "type": "integer"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "scenarios": {
+            "$ref": "#/components/schemas/ScenariosInput-Output"
           }
         },
         "required": [
@@ -6888,7 +7021,7 @@
     },
     "/api/v1/companies/{symbol}/chat": {
       "post": {
-        "description": "Answer a question from the company brief, streamed as it is written.\n\nThe last line is the checked answer, with the figures Finura could not find\nin its data, or an error (``llm_unavailable`` when the model cannot be\nreached or stalls; see ``FINURA_OLLAMA_*`` and ``FINURA_LLM_*``).",
+        "description": "Answer a question from the company brief, streamed as it is written.\n\nThe last line is the checked answer, with the figures Finura could not find\nin its data, or an error (``llm_unavailable`` when the model cannot be\nreached or stalls; see ``FINURA_LLM_*``, ``FINURA_OLLAMA_*`` and\n``FINURA_GEMINI_*``). 502 before streaming when the chosen model is not\nconfigured.",
         "operationId": "ask_api_v1_companies__symbol__chat_post",
         "parameters": [
           {
@@ -6958,6 +7091,16 @@
               }
             },
             "description": "Unprocessable Entity"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
           }
         },
         "summary": "Ask",
@@ -8046,7 +8189,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ValuationModelRunCreate"
+                "$ref": "#/components/schemas/ValuationModelRunCreate-Input"
               }
             }
           },
@@ -8095,6 +8238,67 @@
           }
         },
         "summary": "Run Valuation Models",
+        "tags": [
+          "valuation"
+        ]
+      }
+    },
+    "/api/v1/companies/{symbol}/valuation-model-runs/defaults": {
+      "get": {
+        "description": "The market-based default assumptions for the company, ready to run or adjust.\n\nCost of equity from the 10-year PIB yield plus an equity risk premium, set\ngrowth rates, and the company's own average payout. 422 when no payout can\nbe worked out.",
+        "operationId": "valuation_model_defaults_api_v1_companies__symbol__valuation_model_runs_defaults_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "title": "Symbol",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/StatementScope"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValuationModelRunCreate-Output"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Valuation Model Defaults",
         "tags": [
           "valuation"
         ]

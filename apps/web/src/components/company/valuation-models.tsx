@@ -5,6 +5,7 @@ import type {
   Sensitivity,
   StatementScope,
   ValuationModelRun,
+  ValuationModelDefaults,
   ValuationModelRunCreate,
   ValuationModelValue,
   ValuationScenario,
@@ -21,7 +22,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
-import { apiPost } from "@/lib/api-client";
+import { apiGet, apiPost } from "@/lib/api-client";
 import { formatDate, formatDateTime, formatDecimal, formatMetric, formatMoney, formatPeriod, shiftDecimal } from "@/lib/format";
 import { queryKeys, useValuationModels } from "@/lib/queries";
 
@@ -48,9 +49,8 @@ interface FormState {
   scenarios: Record<ValuationScenario, Percentages | null>;
 }
 
-/** The latest run's assumptions as percentages, or empty fields: Finura has no default rates. */
-function initialState(run: ValuationModelRun | null | undefined): FormState {
-  if (!run) return { years: "", note: "", scenarios: { bear: null, base: { ...EMPTY }, bull: null } };
+/** Assumptions (a run's, or the market defaults) as the form's percentages. */
+function stateFrom(entered: ValuationModelRunCreate | ValuationModelDefaults): FormState {
   const percentages = (entered: ScenarioAssumptions | null | undefined): Percentages | null =>
     entered
       ? {
@@ -60,16 +60,22 @@ function initialState(run: ValuationModelRun | null | undefined): FormState {
           payout_ratio: shiftDecimal(String(entered.payout_ratio), 2),
         }
       : null;
-  const { scenarios } = run.assumptions;
+  const { scenarios } = entered;
   return {
-    years: String(run.assumptions.forecast_years),
-    note: run.note ?? "",
+    years: String(entered.forecast_years),
+    note: entered.note ?? "",
     scenarios: {
       bear: percentages(scenarios.bear),
       base: percentages(scenarios.base) ?? { ...EMPTY },
       bull: percentages(scenarios.bull),
     },
   };
+}
+
+/** The latest run's assumptions, or empty fields until the owner enters or fills them. */
+function initialState(run: ValuationModelRun | null | undefined): FormState {
+  if (!run) return { years: "", note: "", scenarios: { bear: null, base: { ...EMPTY }, bull: null } };
+  return stateFrom({ ...run.assumptions, note: run.note });
 }
 
 /** One scenario's percentages as exact fraction strings (never floats), or what is wrong. */
@@ -128,6 +134,16 @@ function AssumptionsForm({
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.valuationModels(symbol, scope) }),
   });
+  const defaults = useMutation({
+    mutationFn: () =>
+      apiGet<ValuationModelDefaults>(`/companies/${encodeURIComponent(symbol)}/valuation-model-runs/defaults`, {
+        params: { scope },
+      }),
+    onSuccess: (entered) => {
+      setProblem(null);
+      setState(stateFrom(entered));
+    },
+  });
 
   function setField(scenario: ValuationScenario, key: Field, value: string) {
     setState((s) => ({ ...s, scenarios: { ...s.scenarios, [scenario]: { ...(s.scenarios[scenario] ?? EMPTY), [key]: value } } }));
@@ -150,9 +166,14 @@ function AssumptionsForm({
 
   return (
     <form onSubmit={submit} aria-label="Valuation assumptions" className="flex flex-col gap-3">
-      <p className="text-sm text-muted-foreground">
-        Your assumptions, as percentages. Finura has no default rates; they are stored with the run.
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">
+          Your assumptions as percentages, or the market defaults to start from. They are stored with the run.
+        </p>
+        <Button type="button" variant="ghost" size="sm" onClick={() => defaults.mutate()} disabled={defaults.isPending}>
+          {defaults.isPending ? "Filling…" : "Fill with market defaults"}
+        </Button>
+      </div>
       <div className="overflow-x-auto">
         <Table>
           <TableHeader>
@@ -227,9 +248,9 @@ function AssumptionsForm({
           <Calculator data-icon="inline-start" />
           {mutation.isPending ? "Valuing…" : "Run the models"}
         </Button>
-        {problem || mutation.isError ? (
+        {problem || mutation.isError || defaults.isError ? (
           <p role="alert" className="text-xs text-destructive">
-            {problem ?? errorMessage(mutation.error)}
+            {problem ?? errorMessage(mutation.error ?? defaults.error)}
           </p>
         ) : null}
       </div>

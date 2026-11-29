@@ -156,6 +156,43 @@ describe("ValuationModels", () => {
     });
   });
 
+  it("fills the form with the market defaults, ready to adjust and run", async () => {
+    const scenario = (cost: string, growth: string, terminal: string) => ({
+      cost_of_equity: cost,
+      growth_rate: growth,
+      terminal_growth_rate: terminal,
+      payout_ratio: "0.5468",
+    });
+    const calls = routeFetch({
+      "GET /companies/FFC/valuation-model-runs/latest": () => ({ latest_run: null, latest_is_current: false }),
+      "GET /companies/FFC/valuation-model-runs/defaults": () => ({
+        forecast_years: 5,
+        scenarios: {
+          bear: scenario("0.2063", "0.04", "0.04"),
+          base: scenario("0.1863", "0.08", "0.05"),
+          bull: scenario("0.1663", "0.12", "0.06"),
+        },
+        note: "Market defaults market-2026-11-30: ...",
+      }),
+    });
+    renderWithQueryClient(<ValuationModels symbol="FFC" scope="consolidated" />);
+    await screen.findByText("No model run in this scope yet.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Fill with market defaults" }));
+    await vi.waitFor(() =>
+      expect((screen.getByLabelText("Base: Cost of equity (%)") as HTMLInputElement).value).toBe("18.63"),
+    );
+    expect((screen.getByLabelText("Bear: Growth in the forecast years (%)") as HTMLInputElement).value).toBe("4");
+    expect((screen.getByLabelText("Bull: Payout ratio (dividend discount) (%)") as HTMLInputElement).value).toBe(
+      "54.68",
+    );
+    expect((screen.getByLabelText("Forecast years before the terminal value") as HTMLInputElement).value).toBe("5");
+    expect(screen.getByDisplayValue("Market defaults market-2026-11-30: ...")).toBeDefined();
+    const request = calls.find((c) => c.url.pathname.endsWith("/defaults"))!;
+    expect(request.url.searchParams.get("scope")).toBe("consolidated");
+    expect(calls.some((c) => c.method === "POST")).toBe(false); // filled, not run
+  });
+
   it("says what is wrong before sending an incomplete form", async () => {
     const calls = routeFetch({
       "GET /companies/FFC/valuation-model-runs/latest": () => ({ latest_run: null, latest_is_current: false }),

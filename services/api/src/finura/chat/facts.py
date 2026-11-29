@@ -14,6 +14,7 @@ from finura.briefs.schemas import (
     BriefLine,
     BriefMetric,
     BriefStatement,
+    BriefValuationItem,
     BriefValue,
     CompanyBriefRead,
     ValueBasis,
@@ -26,6 +27,20 @@ from finura.financials.enums import FactUnit
 from finura.financials.fiscal import Frequency
 from finura.financials.statements import Emphasis, StatementKind
 
+NO_INTRINSIC_VALUE = (
+    "Intrinsic value per share: none yet. Finura calculates it with a discounted cash flow "
+    "and a dividend discount model (bear, base and bull cases) once the owner enters the "
+    "assumptions (cost of equity, growth, terminal growth, payout ratio) on the company's "
+    "Valuation tab; none are entered for this company."
+)
+PEER_KEYS = ("pe_trailing", "price_to_book", "dividend_yield_trailing", "ev_to_ebitda")
+# Today's multiple, the same multiple at past fiscal year ends, and its name.
+Compared = tuple[str, str, str]
+COMPARED: tuple[Compared, ...] = (
+    ("pe_trailing", "pe_last_fiscal_year", "P/E (trailing twelve months)"),
+    ("price_to_book", "price_to_book", "Price to book"),
+    ("dividend_yield_trailing", "dividend_yield_trailing", "Dividend yield (trailing)"),
+)
 THIRD_PARTY = "[3p]"
 PROVISIONAL = "[prov]"
 MILLION = Decimal(1_000_000)
@@ -149,18 +164,124 @@ def _valuation(brief: CompanyBriefRead) -> list[str]:
             else:
                 lines.append(f"- {item.name}: not available ({item.reason or item.status.value})")
     models = brief.valuation_models
-    if models is not None:
+    if models is None:
+        lines.append(NO_INTRINSIC_VALUE)
+    else:
+        price = f"PKR {_fixed(models.price, 2)}"
         lines.append(
-            f"Intrinsic value per share (owner's assumptions, close of {models.price_date})"
+            f"Intrinsic value per share, calculated by Finura at the close of {models.price_date} "
+            f"({price}). Assumptions: {models.note or 'entered by the owner'}"
         )
         for value in models.items:
             label = f"{value.name}, {value.scenario.value} case"
             if value.value_per_share is None:
                 lines.append(f"- {label}: not available ({value.reason or value.status.value})")
-            else:
-                mark = f" {PROVISIONAL}" if value.provisional else ""
-                lines.append(f"- {label}: PKR {_fixed(value.value_per_share, 2)}{mark}")
+                continue
+            mark = f" {PROVISIONAL}" if value.provisional else ""
+            versus = ""
+            if value.difference_to_price is not None:
+                side = "above" if value.difference_to_price >= 0 else "below"
+                gap = metric(abs(value.difference_to_price), MetricUnit.RATIO)
+                versus = f", {gap} {side} the price"
+            lines.append(f"- {label}: PKR {_fixed(value.value_per_share, 2)}{versus}{mark}")
     return lines
+
+
+def _item(item: BriefValuationItem) -> str:
+    if item.status is not MetricStatus.COMPUTED or item.value is None:
+        return f"{item.name} not available"
+    mark = f" {PROVISIONAL}" if item.provisional else ""
+    return f"{item.name} {metric(item.value, item.unit)}{mark}"
+
+
+def _history(brief: CompanyBriefRead) -> list[str]:
+    if not brief.valuation_history:
+        return []
+    lines = [f"{brief.company.symbol}'s own valuation at past fiscal year ends"]
+    for year in brief.valuation_history:
+        items = "; ".join(_item(item) for item in year.items)
+        close = f"close of {year.price_date}, PKR {_fixed(year.price, 2)}"
+        lines.append(f"- {year.fiscal_year} ({close}): {items}")
+    return lines
+
+
+def _peers(brief: CompanyBriefRead) -> list[str]:
+    if not brief.peers:
+        return []
+    lines = [f"Sector peers ({brief.company.sector_name}), latest valuation runs"]
+    for peer in brief.peers:
+        if peer.valuation is None:
+            lines.append(f"- {peer.symbol}: no valuation run")
+            continue
+        items = "; ".join(_item(item) for item in peer.valuation.items if item.key in PEER_KEYS)
+        stale = "" if peer.valuation.latest_is_current else ", run out of date"
+        lines.append(
+            f"- {peer.symbol} ({peer.statement_scope.value}, close of "
+            f"{peer.valuation.price_date}{stale}): {items}"
+        )
+    return lines
+
+
+def _computed(item: BriefValuationItem | None) -> Decimal | None:
+    if item is None or item.status is not MetricStatus.COMPUTED:
+        return None
+    return item.value
+
+
+def _rank(position: int, count: int) -> str:
+    if position == 1:
+        return f"the lowest of {count}"
+    if position == count:
+        return f"the highest of {count}"
+    suffix = {2: "nd", 3: "rd"}.get(position, "th")
+    return f"the {position}{suffix} lowest of {count}"
+
+
+def _comparison(brief: CompanyBriefRead, compared: Compared) -> str | None:
+    current_key, history_key, label = compared
+    items = {item.key: item for item in brief.valuation.items} if brief.valuation else {}
+    current = items.get(current_key)
+    now = _computed(current)
+    if current is None or now is None:
+        return None
+    parts = [f"{label}: {metric(now, current.unit)} now"]
+    history = [
+        (year.fiscal_year, value)
+        for year in brief.valuation_history
+        for item in year.items
+        if item.key == history_key and (value := _computed(item)) is not None
+    ]
+    if history:
+        values = [value for _, value in history]
+        below = sum(value < now for value in values)
+        first, last = history[-1][0], history[0][0]
+        years = first if first == last else f"{first} to {last}"
+        low, high = metric(min(values), current.unit), metric(max(values), current.unit)
+        span = low if low == high else f"{low} to {high}"
+        parts.append(
+            f"own past fiscal year ends ({years}) {span}, now above {below} of those {len(values)}"
+        )
+    peers = [
+        (peer.symbol, value)
+        for peer in brief.peers
+        if peer.valuation is not None
+        for item in peer.valuation.items
+        if item.key == current_key and (value := _computed(item)) is not None
+    ]
+    if peers:
+        everyone = sorted([*(value for _, value in peers), now])
+        parts.append(f"{_rank(everyone.index(now) + 1, len(everyone))} with its sector peers")
+    return "- " + "; ".join(parts)
+
+
+def _comparisons(brief: CompanyBriefRead) -> list[str]:
+    lines = [line for compared in COMPARED if (line := _comparison(brief, compared))]
+    if not lines:
+        return []
+    return [
+        "Comparison worked out by Finura (provisional where the figures above are)",
+        *lines,
+    ]
 
 
 def fact_sheet(brief: CompanyBriefRead) -> str:
@@ -179,8 +300,9 @@ def fact_sheet(brief: CompanyBriefRead) -> str:
         )
     else:
         lines.append("Share price: none stored")
-    if valuation := _valuation(brief):
-        lines += ["", *valuation]
+    for section in (_valuation(brief), _peers(brief), _history(brief), _comparisons(brief)):
+        if section:
+            lines += ["", *section]
     if brief.metrics is not None:
         lines += ["", "Latest metrics", *(_metric(item) for item in brief.metrics.items)]
     for statement in brief.statements:

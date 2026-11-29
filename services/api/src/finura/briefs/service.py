@@ -22,11 +22,13 @@ from finura.briefs.schemas import (
     BriefMetric,
     BriefMetrics,
     BriefModelValue,
+    BriefPeer,
     BriefPrice,
     BriefStatement,
     BriefValuation,
     BriefValuationItem,
     BriefValuationModels,
+    BriefValuationYear,
     BriefValue,
     CaveatCode,
     CompanyBriefRead,
@@ -53,10 +55,16 @@ from finura.financials.statements import DEFAULT_PERIODS, Cell, StatementKind, b
 from finura.ingestion.models import CandidateFact, CandidateStatus
 from finura.market.service import latest_final_price
 from finura.sources.models import Source
+from finura.valuation.engine import ValuationResult
+from finura.valuation.history import YearEndValuation
 from finura.valuation.schemas import ModelAssumptions, ModelValueRead, ValuationValueRead
-from finura.valuation.service import valuation_model_status, valuation_status
+from finura.valuation.service import (
+    valuation_model_status,
+    valuation_status,
+    year_end_valuations,
+)
 
-BRIEF_VERSION = "brief-0.2.0"
+BRIEF_VERSION = "brief-0.3.1"
 DIVIDEND_EVENTS = 8
 DISCLAIMER = (
     "Research data, not investment advice. Finura does not issue buy, hold or sell recommendations."
@@ -258,19 +266,55 @@ def _valuation(session: Session, company: Company, scope: StatementScope) -> Bri
         price_date=run.price_date,
         price=run.price,
         latest_is_current=status.latest_is_current,
-        items=[
-            BriefValuationItem(
-                key=r.key,
-                name=r.name,
-                unit=r.unit,
-                status=r.status,
-                value=r.value,
-                reason=r.reason,
-                provisional=r.provisional,
-            )
-            for r in results
-        ],
+        items=[_valuation_item(r) for r in results],
     )
+
+
+def _valuation_item(result: ValuationValueRead | ValuationResult) -> BriefValuationItem:
+    return BriefValuationItem(
+        key=result.key,
+        name=result.name,
+        unit=result.unit,
+        status=result.status,
+        value=result.value,
+        reason=result.reason,
+        provisional=result.provisional,
+    )
+
+
+def _valuation_history(
+    session: Session, company: Company, scope: StatementScope
+) -> list[BriefValuationYear]:
+    def year(found: YearEndValuation) -> BriefValuationYear:
+        return BriefValuationYear(
+            fiscal_year=found.year.label,
+            period_end=found.year.end,
+            price_date=found.price.trade_date,
+            price=found.price.price,
+            items=[_valuation_item(result) for result in found.results],
+        )
+
+    return [year(found) for found in year_end_valuations(session, company, scope)]
+
+
+def _peers(session: Session, company: Company) -> list[BriefPeer]:
+    peers = session.scalars(
+        select(Company)
+        .where(Company.sector_code == company.sector_code, Company.id != company.id)
+        .order_by(Company.symbol)
+    )
+    found: list[BriefPeer] = []
+    for peer in peers:
+        scope = preferred_scope(_verified_counts(session, peer))
+        found.append(
+            BriefPeer(
+                symbol=peer.symbol,
+                name=peer.name,
+                statement_scope=scope,
+                valuation=_valuation(session, peer, scope),
+            )
+        )
+    return found
 
 
 def _valuation_models(
@@ -295,6 +339,7 @@ def _valuation_models(
                 name=r.name,
                 status=r.status,
                 value_per_share=r.value_per_share,
+                difference_to_price=r.difference_to_price,
                 reason=r.reason,
                 provisional=r.provisional,
             )
@@ -505,6 +550,8 @@ def company_brief(
         statements=statements,
         metrics=metrics,
         valuation=valuation,
+        valuation_history=_valuation_history(session, company, chosen),
+        peers=_peers(session, company),
         valuation_models=models,
         dividend_analysis=dividend_analysis,
         dividend_source=source.code,

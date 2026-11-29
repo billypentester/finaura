@@ -25,6 +25,7 @@ def send(
     *,
     params: dict[str, str | int] | None = None,
     json: object = None,
+    data: dict[str, str] | None = None,
     headers: dict[str, str] | None = None,
     retries: int,
     error: type[UpstreamError],
@@ -40,7 +41,9 @@ def send(
         if attempt:
             time.sleep(min(2**attempt, 8))
         try:
-            response = session.request(method, url, params=params, json=json, headers=headers)
+            response = session.request(
+                method, url, params=params, json=json, data=data, headers=headers
+            )
         except httpx.TimeoutException:
             last_error = f"{source_name} did not respond in time"
             continue

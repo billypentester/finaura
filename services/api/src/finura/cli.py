@@ -219,19 +219,33 @@ def _valuation(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
-def _valuation_models(args: argparse.Namespace, settings: Settings) -> int:
+def _assumptions_file(path: str) -> ValuationModelRunCreate | None:
     try:
         # parse_float=Decimal: rates stay exact ("0.18" and 0.18 both mean 18%).
-        entered = json.loads(Path(args.assumptions).read_text(), parse_float=Decimal)
-        request = ValuationModelRunCreate.model_validate(entered)
+        entered = json.loads(Path(path).read_text(), parse_float=Decimal)
+        return ValuationModelRunCreate.model_validate(entered)
     except (OSError, ValueError) as exc:  # pydantic's ValidationError is a ValueError
-        print(f"invalid assumptions file {args.assumptions}: {exc}", file=sys.stderr)
-        return 2
+        print(f"invalid assumptions file {path}: {exc}", file=sys.stderr)
+        return None
+
+
+def _valuation_models(args: argparse.Namespace, settings: Settings) -> int:
+    scope = StatementScope(args.scope)
     with session_scope() as session:
+        if args.defaults:
+            request = valuation_service.market_default_assumptions(
+                session, company_symbol=args.company, scope=scope
+            )
+            print(request.note)
+        else:
+            found = _assumptions_file(args.assumptions)
+            if found is None:
+                return 2
+            request = found
         run, created = valuation_service.run_valuation_models(
             session,
             company_symbol=args.company,
-            scope=StatementScope(args.scope),
+            scope=scope,
             request=request,
             actor=_actor(),
         )
@@ -414,11 +428,16 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     models.add_argument("--company", required=True, help="PSX symbol, e.g. FFC")
     models.add_argument("--scope", required=True, choices=[s.value for s in StatementScope])
-    models.add_argument(
+    chosen = models.add_mutually_exclusive_group(required=True)
+    chosen.add_argument(
         "--assumptions",
-        required=True,
         help="JSON file: forecast_years, scenarios.{bear,base,bull} with cost_of_equity, "
         "growth_rate, terminal_growth_rate and payout_ratio as fractions, and an optional note",
+    )
+    chosen.add_argument(
+        "--defaults",
+        action="store_true",
+        help="the market-based defaults (valuation/defaults.py) with the company's own payout",
     )
 
     candidates = commands.add_parser("candidates", help="list a job's candidate facts")

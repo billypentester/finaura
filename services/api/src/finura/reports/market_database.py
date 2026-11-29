@@ -59,6 +59,11 @@ class ResultAnnouncement:
     pdf_url: str
 
 
+def report_title(kind: str, period_end: date) -> str:
+    """How listings that give no title name a report, e.g. "Annual results for ..."."""
+    return f"{kind} results for the period ended {period_end:%B %d, %Y}"
+
+
 _RESULTS_QUERY = text(
     """
     SELECT a.source_reference, a.announcement_title, a.posting_date, r.period_ended, t.url

@@ -137,6 +137,16 @@ no official figure exists, labelled as third-party data.
 - `https://beta-restapi.sarmaaya.pk/api/stocks` lists 511 PSX symbols with ISIN and Shariah status; `/api/announcements/result-announcements?from=&to=` lists results announcements with links to the official PDFs on `dps.psx.com.pk`.
 - The PSX PDF for FFC's 9M 2026 results is byte-identical to the report the owner supplied, so it is the same evidence, not a second source. Finura now retrieves these PDFs, with the links taken from the owner's market database or Sarmaaya's report listing (below; see `psx_announcements`).
 
+### Google Gemini API (the AI analyst, at the owner's direction, 2026-11-30)
+- An outbound service, not a data source: Finura sends the question and the fact sheet built from the company brief (public company figures, Finura's calculated metrics and caveats) to `generativelanguage.googleapis.com`, and nothing else it holds. Nothing it returns becomes a fact; figures in answers are checked against the sheet.
+- The owner's free-tier key is in `.env` (`FINURA_GEMINI_API_KEY`, not committed) and is sent in a header, never in a URL. On the free tier Google may use prompts and responses to improve its products; read the current Gemini API terms before sending anything private. Ollama (`FINURA_LLM_PROVIDER=ollama`) keeps everything on the machine.
+
+#### PSX financials site (used at the owner's direction, 2026-11-30)
+- `https://financials.psx.com.pk/annQtrStmts.php` (form POST `name=get_comp_data&smbCode=X`) lists every company's annual and quarterly filings back to 2013. The owner named it as the source for older reports (Sarmaaya's listing for newer ones).
+- Only the listing is used. Its numeric ids are PSX document numbers, so the PDFs are downloaded from `dps.psx.com.pk/download/document/<id>.pdf` as for `psx_announcements`.
+- No robots.txt on either host (checked 2026-11-30); both are behind DOSarrest, no login, no rate limits seen. One listing request per company, PDFs one at a time.
+- Annual filings are whole annual reports (FFC 2023: 496 pages), which the extractor does not read well yet; `--quarterly-only` leaves them out.
+
 #### Sarmaaya report listing (used at the owner's direction, 2026-11-29)
 - `https://beta-restapi.sarmaaya.pk/api/stocks/reports/{SYMBOL}?year={year}` lists a company's quarterly (`QTR`) and annual (`ANN`) reports for the periods ending in that year, each with a link to the PSX PDF. The owner named it as the source for annual reports and earlier quarters.
 - Only the listing is used: which reports exist, their period end and posting date, and the PSX link. The PDFs are downloaded from `dps.psx.com.pk` as for `psx_announcements`. Sarmaaya's `summary` field (its own model's reading of the directors' report) is not stored or used.

@@ -83,6 +83,19 @@ def run_valuation_models(
     return ValuationModelRunRead.model_validate(run)
 
 
+@models_router.get("/defaults", response_model=ValuationModelRunCreate, responses=_ERRORS)
+def valuation_model_defaults(
+    session: SessionDep, symbol: str, scope: StatementScope
+) -> ValuationModelRunCreate:
+    """The market-based default assumptions for the company, ready to run or adjust.
+
+    Cost of equity from the 10-year PIB yield plus an equity risk premium, set
+    growth rates, and the company's own average payout. 422 when no payout can
+    be worked out.
+    """
+    return service.market_default_assumptions(session, company_symbol=symbol, scope=scope)
+
+
 @models_router.get("/latest", response_model=ValuationModelStatusRead, responses=_ERRORS)
 def latest_valuation_model_run(
     session: SessionDep, symbol: str, scope: StatementScope

@@ -33,8 +33,11 @@ services:
       # The owner's market database (finding results reports); optional.
       FINURA_MARKET_DATABASE_URL: ${FINURA_MARKET_DATABASE_URL:-}
       FINURA_MARKET_DATABASE_CA: /app/certs/market-ca.pem
-      # The AI analyst: Ollama on the host (Docker Desktop forwards host.docker.internal
-      # to WSL's localhost).
+      # The AI analyst: Gemini (FINURA_GEMINI_API_KEY) or Ollama on the host (Docker
+      # Desktop forwards host.docker.internal to WSL's localhost).
+      FINURA_LLM_PROVIDER: ${FINURA_LLM_PROVIDER:-ollama}
+      FINURA_GEMINI_API_KEY: ${FINURA_GEMINI_API_KEY:-}
+      FINURA_GEMINI_MODEL: ${FINURA_GEMINI_MODEL:-gemini-3.1-flash-lite}
       FINURA_OLLAMA_BASE_URL: http://host.docker.internal:11434
       FINURA_OLLAMA_MODEL: ${FINURA_OLLAMA_MODEL:-qwen3:4b}
       FINURA_LLM_TIMEOUT_SECONDS: ${FINURA_LLM_TIMEOUT_SECONDS:-270}

@@ -70,6 +70,9 @@ def test_the_answer_streams_from_the_fact_sheet_and_unchecked_figures_are_listed
     assert "using ONLY the facts below" in system
     assert "SYNTH: " in system
     assert "Income statement, quarterly (PKR m unless stated)" in system
+    # No model run: the sheet says how Finura would calculate intrinsic value.
+    assert "Intrinsic value per share: none yet." in system
+    assert "Never make up a value" in system
     assert [turn.content for turn in turns] == ["How is revenue trending?"]
 
     assert [(e["type"], e.get("text")) for e in events[:3]] == [

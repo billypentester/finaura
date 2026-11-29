@@ -19,7 +19,7 @@ from datetime import date
 import httpx
 
 from finura.core.errors import UpstreamError
-from finura.reports.market_database import ResultAnnouncement
+from finura.reports.market_database import ResultAnnouncement, report_title
 from finura.sources import http
 from finura.sources.sarmaaya import MarketDataError, validate_symbol
 
@@ -85,7 +85,7 @@ def parse_listing(body: bytes, symbol: str, *, document_prefix: str) -> list[Res
             ResultAnnouncement(
                 reference=pdf_url.rsplit("/", 1)[-1].removesuffix(".pdf"),
                 symbol=symbol,
-                title=f"{kind} results for the period ended {period_end:%B %d, %Y}",
+                title=report_title(kind, period_end),
                 posted_on=_date(item.get("postingDate"), "postingDate", index),
                 period_end=period_end,
                 pdf_url=pdf_url,

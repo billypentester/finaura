@@ -19,9 +19,9 @@ const MAX_COMPANY_LENGTH = 100; // the resolver's limit
 export const MAX_QUESTION_LENGTH = 500; // the API's limit
 const MAX_COMPANY_WORDS = 6;
 const QUESTION_START =
-  /^(?:what|what's|whats|why|how|when|which|who|is|are|was|were|should|can|could|would|will|does|do|did|explain|compare|describe|summari[sz]e|give|list)\b/i;
+  /^(?:what|what's|whats|why|how|when|which|who|is|are|was|were|should|can|could|would|will|does|do|did|explain|compare|describe|summari[sz]e|give|list|find|calculate|estimate|compute|predict|project)\b/i;
 const QUESTION_TOPIC =
-  /\b(?:outlook|performance|performing|intrinsic|future|forecast|risks?|trends?|growth|undervalued|overvalued|cheap|expensive|buy|sell|hold|invest(?:ing|ment)?|dividends?|margins?|earnings|profits?|revenue|debt|versus|vs)\b/i;
+  /\b(?:outlook|performance|performing|intrinsic|worth|target|future|forecast|risks?|trends?|growth|undervalued|overvalued|cheap|expensive|buy|sell|hold|invest(?:ing|ment)?|dividends?|margins?|earnings|profits?|revenue|debt|versus|vs)\b/i;
 
 const HELP = /^(help|\?|what can you do\??|commands)$/i;
 const PRICE_PREFIX = /^(?:(?:share\s+)?prices?|quote|chart)\s+(?:(?:of|for)\s+)?/i;

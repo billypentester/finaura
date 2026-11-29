@@ -40,7 +40,9 @@ export type DividendAttribution = DividendYear["attribution"];
 export type ValuationRun = Schemas["ValuationRunRead"];
 export type ValuationValue = Schemas["ValuationValueRead"];
 export type ValuationStatus = Schemas["ValuationStatusRead"];
-export type ValuationModelRunCreate = Schemas["ValuationModelRunCreate"];
+export type ValuationModelRunCreate = Schemas["ValuationModelRunCreate-Input"];
+/** The market-based default assumptions, as the API returns them (same shape, decimals as strings). */
+export type ValuationModelDefaults = Schemas["ValuationModelRunCreate-Output"];
 export type ValuationModelRun = Schemas["ValuationModelRunRead"];
 export type ValuationModelValue = Schemas["ModelValueRead"];
 export type ValuationModelStatus = Schemas["ValuationModelStatusRead"];

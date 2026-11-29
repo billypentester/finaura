@@ -16,9 +16,10 @@ from finura.core.errors import DomainValidationError
 from finura.dividends import service as dividends
 from finura.dividends.quality import UNUSABLE_FOR_CALCULATION
 from finura.financials.enums import StatementScope
+from finura.market.models import MarketPrice
 from finura.market.service import latest_final_price
 from finura.sources.models import Source
-from finura.valuation import intrinsic
+from finura.valuation import defaults, intrinsic
 from finura.valuation.engine import (
     VALUATION_VERSION,
     DividendInput,
@@ -27,6 +28,7 @@ from finura.valuation.engine import (
     valuation_fingerprint,
     value,
 )
+from finura.valuation.history import YearEndValuation, valuation_history
 from finura.valuation.intrinsic import ModelResult, Sensitivity
 from finura.valuation.models import ValuationModelRun, ValuationRun
 from finura.valuation.schemas import ModelAssumptions, ValuationModelRunCreate
@@ -84,6 +86,42 @@ def valuation_inputs(session: Session, company: Company, scope: StatementScope) 
         price=_price(session, company),
         dividends=_dividends(session, company),
         face_value=company.face_value,
+    )
+
+
+def _final_prices(session: Session, company: Company) -> list[PriceInput]:
+    """Every stored final close, oldest first."""
+    codes = {row.id: row.code for row in session.execute(select(Source.id, Source.code))}
+    return [
+        PriceInput(
+            price_id=row.id,
+            trade_date=row.trade_date,
+            price=row.price,
+            currency=row.currency,
+            source=codes.get(row.source_id, str(row.source_id)),
+        )
+        for row in session.scalars(
+            select(MarketPrice)
+            .where(MarketPrice.company_id == company.id, MarketPrice.is_final.is_(True))
+            .order_by(MarketPrice.trade_date)
+        )
+    ]
+
+
+def year_end_valuations(
+    session: Session, company: Company, scope: StatementScope
+) -> list[YearEndValuation]:
+    """The company's multiples at its last fiscal year ends, newest first; none without prices."""
+    prices = _final_prices(session, company)
+    if not prices:
+        return []
+    return valuation_history(
+        calculation_inputs(session, company.id, scope),
+        prices=prices,
+        dividends=_dividends(session, company),
+        face_value=company.face_value,
+        fiscal_year_end_month=company.fiscal_year_end_month,
+        before=prices[-1].trade_date,
     )
 
 
@@ -236,6 +274,19 @@ def _sensitivity_json(table: Sensitivity) -> dict[str, Any]:
         "terminal_growth_rate": [str(g) for g in table.terminal_growth_rate],
         "values": [[_text(v) for v in row] for row in table.values],
     }
+
+
+def market_default_assumptions(
+    session: Session, *, company_symbol: str, scope: StatementScope
+) -> ValuationModelRunCreate:
+    """The market defaults for the company, with its own average payout in the scope."""
+    company = get_company_by_symbol(session, company_symbol)
+    if company.face_value is None:
+        raise DomainValidationError(
+            f"{company.symbol}'s face value is not recorded, so its payout cannot be worked out"
+        )
+    analysis = dividends.dividend_analysis(session, company.symbol, scope).analysis
+    return defaults.market_defaults(analysis)
 
 
 def run_valuation_models(

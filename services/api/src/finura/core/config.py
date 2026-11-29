@@ -24,6 +24,11 @@ class Environment(StrEnum):
     PRODUCTION = "production"
 
 
+class LlmProvider(StrEnum):
+    OLLAMA = "ollama"
+    GEMINI = "gemini"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="FINURA_",
@@ -96,19 +101,31 @@ class Settings(BaseSettings):
     market_database_timeout_seconds: int = Field(default=20, ge=1, le=120)
     # Report PDFs are only downloaded from here, whatever link the database holds.
     psx_documents_url_prefix: str = "https://dps.psx.com.pk/download/document/"
+    # PSX's financials site: older filings (reports/psx_financials.py).
+    psx_financials_base_url: str = "https://financials.psx.com.pk"
     report_download_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
 
-    # The AI analyst (chat/, llm/ollama.py): a local Ollama model explains the brief.
-    # Answers are streamed. The timeout is the longest wait for the model's next
-    # chunk (longest while it reads the prompt); it stays under the 300 seconds
-    # Node's fetch waits between chunks in the web proxy.
+    # The AI analyst (chat/, llm/): a model explains the brief, either local
+    # (Ollama) or Google's Gemini API. Answers are streamed. The timeout is the
+    # longest wait for the model's next chunk (longest while it reads the
+    # prompt); it stays under the 300 seconds Node's fetch waits between chunks
+    # in the web proxy.
+    llm_provider: LlmProvider = LlmProvider.OLLAMA
+    llm_timeout_seconds: float = Field(default=270.0, gt=0, le=280)
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "qwen3:4b"
-    llm_timeout_seconds: float = Field(default=270.0, gt=0, le=280)
     llm_context_tokens: int = Field(default=8192, ge=2048, le=131_072)
     llm_max_tokens: int = Field(
-        default=2048, ge=128, le=16_384, description="including any reasoning before the answer"
+        default=2048, ge=128, le=16_384, description="Ollama: including any reasoning"
     )
+    gemini_base_url: str = "https://generativelanguage.googleapis.com"
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = "gemini-3.1-flash-lite"
+    gemini_max_tokens: int = Field(
+        default=8192, ge=256, le=65_536, description="Gemini: including its thinking"
+    )
+    # Longest wait for Gemini's next chunk; a stall before the first is retried once.
+    gemini_timeout_seconds: float = Field(default=90.0, gt=0, le=135)
 
     @property
     def is_production(self) -> bool:

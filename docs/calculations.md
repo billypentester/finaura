@@ -171,6 +171,57 @@ A one-year base is sensitive to lumpy capital expenditure: MARI's FY2026 free
 cash flow is PKR 8.4bn (operating cash flow 104.9bn, capital expenditure
 96.5bn), so its discounted cash flow is far below the dividend discount value.
 
+## Market-based default assumptions (owner decision, 2026-11-30)
+
+The owner chose defaults over entering assumptions company by company
+(`valuation/defaults.py`, version `market-2026-11-30`). Each company can still
+be run with its own on the Valuation tab ("Fill with market defaults" fills
+the form to start from), via `GET /companies/{symbol}/valuation-model-runs/defaults?scope=`,
+or with `finura.cli valuation-models --company X --scope Y --defaults`.
+
+| | Bear | Base | Bull |
+|---|---|---|---|
+| Cost of equity | 20.63% | 18.63% | 16.63% |
+| Growth, 5 forecast years | 4% | 8% | 12% |
+| Terminal growth | 4% | 5% | 6% |
+
+- **Cost of equity:** the 10-year PIB yield, 12.63% on 27 Nov 2026 (Mettis
+  Global, from SBP data; SBP itself was unreachable), plus a 6% equity risk
+  premium, with beta 1 for every company. CPI was 9.61% year on year in
+  October 2026 and averaged 7.05% in FY26; the policy rate is 12%.
+- **Payout (dividend discount only):** the company's own average over its last
+  three fiscal years with a matched payout, capped at 100%. No defaults when
+  no year has one (enter assumptions instead).
+- **Updating:** when rates move, change the constants and `DEFAULTS_VERSION`;
+  each stored run's note records the defaults it used.
+- **First runs (2026-11-30):** stored for FFC, EFERT, OGDC, PPL and MARI where
+  a payout exists (not FFC standalone, OGDC or PPL consolidated). Discounted
+  cash flow computes only for OGDC standalone and MARI consolidated; elsewhere
+  it is blocked by missing verified cash flow or share capital. Dividend
+  discount values sit 34% to 86% below the prices: an 18.63% cost of equity
+  against 8% growth is stricter than the market's pricing, and PPL keeps 90%
+  of its earnings, which a dividend model cannot value.
+
+## Valuation at past fiscal year ends and against peers (2026-11-30)
+
+Context for "is it cheap?", worked out on read and shown in the company brief
+(`valuation_history`, `peers`; brief-0.3.0) and the AI analyst's fact sheet.
+Nothing is stored.
+
+- **History (`valuation/history.py`):** for each of the last five fiscal years,
+  the same engine as today's multiples values the company as at the year's
+  end, with the last final close on or before it (at most 10 days earlier, for
+  holidays) as that day's price. So P/E uses that year's own EPS, price to book
+  the balance sheet at its end, and the dividend yield the year's dividends.
+  Prices are stored back to 2020 (`finura.cli prices --days 2200 --save`).
+- **Peers:** the other companies of the same sector, each in its scope with
+  more verified facts, from their latest stored valuation runs (marked when a
+  run is out of date).
+- **Comparison (`chat/facts.py`):** for P/E (trailing), price to book and
+  dividend yield, today's value against its own year-end range ("now above 3
+  of those 5") and its rank among the peers ("the lowest of 3"). Finura states
+  these so the model does not have to work them out.
+
 ## Dividend analysis (3c)
 
 `dividends/analysis.py` (version `div-0.1.0`), worked out whenever it is read

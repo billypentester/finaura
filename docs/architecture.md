@@ -35,7 +35,7 @@ apps/web  (Next.js, port 3000) ──HTTP/JSON──▶  services/api  (FastAPI,
 | `valuation/` | Multiples at the latest final price (`engine.py`) and the owner-assumption models, discounted cash flow and dividend discount with scenarios and sensitivity (`intrinsic.py`), with stored, fingerprinted runs |
 | `dividends/` | Third-party dividend events and their quality checks, and the dividend analysis by fiscal year (`analysis.py`: matching to declared years, bonus restatement, payout, cover, yield) |
 | `briefs/` | The company brief: a read-only aggregate of statements, metrics, valuation, dividends, price and caveats in one fixed shape, for the analyst and the AI layer |
-| `llm/` | The provider-independent chat-model interface (`provider.py`: streamed reasoning and answer deltas) and the Ollama adapter |
+| `llm/` | The provider-independent chat-model interface (`provider.py`: streamed reasoning and answer deltas), the Gemini and Ollama adapters, and the choice between them (`configured.py`, `FINURA_LLM_PROVIDER`) |
 | `chat/` | The AI analyst: the fact sheet (the brief as compact text, `facts.py`), the unsupported-figure checker (`checker.py`) and the answer stream (`service.py`). The model explains figures; it never supplies them |
 | `ingestion/` | Content-addressed document storage, registration, ingestion jobs, candidate facts, cross-document conflict state, reviewer decisions, automatic approval by corroboration |
 | `reports/` | Finding results reports: read-only market-database adapter and Sarmaaya's report listing (announcements and PSX PDF links), and download, register and queue extraction |

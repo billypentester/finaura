@@ -92,7 +92,7 @@ class ScenariosInput(BaseModel):
 
 
 class ModelAssumptions(BaseModel):
-    """The owner's assumptions for one run; Finura has no defaults (decision of 2026-11-15)."""
+    """One run's assumptions: the owner's own, or the market defaults (defaults.py)."""
 
     model_config = ConfigDict(extra="forbid")
 

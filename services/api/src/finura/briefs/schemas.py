@@ -129,12 +129,34 @@ class BriefValuation(BaseModel):
     items: list[BriefValuationItem]
 
 
+class BriefValuationYear(BaseModel):
+    """The company's multiples at a past fiscal year end, from inputs dated by then."""
+
+    fiscal_year: str
+    period_end: date
+    price_date: date
+    price: Decimal
+    items: list[BriefValuationItem]
+
+
+class BriefPeer(BaseModel):
+    """A company of the same sector, in the scope with more verified facts."""
+
+    symbol: str
+    name: str
+    statement_scope: StatementScope
+    valuation: BriefValuation | None
+    """Its latest stored valuation run; null when it has none."""
+
+
 class BriefModelValue(BaseModel):
     model: Model
     scenario: Scenario
     name: str
     status: MetricStatus
     value_per_share: Decimal | None
+    difference_to_price: Decimal | None
+    """Value per share over the run's price, minus 1: 0.32 is 32% above the price."""
     reason: str | None
     provisional: bool
 
@@ -189,6 +211,10 @@ class CompanyBriefRead(BaseModel):
     """From the latest stored calculation run; null when there is none."""
     valuation: BriefValuation | None
     """From the latest stored valuation run; null when there is none."""
+    valuation_history: list[BriefValuationYear]
+    """P/E, price to book and dividend yield at the last fiscal year ends, newest first."""
+    peers: list[BriefPeer]
+    """The other companies of the sector, with their latest valuation runs."""
     valuation_models: BriefValuationModels | None
     """The latest discounted cash flow and dividend discount run; null when there is none."""
     dividend_analysis: DividendAnalysisRead | None

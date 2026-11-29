@@ -19,7 +19,7 @@ from finura.chat.schemas import (
     ChatQuestion,
 )
 from finura.financials.enums import StatementScope
-from finura.llm import ollama
+from finura.llm.configured import chat_model
 from finura.llm.provider import ChatModel, Delta, LlmError
 
 logger = logging.getLogger(__name__)
@@ -30,7 +30,7 @@ NDJSON = "application/x-ndjson"
 
 
 def get_chat_model(settings: SettingsDep) -> ChatModel:
-    return ollama.from_settings(settings)
+    return chat_model(settings)
 
 
 ChatModelDep = Annotated[ChatModel, Depends(get_chat_model)]
@@ -69,7 +69,7 @@ def _events(events: Iterator[Delta | service.Answer], request_ref: str | None) -
             "content": {NDJSON: {}},
             "description": "NDJSON: one ChatEvent per line, ending with a done or error event.",
         },
-        **{code: {"model": ErrorResponse} for code in (404, 422)},
+        **{code: {"model": ErrorResponse} for code in (404, 422, 502)},
     },
 )
 def ask(
@@ -84,7 +84,9 @@ def ask(
 
     The last line is the checked answer, with the figures Finura could not find
     in its data, or an error (``llm_unavailable`` when the model cannot be
-    reached or stalls; see ``FINURA_OLLAMA_*`` and ``FINURA_LLM_*``).
+    reached or stalls; see ``FINURA_LLM_*``, ``FINURA_OLLAMA_*`` and
+    ``FINURA_GEMINI_*``). 502 before streaming when the chosen model is not
+    configured.
     """
     facts = service.grounding(session_factory, company_symbol=symbol, scope=scope)
     events = service.answer(model, facts, body.question)

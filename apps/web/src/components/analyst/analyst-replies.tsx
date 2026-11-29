@@ -44,8 +44,8 @@ export function HelpReply({ onAsk }: { onAsk: Ask }) {
           and dividend discount run.
         </li>
         <li>
-          <strong>What is FFC&apos;s outlook?</strong>: any other question goes to the AI analyst, a local model that
-          explains the company&apos;s brief. Figures it states that Finura does not hold are flagged.
+          <strong>What is FFC&apos;s outlook?</strong>: any other question goes to the AI analyst (Gemini or a local
+          Ollama model), which explains the company&apos;s brief. Figures it states that Finura does not hold are flagged.
         </li>
       </ul>
       <p className="text-muted-foreground">

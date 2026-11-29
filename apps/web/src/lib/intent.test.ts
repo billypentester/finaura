@@ -42,6 +42,10 @@ describe("parseIntent", () => {
     "show me the future performance of PPL",
     "Compare the profit of FFC with EFERT",
     "What is the price of EFERT?",
+    "Find the value from anywhere",
+    "find the FFC intrinsic value from anywhere",
+    "Calculate OGDC's fair value",
+    "What is MARI worth",
   ])("reads %j as a question for the AI analyst", (input) => {
     expect(parseIntent(input)).toEqual({ kind: "question", text: input });
   });

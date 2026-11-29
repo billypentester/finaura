@@ -128,6 +128,8 @@ uv run --env-file ../../.env python -m finura.cli reports fetch --symbol EFERT -
 # The same from Sarmaaya's report listing, which also lists annual reports and
 # earlier quarters (years are the years the periods end in)
 uv run --env-file ../../.env python -m finura.cli reports fetch --symbol EFERT --source sarmaaya --years 2025-2026 --ocr
+# Older filings from PSX's financials site (whole annual reports left out)
+uv run --env-file ../../.env python -m finura.cli reports fetch --symbol EFERT --source psx-financials --years 2019-2024 --quarterly-only --ocr
 ```
 
 - A report counts as stored when a document with the same link, or the same

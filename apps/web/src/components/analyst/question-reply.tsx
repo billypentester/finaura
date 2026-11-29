@@ -13,8 +13,9 @@ import { resolveCompany, useCompanies } from "@/lib/queries";
 
 import type { Ask } from "./analyst-replies";
 
-// The whole answer, reasoning included: minutes on a CPU. The API gives up
-// sooner when the model stalls (FINURA_LLM_TIMEOUT_SECONDS between chunks).
+// The whole answer, reasoning included: seconds on Gemini, minutes for a local
+// model on a CPU. The API gives up sooner when the model stalls
+// (FINURA_LLM_TIMEOUT_SECONDS between chunks).
 const ANSWER_TIMEOUT_MS = 30 * 60_000;
 
 type Step = ChatEvent | { type: "unknown"; query: string };
@@ -160,7 +161,7 @@ function Answer({ messageId, question, company }: { messageId: string; question:
               ? "Writing…"
               : reply.thinking
                 ? `Thinking about ${company}'s figures…`
-                : `The analyst is reading ${company}'s figures. On a CPU this can take a few minutes…`
+                : `The analyst is reading ${company}'s figures…`
           }
         />
       )}

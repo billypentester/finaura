@@ -54,9 +54,9 @@ Step 3 is done for every results report announced since Feb 2026 (see
 What it did not cover:
 
 - **Older reports:** the market database lists announcements from Feb 2026
-  only. Sarmaaya's report listing (`reports fetch --source sarmaaya`, since
-  2026-11-29) adds 2025, but nothing earlier: for 2022 to 2024 it lists
-  nothing. Older history still needs uploads or another retriever.
+  only and Sarmaaya's listing from 2025. PSX's financials site
+  (`--source psx-financials`, 2026-11-30) lists everything back to 2013; the
+  2019 to 2024 quarterlies were fetched on 2026-11-30.
 - **Full annual reports are not read:** where a company filed its whole
   annual report as the annual results (FFC 608 pages, OGDC 414, MARI 217, PPL
   FY2025), the extractor reads the multi-year summary pages and misses the
@@ -167,9 +167,13 @@ From [implementation-plan.md](implementation-plan.md):
   - Tool calls (for example metric definitions, a statement on request)
     instead of one fixed sheet.
   - A written report per company, saved with the brief version it used.
-  - Speed: on this machine's CPU a reasoning 4B model takes minutes per
-    answer, and longer when other models run. A non-reasoning model, or a GPU,
-    would cut that most.
+  - Speed is solved by Gemini (seconds per answer, 2026-11-30). Ollama stays
+    the offline option; on this machine's CPU it takes minutes per answer.
+  - Market defaults are dated (`valuation/defaults.py`): refresh the PIB yield
+    when rates move, and rerun `valuation-models --defaults`. Model runs go out
+    of date with every new price; nothing reruns them on a schedule yet.
+  - Discounted cash flow is blocked for most companies by verified cash flow
+    and share capital gaps; older reports (below) should close several.
 - **6. Live sources:** freshness checks, and only adapters whose use is
   decided.
 - **7. Frontend, the rest:**

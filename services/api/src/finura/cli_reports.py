@@ -1,8 +1,9 @@
 """``python -m finura.cli reports ...``: find and fetch companies' results reports.
 
-Announcements come from the owner's market database (``FINURA_MARKET_DATABASE_*``)
-or, with ``--source sarmaaya``, from Sarmaaya's report listing, which reaches back
-further and lists annual reports; the PDFs always come from PSX. Fetched reports
+Announcements come from the owner's market database (``FINURA_MARKET_DATABASE_*``),
+Sarmaaya's report listing (``--source sarmaaya``: 2025 on, with annual reports)
+or PSX's financials site (``--source psx-financials``: filings back to 2013);
+the PDFs always come from PSX. Fetched reports
 are registered and extracted here, in this process, and the corroboration policy
 runs after each extraction.
 """
@@ -10,13 +11,14 @@ runs after each extraction.
 import argparse
 import sys
 
+from finura.companies.service import get_company_by_symbol
 from finura.core.config import Settings
 from finura.db.session import session_scope
 from finura.ingestion import service as ingestion
-from finura.reports import sarmaaya, service
+from finura.reports import psx_financials, sarmaaya, service
 from finura.reports.market_database import ResultAnnouncement, company_result_announcements
 
-SOURCES = ("market-database", "sarmaaya")
+SOURCES = ("market-database", "sarmaaya", "psx-financials")
 FIRST_YEAR, LAST_YEAR = 2000, 2100
 
 
@@ -44,7 +46,20 @@ def _announcements(args: argparse.Namespace, settings: Settings) -> list[ResultA
     if args.source == "market-database":
         return company_result_announcements(settings, symbol)
     if args.years is None:
-        raise SystemExit("--source sarmaaya needs --years, e.g. --years 2022-2026")
+        raise SystemExit(f"--source {args.source} needs --years, e.g. --years 2022-2026")
+    if args.source == "psx-financials":
+        with session_scope() as session:
+            year_end_month = get_company_by_symbol(session, symbol).fiscal_year_end_month
+        return psx_financials.report_announcements(
+            symbol,
+            args.years,
+            year_end_month=year_end_month,
+            base_url=settings.psx_financials_base_url,
+            document_prefix=settings.psx_documents_url_prefix,
+            timeout_seconds=settings.external_data_timeout_seconds,
+            retries=settings.external_data_retries,
+            kinds=frozenset({"Quarterly"}) if args.quarterly_only else psx_financials.KINDS,
+        )
     return sarmaaya.report_announcements(
         symbol,
         args.years,
@@ -67,8 +82,10 @@ def _discover(args: argparse.Namespace, settings: Settings) -> int:
     print(f"\n{len(found)} results announcements with a PDF; {new} not stored yet")
     if new:
         command = f"python -m finura.cli reports fetch --symbol {symbol}"
-        if args.source == "sarmaaya":
-            command += f" --source sarmaaya --years {args.years[0]}-{args.years[-1]}"
+        if args.source != "market-database":
+            command += f" --source {args.source} --years {args.years[0]}-{args.years[-1]}"
+        if args.quarterly_only:
+            command += " --quarterly-only"
         print(f"To download and extract them: {command}")
     return 0
 
@@ -127,7 +144,14 @@ def register(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") ->
         action.add_argument(
             "--years",
             type=_years,
-            help="with --source sarmaaya: years the periods end in, e.g. 2025 or 2022-2026",
+            help="with --source sarmaaya or psx-financials: years the periods end in, "
+            "e.g. 2025 or 2019-2024",
+        )
+        action.add_argument(
+            "--quarterly-only",
+            action="store_true",
+            help="with --source psx-financials: leave out annual filings (whole annual reports, "
+            "which are not read well yet)",
         )
     fetch.add_argument(
         "--ocr", action="store_true", help="enable OCR for scanned pages (many reports are scans)"
