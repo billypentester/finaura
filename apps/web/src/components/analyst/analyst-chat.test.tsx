@@ -1,3 +1,4 @@
+import type { ValuationRun } from "@finura/shared-types";
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -66,6 +67,77 @@ describe("AnalystChat", () => {
     expect(await screen.findByText("37.50%")).toBeDefined();
     const post = calls.find((c) => c.method === "POST");
     expect(post?.url.searchParams.get("scope")).toBe("consolidated");
+  });
+
+  it("values a company at the latest price and reports the owner's latest model run", async () => {
+    const valuation: ValuationRun = {
+      id: "val-1",
+      company_id: "ffc",
+      statement_scope: "consolidated",
+      valuation_version: "val-0.2.0",
+      input_fingerprint: "abc",
+      price_date: "2026-11-13",
+      price: "569.12",
+      currency: "PKR",
+      price_source: "sarmaaya_price_history",
+      computed_count: 1,
+      blocked_count: 1,
+      provisional_count: 1,
+      created_by: "api:test",
+      created_at: "2026-11-29T10:00:00Z",
+      results: [
+        {
+          key: "pe_trailing",
+          name: "P/E (trailing twelve months)",
+          unit: "times",
+          formula: "price / EPS (last 12 months)",
+          status: "computed",
+          period_type: "annual",
+          period_start: "2025-10-01",
+          period_end: "2026-09-30",
+          value: "9.5400000000",
+          reason_code: null,
+          reason: null,
+          provisional: true,
+          inputs: [],
+          dividends: [],
+        },
+        {
+          key: "ev_to_ebitda",
+          name: "EV / EBITDA (last fiscal year)",
+          unit: "times",
+          formula: "...",
+          status: "blocked",
+          period_type: null,
+          period_start: null,
+          period_end: null,
+          value: null,
+          reason_code: "missing_input",
+          reason: "no depreciation",
+          provisional: false,
+          inputs: [],
+          dividends: [],
+        },
+      ],
+    };
+    const calls = routeFetch({
+      "GET /companies/resolve": resolved,
+      "GET /companies/FFC/calculation-runs/latest": (url) =>
+        url.searchParams.get("scope") === "consolidated" ? status() : status({ fact_count: 0, latest_run: null }),
+      "POST /companies/FFC/valuation-runs": () => valuation,
+      "GET /companies/FFC/valuation-model-runs/latest": () => ({ latest_run: null, latest_is_current: false }),
+    });
+    window.HTMLElement.prototype.scrollIntoView = vi.fn();
+
+    renderWithQueryClient(<AnalystChat />);
+    ask("FFC valuation");
+
+    expect(await screen.findByText(/At PKR 569\.12, the final price on/)).toBeDefined();
+    expect(screen.getByText(/P\/E \(trailing twelve months\):/).textContent).toBe("P/E (trailing twelve months): 9.54×†");
+    expect(screen.getByText("blocked (no depreciation)")).toBeDefined();
+    expect(screen.getByText(/they need your assumptions/)).toBeDefined();
+    expect(calls.find((c) => c.method === "POST")?.url.searchParams.get("scope")).toBe("consolidated");
+    expect(screen.getByRole("link", { name: "Valuation tab" }).getAttribute("href")).toBe("/companies/FFC?tab=valuation");
   });
 
   it("does not guess an unknown company", async () => {

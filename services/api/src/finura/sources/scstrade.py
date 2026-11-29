@@ -12,6 +12,11 @@ use. A zero means "not reported" (a quarter not yet published, or a period
 the source has no tax figure for), so zeros are skipped. A symbol's figures
 cover one statement scope; the company name on the page ends in
 "Consolidated" when that is the scope.
+
+The yearly page also lists each fiscal year's distributions (``chart2``) as
+percentages of face value: cash dividends, bonus issues and right issues,
+for the fiscal year they were declared for. There a zero means "none", so
+zeros are kept, and the figures belong to the company, not to a scope.
 """
 
 import re
@@ -55,6 +60,8 @@ class _Row:
     sign: int = 1
     unit: FactUnit = FactUnit.MONETARY
     note: str | None = None
+    distribution: bool = False
+    """A distribution percentage: zeros mean "none" and are kept; no statement scope."""
 
 
 # Row labels as printed (lower case, the source's spelling corrected) -> what they report.
@@ -67,12 +74,13 @@ _INCOME_ROWS: dict[str, _Row] = {
     "profit before tax": _Row("income.profit_before_tax", "Profit before tax", "profit_before_tax"),
     "taxation": _Row("income.taxation", "Taxation", "income_tax_expense", -1),
     "eps": _Row("income.eps", "EPS", "eps_basic", unit=FactUnit.MONETARY_PER_SHARE),
-    # Kept, but not mapped: Finura reads no depreciation or amortisation yet, and the
-    # source's operating profit is not defined as on the companies' statements.
+    # Positive, as added back in a cash flow statement (EV/EBITDA uses them).
+    "depreciation": _Row("income.depreciation", "Depreciation", "depreciation"),
+    "amortization": _Row("income.amortization", "Amortisation", "amortisation"),
+    # Kept, but not mapped: the source's operating profit and EBITDA are not defined
+    # as on the companies' statements.
     "operating profit": _Row("income.operating_profit", "Operating profit", None),
     "operating profit (ebit)": _Row("income.operating_profit", "Operating profit", None),
-    "depreciation": _Row("income.depreciation", "Depreciation", None),
-    "amortization": _Row("income.amortization", "Amortisation", None),
     "ebitda": _Row("income.ebitda", "EBITDA", None),
 }
 _PROFIT_AFTER_TAX = _Row("income.profit_after_tax", "Profit after tax", "profit_after_tax")
@@ -104,10 +112,21 @@ _BALANCE_ROWS: dict[str, _Row] = {
     "paid up capital": _Row("balance.paid_up_capital", "Paid-up capital", None),
 }
 
+# Percentages of face value, for the fiscal year declared for (read by dividends.analysis).
+_DISTRIBUTION_ROWS: dict[str, _Row] = {
+    label: _Row(f"distribution.{key}", name, None, unit=FactUnit.PERCENT, distribution=True)
+    for label, key, name in (
+        ("dividend", "cash_dividend", "Cash dividend (% of face value)"),
+        ("bonus", "bonus", "Bonus issue (% of face value)"),
+        ("right", "right", "Right issue (% of face value)"),
+    )
+}
+
 # page -> grids requested by it: (grid, period kind, rows)
 _GRIDS: dict[str, tuple[tuple[str, PeriodKind, dict[str, _Row]], ...]] = {
     YEARLY_PAGE: (
         ("chart1", PeriodKind.DURATION, _INCOME_ROWS),
+        ("chart2", PeriodKind.DURATION, _DISTRIBUTION_ROWS),
         ("chart3", PeriodKind.INSTANT, _BALANCE_ROWS),
     ),
     QUARTERLY_PAGE: (
@@ -184,13 +203,13 @@ def parse_grid(
             )
         if row is None:
             continue
-        per_share = row.unit is FactUnit.MONETARY_PER_SHARE
+        in_thousands = row.unit is FactUnit.MONETARY
         for column, text in record.items():
             period = _period(column)
             if period is None:
                 continue
             amount = _amount(text, grid)
-            if not amount:
+            if not amount and not row.distribution:
                 continue
             values.append(
                 ReportedValue(
@@ -200,11 +219,11 @@ def parse_grid(
                     kind=kind,
                     fiscal_year=period[0],
                     fiscal_period=period[1],
-                    value=row.sign * (amount if per_share else amount * _THOUSAND),
+                    value=row.sign * (amount * _THOUSAND if in_thousands else amount),
                     unit=row.unit,
-                    precision=_CENT if per_share else _THOUSAND,
+                    precision=_THOUSAND if in_thousands else _CENT,
                     note=row.note,
-                    scope=scope,
+                    scope=None if row.distribution else scope,
                 )
             )
     return values

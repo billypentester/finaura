@@ -300,7 +300,7 @@ export function CompanyReport() {
           <PricesPanel symbol={symbol} />
         </TabsPanel>
         <TabsPanel value="dividends">
-          <DividendsPanel symbol={symbol} />
+          <DividendsPanel symbol={symbol} scope={scope} />
         </TabsPanel>
         <TabsPanel value="evidence">
           <EvidencePanel symbol={symbol} status={status} />

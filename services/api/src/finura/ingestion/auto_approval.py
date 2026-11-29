@@ -1,7 +1,7 @@
 """Automatic approval of candidates that another official document corroborates.
 
-Policy ``corroboration-v3`` (owner decisions of 2026-10-30 and 2026-11-15; see
-docs/review.md). A pending candidate is approved only when all of these hold:
+Policy ``corroboration-v4`` (owner decisions of 2026-10-30, 2026-11-15 and
+2026-11-29; see docs/review.md). A pending candidate is approved only when all of these hold:
 
 1. it has no errors;
 2. its only warnings are in ``ALLOWED_WARNINGS``, or are inferences the owner
@@ -52,7 +52,7 @@ from finura.observations.types import CheckStatus as ExternalCheckStatus
 from finura.validation.issues import Severity
 from finura.validation.reconciliation import CHECK_STATEMENTS, CheckStatus
 
-POLICY_VERSION = "corroboration-v3"
+POLICY_VERSION = "corroboration-v4"
 POLICY_ACTOR = f"policy:{POLICY_VERSION}"
 ALLOWED_WARNINGS = frozenset({"ocr_value", "nil_value"})
 """Warnings the policy accepts for every company; any other warning needs a person."""
@@ -63,6 +63,8 @@ OWNER_ACCEPTED_WARNINGS: dict[str, frozenset[str]] = {
     "EFERT": frozenset({"scope_inferred", "currency_inferred"}),
     "OGDC": frozenset({"scope_inferred"}),
     "MARI": frozenset({"scope_inferred"}),
+    # Owner decision of 2026-11-29: the same standalone inference for FFC.
+    "FFC": frozenset({"scope_inferred"}),
 }
 """Inferences the owner accepted once for all of a company's documents."""
 

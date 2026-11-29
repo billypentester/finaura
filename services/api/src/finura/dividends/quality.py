@@ -17,6 +17,11 @@ class DividendIssue(StrEnum):
     """An earlier event has the same dividend per share within ``DUPLICATE_WINDOW``."""
 
 
+UNUSABLE_FOR_CALCULATION = frozenset(
+    {DividendIssue.YEAR_ONLY_DATE, DividendIssue.POSSIBLE_DUPLICATE}
+)
+"""Issues that keep an event out of every calculation: no real ex-date, or likely listed twice."""
+
 DUPLICATE_WINDOW = timedelta(days=14)
 # The source stores dividends per share to four decimals.
 _DPS_TOLERANCE = Decimal("0.0001")

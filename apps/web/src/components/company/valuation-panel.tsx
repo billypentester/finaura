@@ -15,6 +15,7 @@ import { formatDate, formatDateTime, formatDecimal, formatMetric, formatPeriod, 
 import { queryKeys, useValuation } from "@/lib/queries";
 
 import { MetricValueDetails } from "./metric-table";
+import { ValuationModels } from "./valuation-models";
 
 function ValueButton({ symbol, scope }: { symbol: string; scope: StatementScope }) {
   const queryClient = useQueryClient();
@@ -70,7 +71,8 @@ function Dividends({ value }: { value: ValuationValue }) {
 }
 
 /**
- * Valuation multiples at the latest final price, from the latest stored run.
+ * Valuation multiples at the latest final price, from the latest stored run,
+ * then the owner-assumption models (see ValuationModels).
  * Provisional values (a third-party figure or dividend among the inputs) are
  * italic and marked †. Select a row for its formula and inputs.
  */
@@ -142,6 +144,7 @@ export function ValuationPanel({ symbol, scope }: { symbol: string; scope: State
           ) : null}
         </>
       ) : null}
+      <ValuationModels symbol={symbol} scope={scope} />
     </div>
   );
 }

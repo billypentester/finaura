@@ -107,12 +107,16 @@ def test_brief_cites_facts_and_third_party_figures(reviewed: Pipeline) -> None:
 
     assert brief.metrics is None
     assert brief.valuation is None
+    assert brief.valuation_models is None
     assert brief.price is None
+    # SYNTH has no face value recorded, so no dividend analysis.
+    assert brief.dividend_analysis is None
     assert {
         CaveatCode.THIRD_PARTY_FIGURES,
         CaveatCode.NO_CALCULATION_RUN,
         CaveatCode.NO_PRICE,
         CaveatCode.NO_VALUATION_RUN,
+        CaveatCode.NO_VALUATION_MODEL_RUN,
     } <= _codes(brief)
     assert CaveatCode.NO_VERIFIED_FACTS not in _codes(brief)
 

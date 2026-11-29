@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal, localcontext
 
-from finura.calculations.definitions import MetricUnit
+from finura.calculations.definitions import METRICS, MetricUnit
 from finura.calculations.engine import (
     FactSet,
     InputUsed,
@@ -25,13 +25,22 @@ from finura.calculations.engine import (
 )
 from finura.financials.enums import PeriodType
 
-VALUATION_VERSION = "val-0.1.0"
+VALUATION_VERSION = "val-0.2.0"
 """Bump whenever a formula or rule changes, so stored results stay attributable."""
 
 RATIO_PLACES = Decimal("1e-10")
 EPS_CONCEPTS = ("eps_basic", "eps_basic_and_diluted")
 """Tried in this order; reports print one or the other."""
 TRAILING_DIVIDEND_DAYS = 365
+NET_DEBT = next(m for m in METRICS if m.key == "net_debt").numerator
+"""Gross borrowings less cash and bank balances, as the metric engine defines net debt."""
+EBITDA = (
+    (1, "profit_before_tax"),
+    (-1, "finance_costs"),
+    (1, "depreciation"),
+    (1, "amortisation"),
+)
+"""Finance costs are printed negative; depreciation and amortisation positive (added back)."""
 
 
 @dataclass(frozen=True)
@@ -110,9 +119,10 @@ DIVIDEND_YIELD = _Definition(
 )
 EV_EBITDA = _Definition(
     "ev_to_ebitda",
-    "EV / EBITDA",
+    "EV / EBITDA (last fiscal year)",
     MetricUnit.TIMES,
-    "(market capitalisation + net debt) / (operating profit + depreciation and amortisation)",
+    "(price * share_capital / face value + net debt) / "
+    "(profit_before_tax - finance_costs + depreciation + amortisation)",
 )
 DEFINITIONS = (PE_TRAILING, PE_ANNUAL, PB, MARKET_CAP, DIVIDEND_YIELD, EV_EBITDA)
 
@@ -162,7 +172,8 @@ def _divide(numerator: Decimal, denominator: Decimal) -> Decimal:
         return numerator / denominator
 
 
-def _eps(facts: FactSet, period: PeriodKey) -> InputUsed:
+def resolve_eps(facts: FactSet, period: PeriodKey) -> InputUsed:
+    """EPS for the period: basic, else basic and diluted (reports print one or the other)."""
     problems: list[UnresolvedInput] = []
     for concept in EPS_CONCEPTS:
         try:
@@ -210,7 +221,7 @@ def _pe_annual(facts: FactSet, price: PriceInput) -> ValuationResult:
     if not annual:
         return _blocked(PE_ANNUAL, "missing_input", "no annual EPS before the price date")
     try:
-        return _pe(PE_ANNUAL, price, _eps(facts, annual[0]))
+        return _pe(PE_ANNUAL, price, resolve_eps(facts, annual[0]))
     except UnresolvedInput as exc:
         return _blocked(PE_ANNUAL, exc.code, exc.message, annual[0])
 
@@ -226,15 +237,15 @@ def _trailing_eps(facts: FactSet, latest: PeriodKey, year_end_month: int) -> Inp
     fiscal year, less the same months a year earlier."""
     period_type, start, end = latest
     if period_type is PeriodType.ANNUAL:
-        return _eps(facts, latest)
+        return resolve_eps(facts, latest)
     if start is None:
         raise UnresolvedInput("missing_input", "the year-to-date EPS has no start date")
     prior_year = (PeriodType.ANNUAL, _year_earlier(start), start - timedelta(days=1))
     earlier = (period_type, _year_earlier(start), _year_earlier(end))
     current, last_year, same_months = (
-        _eps(facts, latest),
-        _eps(facts, prior_year),
-        _eps(facts, earlier),
+        resolve_eps(facts, latest),
+        resolve_eps(facts, prior_year),
+        resolve_eps(facts, earlier),
     )
     parts = (current, last_year, same_months)
     return InputUsed(
@@ -250,14 +261,26 @@ def _trailing_eps(facts: FactSet, latest: PeriodKey, year_end_month: int) -> Inp
     )
 
 
-def _pe_trailing(facts: FactSet, price: PriceInput, year_end_month: int) -> ValuationResult:
+class TrailingEpsUnresolved(UnresolvedInput):
+    """Trailing EPS cannot be worked out; ``period`` is the year to date it was tried for."""
+
+    def __init__(self, code: str, message: str, period: PeriodKey | None = None) -> None:
+        super().__init__(code, message)
+        self.period = period
+
+
+def latest_trailing_eps(facts: FactSet, on_or_before: date, year_end_month: int) -> InputUsed:
+    """EPS for the twelve months to the latest year-to-date period ending by ``on_or_before``.
+
+    Raises ``TrailingEpsUnresolved`` when it cannot be worked out.
+    """
     cumulative = [
         p
-        for p in _eps_periods(facts, price.trade_date)
+        for p in _eps_periods(facts, on_or_before)
         if p[0] is not PeriodType.INSTANT and _cumulative(p, year_end_month)
     ]
     if not cumulative:
-        return _blocked(PE_TRAILING, "missing_input", "no EPS before the price date")
+        raise TrailingEpsUnresolved("missing_input", "no EPS before the price date")
     latest_end = cumulative[0][2]
     # The full year when it ends there; otherwise the longest year-to-date period.
     latest = max(
@@ -265,21 +288,28 @@ def _pe_trailing(facts: FactSet, price: PriceInput, year_end_month: int) -> Valu
         key=lambda p: (p[0] is PeriodType.ANNUAL, -(p[1] or p[2]).toordinal()),
     )
     try:
-        return _pe(PE_TRAILING, price, _trailing_eps(facts, latest, year_end_month))
+        return _trailing_eps(facts, latest, year_end_month)
     except UnresolvedInput as exc:
-        return _blocked(
-            PE_TRAILING,
+        raise TrailingEpsUnresolved(
             exc.code,
             f"trailing EPS to {latest_end.isoformat()} needs the year to date, the last "
             f"fiscal year and the same months a year earlier: {exc.message}",
             latest,
-        )
+        ) from exc
 
 
-def _latest_balance(
+def _pe_trailing(facts: FactSet, price: PriceInput, year_end_month: int) -> ValuationResult:
+    try:
+        eps = latest_trailing_eps(facts, price.trade_date, year_end_month)
+    except TrailingEpsUnresolved as exc:
+        return _blocked(PE_TRAILING, exc.code, exc.message, exc.period)
+    return _pe(PE_TRAILING, price, eps)
+
+
+def latest_inputs(
     facts: FactSet, concepts: tuple[str, ...], on_or_before: date
 ) -> tuple[PeriodKey, list[InputUsed]]:
-    """The latest balance-sheet date, by the price date, where every concept resolves.
+    """The latest balance-sheet date by ``on_or_before`` where every concept resolves.
 
     Raises the latest date's problem when no date has them all.
     """
@@ -289,7 +319,9 @@ def _latest_balance(
         reverse=True,
     )
     if not dates:
-        raise UnresolvedInput("missing_input", "no balance sheet before the price date")
+        raise UnresolvedInput(
+            "missing_input", f"no balance sheet with {', '.join(concepts)} before the price date"
+        )
     problems: list[UnresolvedInput] = []
     for period in dates:
         try:
@@ -299,13 +331,37 @@ def _latest_balance(
     raise problems[0]
 
 
+def last_fiscal_year_inputs(
+    facts: FactSet, concepts: tuple[str, ...], on_or_before: date
+) -> tuple[PeriodKey, list[InputUsed]]:
+    """Every concept for the last fiscal year ending by ``on_or_before``.
+
+    Never an earlier year: a "last fiscal year" figure from an older year would
+    mislead, so the problem with the last year is raised instead.
+    """
+    years = [
+        p for p in facts.periods(concepts) if p[0] is PeriodType.ANNUAL and p[2] <= on_or_before
+    ]
+    if not years:
+        raise UnresolvedInput(
+            "missing_input", f"no fiscal year with {', '.join(concepts)} before the price date"
+        )
+    year = max(years, key=lambda p: p[2])
+    try:
+        return year, [facts.resolve(concept, year) for concept in concepts]
+    except UnresolvedInput as exc:
+        raise UnresolvedInput(
+            exc.code, f"the last fiscal year, to {year[2].isoformat()}: {exc.message}"
+        ) from exc
+
+
 def _price_to_book(
     facts: FactSet, price: PriceInput, face_value: Decimal | None
 ) -> ValuationResult:
     if face_value is None:
         return _blocked(PB, "missing_input", "the company's face value is not recorded")
     try:
-        period, (equity, capital) = _latest_balance(
+        period, (equity, capital) = latest_inputs(
             facts, ("total_equity", "share_capital"), price.trade_date
         )
     except UnresolvedInput as exc:
@@ -325,11 +381,52 @@ def _market_cap(facts: FactSet, price: PriceInput, face_value: Decimal | None) -
     if face_value is None:
         return _blocked(MARKET_CAP, "missing_input", "the company's face value is not recorded")
     try:
-        period, (capital,) = _latest_balance(facts, ("share_capital",), price.trade_date)
+        period, (capital,) = latest_inputs(facts, ("share_capital",), price.trade_date)
     except UnresolvedInput as exc:
         return _blocked(MARKET_CAP, exc.code, exc.message)
     return _computed(
         MARKET_CAP, _divide(price.price * capital.value, face_value), period, (capital,)
+    )
+
+
+def shares_in_issue(
+    facts: FactSet, on_or_before: date, face_value: Decimal | None
+) -> tuple[Decimal, InputUsed]:
+    """Share capital / face value at the latest balance-sheet date by ``on_or_before``."""
+    if face_value is None:
+        raise UnresolvedInput("missing_input", "the company's face value is not recorded")
+    _, (capital,) = latest_inputs(facts, ("share_capital",), on_or_before)
+    return _divide(capital.value, face_value), capital
+
+
+def _signed_sum(terms: tuple[tuple[int, str], ...], parts: list[InputUsed]) -> Decimal:
+    return sum((sign * p.value for (sign, _), p in zip(terms, parts, strict=True)), Decimal(0))
+
+
+def _ev_to_ebitda(facts: FactSet, price: PriceInput, face_value: Decimal | None) -> ValuationResult:
+    concepts = tuple(c for _, c in NET_DEBT)
+    try:
+        shares, capital = shares_in_issue(facts, price.trade_date, face_value)
+        _, debt_parts = latest_inputs(facts, concepts, price.trade_date)
+        year, ebitda_parts = last_fiscal_year_inputs(
+            facts, tuple(c for _, c in EBITDA), price.trade_date
+        )
+    except UnresolvedInput as exc:
+        return _blocked(EV_EBITDA, exc.code, exc.message)
+    ebitda = _signed_sum(EBITDA, ebitda_parts)
+    if ebitda <= 0:
+        return _blocked(
+            EV_EBITDA,
+            "negative_denominator",
+            f"EBITDA is {ebitda:,}; EV / EBITDA is not meaningful",
+            year,
+        )
+    enterprise_value = price.price * shares + _signed_sum(NET_DEBT, debt_parts)
+    return _computed(
+        EV_EBITDA,
+        _divide(enterprise_value, ebitda),
+        year,
+        (capital, *debt_parts, *ebitda_parts),
     )
 
 
@@ -361,11 +458,7 @@ def value(
         _price_to_book(facts, price, face_value),
         _market_cap(facts, price, face_value),
         _dividend_yield(price, dividends),
-        _blocked(
-            EV_EBITDA,
-            "missing_input",
-            "depreciation and amortisation are not extracted from the reports yet",
-        ),
+        _ev_to_ebitda(facts, price, face_value),
     ]
 
 

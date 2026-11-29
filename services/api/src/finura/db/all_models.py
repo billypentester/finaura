@@ -18,7 +18,7 @@ from finura.market.models import MarketPrice
 from finura.observations.models import ExternalObservation
 from finura.research.models import ResearchRun
 from finura.sources.models import Source
-from finura.valuation.models import ValuationRun
+from finura.valuation.models import ValuationModelRun, ValuationRun
 
 __all__ = [
     "Base",
@@ -41,5 +41,6 @@ __all__ = [
     "Sector",
     "Source",
     "SourceDocument",
+    "ValuationModelRun",
     "ValuationRun",
 ]

@@ -5,7 +5,8 @@ listed on the Pakistan Stock Exchange. The goal: type `Analyze FFC` and get a
 traceable analysis built from official financial statements, deterministic
 calculations, a transparent valuation and a plain-English explanation.
 
-**Current status: Phase 3 (financial engine) is in progress.** You can
+**Current status: Phase 3 (financial engine) is complete; Phase 4 has not
+started.** You can
 register a financial-statement PDF (or fetch the results reports FFC, EFERT,
 OGDC, MARI and PPL file with PSX), extract its statements into candidate facts
 with page-level provenance, review them into verified facts (values another
@@ -14,9 +15,13 @@ from those facts, and store daily market prices and third-party dividend
 history. All of it is available in the
 web app: type `Analyze FFC` in the analyst view to see the price, the
 calculated metrics and what evidence is still missing, with sources you can
-open. Valuation multiples (P/E, price to book, dividend yield) are on each
-company page. Valuation models, dividend analysis and the AI analyst (written analysis and
-follow-up questions) are **not built yet**. See [docs/progress.md](docs/progress.md).
+open. Each company page has valuation multiples (P/E, price to book, EV /
+EBITDA, dividend yield), discounted cash flow and dividend discount values with
+your own assumptions (bear, base and bull, with sensitivity tables), and a
+dividend analysis by fiscal year (payout, cover, yield, restated for bonus
+issues); `Value FFC` in the analyst summarises the valuation. The AI analyst
+(written analysis and follow-up questions) is **not built yet**. See
+[docs/progress.md](docs/progress.md).
 
 ## Documentation
 
@@ -27,7 +32,7 @@ follow-up questions) are **not built yet**. See [docs/progress.md](docs/progress
 - [Financial calculations](docs/calculations.md): metrics from verified facts (provisional where a third-party figure stands in), rules and formulas
 - [Source policy](docs/source-policy.md): which sources may be used, and why
 - [Progress](docs/progress.md): what works today
-- [Pending work](docs/pending.md): what is left, in order, starting with step 3 follow-ups (older reports) and step 4 (dividends)
+- [Pending work](docs/pending.md): what is left, in order, starting with the data that still blocks Phase 3 values
 
 ## Prerequisites
 
@@ -78,8 +83,8 @@ recorded as `api:<FINURA_OPERATOR_NAME>`.
 
 | Page | What it does |
 |---|---|
-| `/` Analyst | Type `Analyze FFC`, `Price of EFERT` or `help`. Answers are built from verified facts, stored prices and deterministic calculations; values that use a third-party figure are marked provisional (†). Unknown names are never guessed. The conversation lives only in the browser tab |
-| `/companies/{symbol}` | Report tabs: Overview, Financials (verified facts by statement and period; select a value for its source page), Metrics (formulas, inputs, blocked reasons; Recalculate), Valuation (multiples at the latest final price; Value at the latest price), Prices (chart, history; Refresh prices), Dividends (third-party history with quality flags; Refresh dividends), Evidence (documents, price source, calculation fingerprint) |
+| `/` Analyst | Type `Analyze FFC`, `Price of EFERT`, `Value OGDC` or `help`. Answers are built from verified facts, stored prices and deterministic calculations; values that use a third-party figure are marked provisional (†). Unknown names are never guessed. The conversation lives only in the browser tab |
+| `/companies/{symbol}` | Report tabs: Overview, Financials (verified facts by statement and period; select a value for its source page), Metrics (formulas, inputs, blocked reasons; Recalculate), Valuation (multiples at the latest final price; Value at the latest price; discounted cash flow and dividend discount with your assumptions, scenarios and sensitivity), Prices (chart, history; Refresh prices), Dividends (analysis by fiscal year: payout, cover, yield, consistency; third-party history with quality flags; Refresh dividends), Evidence (documents, price source, calculation fingerprint) |
 | `/documents` | Registered reports; upload a PDF |
 | `/documents/{id}` | Provenance, extraction jobs (live status, reconciliation checks), start or repeat extraction, page text viewer |
 | `/review/{jobId}` | Candidates by status with their evidence and issues. Approve (note; warnings must be acknowledged; errors block) or reject (reason), one at a time or as a previewed batch confirmed by typing the item count |
@@ -155,9 +160,12 @@ uv run --env-file ../../.env alembic upgrade head
 | POST | `/api/v1/companies/{symbol}/prices/refresh?days=` | Fetch and store prices (final days are never overwritten) |
 | POST | `/api/v1/companies/{symbol}/valuation-runs?scope=` | Value the company at its latest final price: P/E, price to book, market capitalisation, dividend yield (201 new, 200 unchanged, 422 without a price) |
 | GET | `/api/v1/companies/{symbol}/valuation-runs/latest?scope=` | The latest valuation run and whether its price and inputs are still current |
+| POST | `/api/v1/companies/{symbol}/valuation-model-runs?scope=` | Discounted cash flow and dividend discount with the owner's assumptions in the body (rates as strings; base case required, bear and bull optional): values per scenario and sensitivity tables (201 new, 200 unchanged, 422 invalid or without a price) |
+| GET | `/api/v1/companies/{symbol}/valuation-model-runs/latest?scope=` | The latest model run with its assumptions, and whether its price and inputs are still current |
 | GET | `/api/v1/companies/{symbol}/dividends` | Stored dividends (third-party, owner's market database), newest first, each with its quality issues |
+| GET | `/api/v1/companies/{symbol}/dividends/analysis?scope=` | Dividends per fiscal year (matched to the year declared for, restated for bonus issues) with payout and cover against the scope's EPS, yield, and consistency; third-party, so provisional |
 | POST | `/api/v1/companies/{symbol}/dividends/refresh` | Read dividends from the market database and store new ones (stored ones are never overwritten) |
-| GET | `/api/v1/companies/{symbol}/brief?scope=` | The company brief: statements, latest metrics, valuation, dividends, price and caveats in one fixed shape, each figure marked verified or third-party (reads only; scope defaults to the one with more verified facts) |
+| GET | `/api/v1/companies/{symbol}/brief?scope=` | The company brief: statements, latest metrics, valuation (multiples and the latest model run), dividends and their analysis, price and caveats in one fixed shape, each figure marked verified or third-party (reads only; scope defaults to the one with more verified facts) |
 
 Errors use one shape: `{"error": {"code", "message", "request_id"}}`.
 

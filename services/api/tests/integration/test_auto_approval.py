@@ -112,7 +112,7 @@ def test_apply_approves_corroborated_values_through_the_review_path(
     )
     assert candidate.reviewed_by == POLICY_ACTOR
     assert candidate.review_note is not None
-    assert "policy corroboration-v3 (run by test:reviewer)" in candidate.review_note
+    assert "policy corroboration-v4 (run by test:reviewer)" in candidate.review_note
     assert "the same value in 'SYNTHETIC " in candidate.review_note
     (event,) = candidate.review_events
     assert (event.actor, event.batch_id) == (POLICY_ACTOR, None)
@@ -310,7 +310,7 @@ def test_api_shows_the_assessment_and_the_policy_as_verifier(
     ).json()["items"]
     by_concept = {(c["concept"], c["period_type"], c["period_end"]): c for c in pending}
     assets = by_concept[("total_assets", "instant", "2025-09-30")]["auto_approval"]
-    assert assets["policy"] == "corroboration-v3"
+    assert assets["policy"] == "corroboration-v4"
     assert assets["eligible"] is True
     assert [f["code"] for f in assets["corroborations"]] == ["same_value"]
     assert assets["reasons"] == []

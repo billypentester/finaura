@@ -6,16 +6,18 @@ import type { FactUnit, MetricUnit, PeriodType } from "@finura/shared-types";
  * numeric strings exactly.
  */
 
-const DECIMAL = /^(-?)(\d+)(?:\.(\d+))?$/;
+// The API's decimals are Python Decimal strings, which use an exponent for some
+// values (a zero rounded to ten places is "0E-10").
+const DECIMAL = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/;
 const LOCALE = "en-US";
 
 /** Multiply a decimal string by 10^power (negative powers divide), exactly. */
 export function shiftDecimal(value: string, power: number): string {
   const match = DECIMAL.exec(value.trim());
   if (!match) throw new Error(`not a decimal: ${value}`);
-  const [, sign = "", whole = "", fraction = ""] = match;
+  const [, sign = "", whole = "", fraction = "", exponent = "0"] = match;
   let digits = whole + fraction;
-  let point = whole.length + power;
+  let point = whole.length + power + Number(exponent);
   if (point <= 0) {
     digits = "0".repeat(1 - point) + digits;
     point = 1;

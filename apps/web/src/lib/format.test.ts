@@ -12,12 +12,17 @@ describe("shiftDecimal", () => {
     ["0.001", 3, "1"],
     ["-0.000", 2, "0"],
     ["12", 2, "1200"],
+    // Python Decimal strings with an exponent
+    ["0E-10", 2, "0"],
+    ["1E+1", 0, "10"],
+    ["2.5E-3", 2, "0.25"],
   ])("shifts %s by %i to %s", (value, power, expected) => {
     expect(shiftDecimal(value, power)).toBe(expected);
   });
 
   it("rejects non-decimals", () => {
-    expect(() => shiftDecimal("1e5", 1)).toThrow("not a decimal");
+    expect(() => shiftDecimal("1.2.3", 1)).toThrow("not a decimal");
+    expect(() => shiftDecimal("NaN", 1)).toThrow("not a decimal");
   });
 });
 
@@ -33,6 +38,7 @@ describe("formatting", () => {
     expect(formatMetric("0.3750000000", "ratio", null)).toBe("37.50%");
     expect(formatMetric("-0.0123456789", "ratio", null)).toBe("-1.23%");
     expect(formatMetric("1.8349000000", "times", null)).toBe("1.83×");
+    expect(formatMetric("0E-10", "ratio", null)).toBe("0.00%");
     expect(formatMetric("-25000000", "monetary", "PKR")).toBe("PKR -25.0m");
   });
 

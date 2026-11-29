@@ -24,6 +24,16 @@ describe("parseIntent", () => {
     expect(parseIntent(input)).toEqual({ kind: "prices", company });
   });
 
+  it.each([
+    ["Value FFC", "FFC"],
+    ["valuation of EFERT", "EFERT"],
+    ["FFC valuation", "FFC"],
+    ["fair value for OGDC?", "OGDC"],
+    ["show me FFC valuation", "FFC"],
+  ])("reads %j as a valuation of %j", (input, company) => {
+    expect(parseIntent(input)).toEqual({ kind: "valuation", company });
+  });
+
   it("recognises help and empty input", () => {
     expect(parseIntent("help")).toEqual({ kind: "help" });
     expect(parseIntent("   ")).toEqual({ kind: "empty" });

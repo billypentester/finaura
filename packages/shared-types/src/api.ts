@@ -218,6 +218,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/companies/{symbol}/dividends/analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dividend Analysis
+         * @description Dividends per fiscal year with payout, cover, yield and consistency (third-party).
+         *
+         *     ``scope`` chooses the EPS for payout and cover. 422 when the face value is not recorded.
+         */
+        get: operations["dividend_analysis_api_v1_companies__symbol__dividends_analysis_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/companies/{symbol}/dividends/refresh": {
         parameters: {
             query?: never;
@@ -416,6 +438,51 @@ export interface paths {
          *     none, a third-party figure marked as such. Empty cells are null.
          */
         get: operations["get_statement_api_v1_companies__symbol__statements__statement__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/companies/{symbol}/valuation-model-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Valuation Models
+         * @description Discounted cash flow and dividend discount values with the owner's assumptions.
+         *
+         *     Rates are decimal fractions sent as strings ("0.18"), never floats.
+         *     Returns 201 for a new run, or 200 with the stored run when the price,
+         *     inputs and assumptions have not changed. 422 when no final price is stored
+         *     or the assumptions are invalid.
+         */
+        post: operations["run_valuation_models_api_v1_companies__symbol__valuation_model_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/companies/{symbol}/valuation-model-runs/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Latest Valuation Model Run
+         * @description The latest stored model run in a scope, and whether its inputs are still current.
+         */
+        get: operations["latest_valuation_model_run_api_v1_companies__symbol__valuation_model_runs_latest_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -741,6 +808,21 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AnalysisDividendRead */
+        AnalysisDividendRead: {
+            /** Dividend Per Share */
+            dividend_per_share: string;
+            /**
+             * Event Id
+             * Format: uuid
+             */
+            event_id: string;
+            /**
+             * Ex Date
+             * Format: date
+             */
+            ex_date: string;
+        };
         /** AnnouncementRead */
         AnnouncementRead: {
             /** Pdf Url */
@@ -767,6 +849,11 @@ export interface components {
             /** Note */
             note: string;
         };
+        /**
+         * Attribution
+         * @enum {string}
+         */
+        Attribution: "matched" | "unmatched" | "unconfirmed";
         /** AutoApprovalFindingRead */
         AutoApprovalFindingRead: {
             code: components["schemas"]["FindingCode"];
@@ -1054,6 +1141,20 @@ export interface components {
              */
             run_id: string;
         };
+        /** BriefModelValue */
+        BriefModelValue: {
+            model: components["schemas"]["Model"];
+            /** Name */
+            name: string;
+            /** Provisional */
+            provisional: boolean;
+            /** Reason */
+            reason: string | null;
+            scenario: components["schemas"]["Scenario"];
+            status: components["schemas"]["MetricStatus"];
+            /** Value Per Share */
+            value_per_share: string | null;
+        };
         /** BriefPrice */
         BriefPrice: {
             /** Currency */
@@ -1114,6 +1215,30 @@ export interface components {
             unit: components["schemas"]["MetricUnit"];
             /** Value */
             value: string | null;
+        };
+        /** BriefValuationModels */
+        BriefValuationModels: {
+            assumptions: components["schemas"]["ModelAssumptions"];
+            /** Items */
+            items: components["schemas"]["BriefModelValue"][];
+            /** Latest Is Current */
+            latest_is_current: boolean;
+            /** Model Version */
+            model_version: string;
+            /** Note */
+            note: string | null;
+            /** Price */
+            price: string;
+            /**
+             * Price Date
+             * Format: date
+             */
+            price_date: string;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
         };
         /** BriefValue */
         BriefValue: {
@@ -1325,7 +1450,7 @@ export interface components {
          * CaveatCode
          * @enum {string}
          */
-        CaveatCode: "no_verified_facts" | "values_pending_review" | "statement_without_figures" | "third_party_figures" | "no_calculation_run" | "calculation_run_out_of_date" | "provisional_metrics" | "no_price" | "no_valuation_run" | "valuation_run_out_of_date" | "dividend_issues";
+        CaveatCode: "no_verified_facts" | "values_pending_review" | "statement_without_figures" | "third_party_figures" | "no_calculation_run" | "calculation_run_out_of_date" | "provisional_metrics" | "no_price" | "no_valuation_run" | "valuation_run_out_of_date" | "no_valuation_model_run" | "valuation_model_run_out_of_date" | "dividend_years_unmatched" | "dividend_issues";
         /**
          * CheckStatus
          * @description How a third-party figure compares with ours.
@@ -1357,6 +1482,7 @@ export interface components {
             currency: string;
             /** Disclaimer */
             disclaimer: string;
+            dividend_analysis: components["schemas"]["DividendAnalysisRead"] | null;
             /** Dividend Source */
             dividend_source: string;
             /** Dividends */
@@ -1373,6 +1499,7 @@ export interface components {
             /** Statements */
             statements: components["schemas"]["BriefStatement"][];
             valuation: components["schemas"]["BriefValuation"] | null;
+            valuation_models: components["schemas"]["BriefValuationModels"] | null;
         };
         /** CompanyPage */
         CompanyPage: {
@@ -1429,6 +1556,31 @@ export interface components {
             /** Query */
             query: string;
             status: components["schemas"]["ResolutionStatus"];
+        };
+        /** DividendAnalysisRead */
+        DividendAnalysisRead: {
+            /** Analysis Version */
+            analysis_version: string;
+            /** Currency */
+            currency: string;
+            /** Distribution Source */
+            distribution_source: string;
+            /** Dividend Source */
+            dividend_source: string;
+            /** Face Value */
+            face_value: string;
+            /** Price */
+            price: string | null;
+            /** Price Date */
+            price_date: string | null;
+            /** Provisional */
+            provisional: boolean;
+            statement_scope: components["schemas"]["StatementScope"];
+            summary: components["schemas"]["DividendSummaryRead"];
+            /** Symbol */
+            symbol: string;
+            /** Years */
+            years: components["schemas"]["DividendYearRead"][];
         };
         /**
          * DividendIssue
@@ -1505,6 +1657,77 @@ export interface components {
             reported: string;
             /** Stored */
             stored: string;
+        };
+        /** DividendSummaryRead */
+        DividendSummaryRead: {
+            /** Consecutive Years */
+            consecutive_years: number;
+            /** Cuts */
+            cuts: number;
+            /** Dividend Yield */
+            dividend_yield: string | null;
+            /** Dividend Yield Reason */
+            dividend_yield_reason: string | null;
+            /** Growth From */
+            growth_from: string | null;
+            /** Growth Rate */
+            growth_rate: string | null;
+            /** Growth Reason */
+            growth_reason: string | null;
+            /** Growth To */
+            growth_to: string | null;
+            /** Latest Fiscal Year */
+            latest_fiscal_year: string | null;
+            /** Years Covered */
+            years_covered: number;
+            /** Years Matched */
+            years_matched: number;
+            /** Years Paid */
+            years_paid: number;
+        };
+        /** DividendYearRead */
+        DividendYearRead: {
+            /** Adjustment Factor */
+            adjustment_factor: string;
+            attribution: components["schemas"]["Attribution"];
+            /** Bonus Percent */
+            bonus_percent: string | null;
+            /** Distribution Observation Ids */
+            distribution_observation_ids: string[];
+            /** Dividend Cover */
+            dividend_cover: string | null;
+            /** Dividend Per Share */
+            dividend_per_share: string | null;
+            /** Dividend Per Share Adjusted */
+            dividend_per_share_adjusted: string | null;
+            /** Dividends */
+            dividends: components["schemas"]["AnalysisDividendRead"][];
+            /** Eps */
+            eps: {
+                [key: string]: unknown;
+            } | null;
+            /** Eps Adjusted */
+            eps_adjusted: string | null;
+            /** Fiscal Year */
+            fiscal_year: string;
+            /** Notes */
+            notes: string[];
+            /** Payout Ratio */
+            payout_ratio: string | null;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /**
+             * Period Start
+             * Format: date
+             */
+            period_start: string;
+            /** Right Percent */
+            right_percent: string | null;
+            /** Source Total Per Share */
+            source_total_per_share: string | null;
         };
         /** DocumentList */
         DocumentList: {
@@ -1936,6 +2159,61 @@ export interface components {
             /** Value */
             value: string | null;
         };
+        /**
+         * Model
+         * @enum {string}
+         */
+        Model: "dcf" | "ddm";
+        /**
+         * ModelAssumptions
+         * @description The owner's assumptions for one run; Finura has no defaults (decision of 2026-11-15).
+         */
+        ModelAssumptions: {
+            /** Forecast Years */
+            forecast_years: number;
+            scenarios: components["schemas"]["ScenariosInput-Output"];
+        };
+        /** ModelBreakdownRead */
+        ModelBreakdownRead: {
+            /** Base */
+            base: string;
+            /** Equity Value */
+            equity_value: string | null;
+            /** Present Value Forecast */
+            present_value_forecast: string;
+            /** Present Value Terminal */
+            present_value_terminal: string;
+        };
+        /** ModelValueRead */
+        ModelValueRead: {
+            breakdown: components["schemas"]["ModelBreakdownRead"] | null;
+            /** Difference To Price */
+            difference_to_price: string | null;
+            /** Formula */
+            formula: string;
+            /** Inputs */
+            inputs: {
+                [key: string]: unknown;
+            }[];
+            model: components["schemas"]["Model"];
+            /** Name */
+            name: string;
+            /** Period End */
+            period_end: string | null;
+            /** Period Start */
+            period_start: string | null;
+            period_type: components["schemas"]["PeriodType"] | null;
+            /** Provisional */
+            provisional: boolean;
+            /** Reason */
+            reason: string | null;
+            /** Reason Code */
+            reason_code: string | null;
+            scenario: components["schemas"]["Scenario"];
+            status: components["schemas"]["MetricStatus"];
+            /** Value Per Share */
+            value_per_share: string | null;
+        };
         /** ObservationList */
         ObservationList: {
             /** Items */
@@ -2188,6 +2466,51 @@ export interface components {
             trade_date: string;
         };
         /**
+         * Scenario
+         * @enum {string}
+         */
+        Scenario: "bear" | "base" | "bull";
+        /**
+         * ScenarioAssumptionsInput
+         * @description Rates as decimal fractions given as strings or integers (0.18 is 18%), never floats.
+         */
+        "ScenarioAssumptionsInput-Input": {
+            /** Cost Of Equity */
+            cost_of_equity: number | string;
+            /** Growth Rate */
+            growth_rate: number | string;
+            /** Payout Ratio */
+            payout_ratio: number | string;
+            /** Terminal Growth Rate */
+            terminal_growth_rate: number | string;
+        };
+        /**
+         * ScenarioAssumptionsInput
+         * @description Rates as decimal fractions given as strings or integers (0.18 is 18%), never floats.
+         */
+        "ScenarioAssumptionsInput-Output": {
+            /** Cost Of Equity */
+            cost_of_equity: string;
+            /** Growth Rate */
+            growth_rate: string;
+            /** Payout Ratio */
+            payout_ratio: string;
+            /** Terminal Growth Rate */
+            terminal_growth_rate: string;
+        };
+        /** ScenariosInput */
+        "ScenariosInput-Input": {
+            base: components["schemas"]["ScenarioAssumptionsInput-Input"];
+            bear?: components["schemas"]["ScenarioAssumptionsInput-Input"] | null;
+            bull?: components["schemas"]["ScenarioAssumptionsInput-Input"] | null;
+        };
+        /** ScenariosInput */
+        "ScenariosInput-Output": {
+            base: components["schemas"]["ScenarioAssumptionsInput-Output"];
+            bear?: components["schemas"]["ScenarioAssumptionsInput-Output"] | null;
+            bull?: components["schemas"]["ScenarioAssumptionsInput-Output"] | null;
+        };
+        /**
          * ScopeBasis
          * @enum {string}
          */
@@ -2198,6 +2521,16 @@ export interface components {
             code: string;
             /** Name */
             name: string;
+        };
+        /** SensitivityRead */
+        SensitivityRead: {
+            /** Cost Of Equity */
+            cost_of_equity: string[];
+            model: components["schemas"]["Model"];
+            /** Terminal Growth Rate */
+            terminal_growth_rate: string[];
+            /** Values */
+            values: (string | null)[][];
         };
         /**
          * Severity
@@ -2334,6 +2667,69 @@ export interface components {
             ex_date: string;
             /** Source */
             source: string;
+        };
+        /** ValuationModelRunCreate */
+        ValuationModelRunCreate: {
+            /** Forecast Years */
+            forecast_years: number;
+            /** Note */
+            note?: string | null;
+            scenarios: components["schemas"]["ScenariosInput-Input"];
+        };
+        /** ValuationModelRunRead */
+        ValuationModelRunRead: {
+            assumptions: components["schemas"]["ModelAssumptions"];
+            /** Blocked Count */
+            blocked_count: number;
+            /**
+             * Company Id
+             * Format: uuid
+             */
+            company_id: string;
+            /** Computed Count */
+            computed_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Input Fingerprint */
+            input_fingerprint: string;
+            /** Model Version */
+            model_version: string;
+            /** Note */
+            note: string | null;
+            /** Price */
+            price: string;
+            /**
+             * Price Date
+             * Format: date
+             */
+            price_date: string;
+            /** Price Source */
+            price_source: string;
+            /** Provisional Count */
+            provisional_count: number;
+            /** Results */
+            results: components["schemas"]["ModelValueRead"][];
+            /** Sensitivities */
+            sensitivities: components["schemas"]["SensitivityRead"][];
+            statement_scope: components["schemas"]["StatementScope"];
+        };
+        /** ValuationModelStatusRead */
+        ValuationModelStatusRead: {
+            /** Latest Is Current */
+            latest_is_current: boolean;
+            latest_run: components["schemas"]["ValuationModelRunRead"] | null;
         };
         /** ValuationRunRead */
         ValuationRunRead: {
@@ -2922,6 +3318,66 @@ export interface operations {
             };
         };
     };
+    dividend_analysis_api_v1_companies__symbol__dividends_analysis_get: {
+        parameters: {
+            query: {
+                scope: components["schemas"]["StatementScope"];
+            };
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DividendAnalysisRead"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     refresh_dividends_api_v1_companies__symbol__dividends_refresh_post: {
         parameters: {
             query?: never;
@@ -3434,6 +3890,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatementRead"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    run_valuation_models_api_v1_companies__symbol__valuation_model_runs_post: {
+        parameters: {
+            query: {
+                scope: components["schemas"]["StatementScope"];
+            };
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ValuationModelRunCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValuationModelRunRead"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValuationModelRunRead"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    latest_valuation_model_run_api_v1_companies__symbol__valuation_model_runs_latest_get: {
+        parameters: {
+            query: {
+                scope: components["schemas"]["StatementScope"];
+            };
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValuationModelStatusRead"];
                 };
             };
             /** @description Not Found */

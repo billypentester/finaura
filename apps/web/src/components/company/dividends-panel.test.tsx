@@ -1,4 +1,4 @@
-import type { Dividend, DividendList, DividendRefresh } from "@finura/shared-types";
+import type { Dividend, DividendAnalysis, DividendList, DividendRefresh } from "@finura/shared-types";
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -34,6 +34,35 @@ const LIST: DividendList = {
   ],
 };
 
+/** An analysis with no fiscal years, so the only table is the dated history. */
+const NO_YEARS: DividendAnalysis = {
+  symbol: "SYNTH",
+  statement_scope: "consolidated",
+  analysis_version: "div-0.1.0",
+  face_value: "10",
+  currency: "PKR",
+  price: null,
+  price_date: null,
+  dividend_source: "owner_market_database",
+  distribution_source: "scstrade",
+  provisional: true,
+  years: [],
+  summary: {
+    latest_fiscal_year: null,
+    dividend_yield: null,
+    dividend_yield_reason: "the source covers no fiscal year",
+    years_covered: 0,
+    years_matched: 0,
+    years_paid: 0,
+    consecutive_years: 0,
+    cuts: 0,
+    growth_rate: null,
+    growth_from: null,
+    growth_to: null,
+    growth_reason: "needs two matched fiscal years",
+  },
+};
+
 describe("DividendsPanel", () => {
   afterEach(() => {
     cleanup();
@@ -41,10 +70,14 @@ describe("DividendsPanel", () => {
   });
 
   it("labels the history as third-party and shows each row's issues", async () => {
-    routeFetch({ "GET /companies/SYNTH/dividends": () => LIST });
-    renderWithQueryClient(<DividendsPanel symbol="SYNTH" />);
+    routeFetch({
+      "GET /companies/SYNTH/dividends": () => LIST,
+      "GET /companies/SYNTH/dividends/analysis": () => NO_YEARS,
+    });
+    renderWithQueryClient(<DividendsPanel symbol="SYNTH" scope="consolidated" />);
 
     expect(await screen.findByText(/Third-party data \(Dividend data: Sarmaaya/)).toBeDefined();
+    expect(await screen.findByText(/lists no fiscal-year dividends for SYNTH yet/)).toBeDefined();
     const rows = screen.getAllByRole("row").slice(1);
     expect(rows).toHaveLength(3);
     expect(within(rows[0]!).queryByText("possible duplicate")).toBeNull();
@@ -67,9 +100,10 @@ describe("DividendsPanel", () => {
     };
     routeFetch({
       "GET /companies/SYNTH/dividends": () => LIST,
+      "GET /companies/SYNTH/dividends/analysis": () => NO_YEARS,
       "POST /companies/SYNTH/dividends/refresh": () => result,
     });
-    renderWithQueryClient(<DividendsPanel symbol="SYNTH" />);
+    renderWithQueryClient(<DividendsPanel symbol="SYNTH" scope="consolidated" />);
     fireEvent.click(screen.getByRole("button", { name: "Refresh dividends" }));
 
     expect(await screen.findByText("4 received, 1 new, 1 revisions reported (stored values kept)")).toBeDefined();

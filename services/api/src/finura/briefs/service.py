@@ -21,10 +21,12 @@ from finura.briefs.schemas import (
     BriefLine,
     BriefMetric,
     BriefMetrics,
+    BriefModelValue,
     BriefPrice,
     BriefStatement,
     BriefValuation,
     BriefValuationItem,
+    BriefValuationModels,
     BriefValue,
     CaveatCode,
     CompanyBriefRead,
@@ -39,7 +41,8 @@ from finura.companies.models import Company
 from finura.companies.service import get_company_by_symbol
 from finura.db.base import utc_now
 from finura.dividends import service as dividends
-from finura.dividends.schemas import DividendRead
+from finura.dividends.analysis import Attribution
+from finura.dividends.schemas import DividendAnalysisRead, DividendRead
 from finura.evidence.enums import EvidenceStatus
 from finura.evidence.models import SourceDocument
 from finura.financials.enums import PeriodType, StatementScope
@@ -50,10 +53,10 @@ from finura.financials.statements import DEFAULT_PERIODS, Cell, StatementKind, b
 from finura.ingestion.models import CandidateFact, CandidateStatus
 from finura.market.service import latest_final_price
 from finura.sources.models import Source
-from finura.valuation.schemas import ValuationValueRead
-from finura.valuation.service import valuation_status
+from finura.valuation.schemas import ModelAssumptions, ModelValueRead, ValuationValueRead
+from finura.valuation.service import valuation_model_status, valuation_status
 
-BRIEF_VERSION = "brief-0.1.0"
+BRIEF_VERSION = "brief-0.2.0"
 DIVIDEND_EVENTS = 8
 DISCLAIMER = (
     "Research data, not investment advice. Finura does not issue buy, hold or sell recommendations."
@@ -270,6 +273,46 @@ def _valuation(session: Session, company: Company, scope: StatementScope) -> Bri
     )
 
 
+def _valuation_models(
+    session: Session, company: Company, scope: StatementScope
+) -> BriefValuationModels | None:
+    status = valuation_model_status(session, company_symbol=company.symbol, scope=scope)
+    run = status.latest_run
+    if run is None:
+        return None
+    return BriefValuationModels(
+        run_id=run.id,
+        model_version=run.model_version,
+        price_date=run.price_date,
+        price=run.price,
+        latest_is_current=status.latest_is_current,
+        assumptions=ModelAssumptions.model_validate(run.assumptions),
+        note=run.note,
+        items=[
+            BriefModelValue(
+                model=r.model,
+                scenario=r.scenario,
+                name=r.name,
+                status=r.status,
+                value_per_share=r.value_per_share,
+                reason=r.reason,
+                provisional=r.provisional,
+            )
+            for r in (ModelValueRead.model_validate(v) for v in run.results)
+        ],
+    )
+
+
+def _dividend_analysis(
+    session: Session, company: Company, scope: StatementScope
+) -> DividendAnalysisRead | None:
+    if company.face_value is None:
+        return None
+    return DividendAnalysisRead.from_result(
+        scope, dividends.dividend_analysis(session, company.symbol, scope)
+    )
+
+
 def _price(session: Session, company: Company) -> BriefPrice | None:
     price = latest_final_price(session, company.id)
     if price is None:
@@ -378,6 +421,43 @@ def _run_caveats(
     return caveats
 
 
+def _analysis_caveats(
+    models: BriefValuationModels | None, dividend_analysis: DividendAnalysisRead | None
+) -> list[BriefCaveat]:
+    """What the owner-assumption models and the dividend analysis lack."""
+    caveats: list[BriefCaveat] = []
+    if models is None:
+        caveats.append(
+            _caveat(
+                CaveatCode.NO_VALUATION_MODEL_RUN,
+                "No discounted cash flow or dividend discount run with the owner's "
+                "assumptions in this scope.",
+            )
+        )
+    elif not models.latest_is_current:
+        caveats.append(
+            _caveat(
+                CaveatCode.VALUATION_MODEL_RUN_OUT_OF_DATE,
+                "The price or inputs changed after the latest discounted cash flow and "
+                "dividend discount run.",
+            )
+        )
+    unmatched = [
+        y.fiscal_year
+        for y in (dividend_analysis.years if dividend_analysis else [])
+        if y.attribution is Attribution.UNMATCHED
+    ]
+    if unmatched:
+        caveats.append(
+            _caveat(
+                CaveatCode.DIVIDEND_YEARS_UNMATCHED,
+                f"The dividends of {', '.join(unmatched)} could not be matched to the "
+                "source's totals, so nothing is calculated for those years.",
+            )
+        )
+    return caveats
+
+
 def _caveat(code: CaveatCode, message: str) -> BriefCaveat:
     return BriefCaveat(code=code, message=message)
 
@@ -398,6 +478,8 @@ def company_brief(
     metrics = _metrics(session, company, chosen)
     price = _price(session, company)
     valuation = _valuation(session, company, chosen)
+    models = _valuation_models(session, company, chosen)
+    dividend_analysis = _dividend_analysis(session, company, chosen)
     source = dividends.dividend_source(session)
     dividend_events = [
         DividendRead.from_assessed(d)
@@ -423,11 +505,14 @@ def company_brief(
         statements=statements,
         metrics=metrics,
         valuation=valuation,
+        valuation_models=models,
+        dividend_analysis=dividend_analysis,
         dividend_source=source.code,
         dividends=dividend_events,
         caveats=[
             *_data_caveats(coverage, statements),
             *_run_caveats(metrics, price, valuation, dividend_events),
+            *_analysis_caveats(models, dividend_analysis),
         ],
         disclaimer=DISCLAIMER,
     )

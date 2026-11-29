@@ -9,11 +9,13 @@ from pydantic import AwareDatetime, BaseModel
 
 from finura.calculations.definitions import Category, MetricUnit
 from finura.calculations.engine import MetricStatus
-from finura.dividends.schemas import DividendRead
+from finura.dividends.schemas import DividendAnalysisRead, DividendRead
 from finura.financials.enums import FactUnit, PeriodType, StatementScope
 from finura.financials.fiscal import Frequency
 from finura.financials.schemas import ColumnRead
 from finura.financials.statements import Emphasis, StatementKind
+from finura.valuation.intrinsic import Model, Scenario
+from finura.valuation.schemas import ModelAssumptions
 
 
 class ScopeBasis(StrEnum):
@@ -127,6 +129,28 @@ class BriefValuation(BaseModel):
     items: list[BriefValuationItem]
 
 
+class BriefModelValue(BaseModel):
+    model: Model
+    scenario: Scenario
+    name: str
+    status: MetricStatus
+    value_per_share: Decimal | None
+    reason: str | None
+    provisional: bool
+
+
+class BriefValuationModels(BaseModel):
+    run_id: uuid.UUID
+    model_version: str
+    price_date: date
+    price: Decimal
+    latest_is_current: bool
+    assumptions: ModelAssumptions
+    """The owner's, entered for this run."""
+    note: str | None
+    items: list[BriefModelValue]
+
+
 class CaveatCode(StrEnum):
     NO_VERIFIED_FACTS = "no_verified_facts"
     VALUES_PENDING_REVIEW = "values_pending_review"
@@ -138,6 +162,9 @@ class CaveatCode(StrEnum):
     NO_PRICE = "no_price"
     NO_VALUATION_RUN = "no_valuation_run"
     VALUATION_RUN_OUT_OF_DATE = "valuation_run_out_of_date"
+    NO_VALUATION_MODEL_RUN = "no_valuation_model_run"
+    VALUATION_MODEL_RUN_OUT_OF_DATE = "valuation_model_run_out_of_date"
+    DIVIDEND_YEARS_UNMATCHED = "dividend_years_unmatched"
     DIVIDEND_ISSUES = "dividend_issues"
 
 
@@ -162,6 +189,10 @@ class CompanyBriefRead(BaseModel):
     """From the latest stored calculation run; null when there is none."""
     valuation: BriefValuation | None
     """From the latest stored valuation run; null when there is none."""
+    valuation_models: BriefValuationModels | None
+    """The latest discounted cash flow and dividend discount run; null when there is none."""
+    dividend_analysis: DividendAnalysisRead | None
+    """Dividends per fiscal year, payout, cover and yield; null without a face value."""
     dividend_source: str
     dividends: list[DividendRead]
     """The most recent third-party dividend events, newest first."""

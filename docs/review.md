@@ -90,7 +90,8 @@ The API equivalents:
 The owner approved this on 2026-10-30, for new documents and for the
 existing backlog. On 2026-11-15 the owner allowed an exact full-precision
 vendor figure to corroborate (`corroboration-v2`) and accepted two inferences
-for named companies (`corroboration-v3`). The policy is `corroboration-v3`
+for named companies (`corroboration-v3`); on 2026-11-29 the standalone inference
+for FFC too (`corroboration-v4`). The policy is `corroboration-v4`
 (`services/api/src/finura/ingestion/auto_approval.py`); audit rows keep the
 name of the version that approved them. It approves a pending
 candidate only when **all** of these hold:
@@ -98,7 +99,7 @@ candidate only when **all** of these hold:
 | # | Rule | Detail |
 |---|---|---|
 | 1 | No errors | Blocked candidates are never approved |
-| 2 | Only accepted warnings | Accepted for every company: `ocr_value`, `nil_value`. Accepted by the owner for named companies (`OWNER_ACCEPTED_WARNINGS`, 2026-11-15): `scope_inferred` for EFERT, OGDC and MARI (an unlabelled statement in a document with labelled consolidated ones is the standalone one) and `currency_inferred` for EFERT (its "Amounts in thousand" are PKR). Any other warning (`subtotal_inferred`, `reconciliation_failed`, `fiscal_year_mismatch`, FFC's `scope_inferred`, ...) needs a person. The approval note names any owner-accepted warning it relied on |
+| 2 | Only accepted warnings | Accepted for every company: `ocr_value`, `nil_value`. Accepted by the owner for named companies (`OWNER_ACCEPTED_WARNINGS`, 2026-11-15): `scope_inferred` for EFERT, OGDC, MARI and (2026-11-29) FFC (an unlabelled statement in a document with labelled consolidated ones is the standalone one) and `currency_inferred` for EFERT (its "Amounts in thousand" are PKR). Any other warning (`subtotal_inferred`, `reconciliation_failed`, `fiscal_year_mismatch`, PPL's `scope_inferred`, ...) needs a person. The approval note names any owner-accepted warning it relied on |
 | 3 | Its statement reconciles | Every reconciliation check the candidate's job ran on the same statement and scope passed, for every period of that statement. A statement with no applicable check doesn't fail this rule; rule 4 still applies |
 | 4 | Something corroborates it | **Same value:** another document's pending candidate, or a verified fact, states the same concept, period, scope and value. **Cross-report arithmetic:** an exact flow equation with a term from another document, a period + the period after it = both combined (Q1 + Q2 = H1, H1 + Q3 = 9M). Amounts only, not per-share figures. **Full-precision source (v2):** a third-party figure equal to the value exactly, from a source known to report the candidate's scope (stated, or evident from at least 3 agreeing values), rounded no more coarsely than the printed figure. Today only scstrade (PKR thousands) qualifies, for statements printed in thousands |
 | 5 | Nothing disagrees | No other document (any undecided candidate) or non-rejected fact states a different value, no cross-report equation fails, and no third-party figure differs beyond both figures' precision |
@@ -112,7 +113,7 @@ person. Any vendor disagreement, from any source, sends the value to a person.
 **How it approves:** through the same single-candidate path as a reviewer
 (`review.approve_candidate`), so the fact, its `fact_verification_events` and
 the `candidate_review_events` row with its evidence snapshot are written
-exactly as for a manual approval. The actor is `policy:corroboration-v3`. The
+exactly as for a manual approval. The actor is `policy:corroboration-v4`. The
 note names the policy, who ran it, and every corroboration (document and page,
 or the equation with each term's source). A rule change means a new policy
 version, so audit rows always say which rules approved a value.
@@ -139,10 +140,18 @@ Running it again approves nothing new unless new evidence arrived.
 **In the web app:** each pending candidate on the review page has an
 "Automatic approval" section: the corroborations found and the reasons the
 policy left it for a person. A fact's provenance panel shows who verified it
-(`policy:corroboration-v3`, an earlier version, or `api:<operator>`) and the
+(`policy:corroboration-v4`, an earlier version, or `api:<operator>`) and the
 full approval note.
 The API returns the same as `auto_approval` on candidates and
 `verification_history` on facts.
+
+### First run of v4 (2026-11-29)
+
+After the owner accepted the standalone inference for FFC, v4 approved **115
+FFC standalone values**, exactly the ones that were corroborated and held only
+by `scope_inferred`. FFC now has 348 verified facts (233 consolidated, 115
+standalone). 295 FFC candidates are still left for a person: no corroboration
+(272), other warnings (28), statement not reconciled (18), a vendor disagrees (12).
 
 ### First run of v3 (2026-11-15)
 

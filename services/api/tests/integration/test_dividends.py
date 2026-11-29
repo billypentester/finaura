@@ -9,12 +9,16 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from finura.api.v1 import dividends as dividends_api
+from finura.companies.models import Company
 from finura.core.config import Settings
 from finura.core.errors import NotFoundError, PermissionDeniedError
 from finura.dividends import service
 from finura.dividends.models import DividendEvent
 from finura.dividends.quality import DividendIssue
+from finura.financials.enums import FactUnit, PeriodType
+from finura.observations.models import ExternalObservation
 from finura.reports.market_database import MarketDividend
+from finura.sources import scstrade
 from finura.sources.models import AccessPolicy, Source
 
 pytestmark = pytest.mark.integration
@@ -151,3 +155,76 @@ def test_dividends_api_without_a_market_database_says_so(client: TestClient) -> 
     response = client.post("/api/v1/companies/FFC/dividends/refresh")
     assert response.status_code == 502
     assert response.json()["error"]["code"] == "market_database_unavailable"
+
+
+def _distribution(session: Session, fiscal_year: int, field: str, percent: str) -> None:
+    company = session.scalar(select(Company).where(Company.symbol == "FFC"))
+    source = session.scalar(select(Source).where(Source.code == scstrade.SOURCE_CODE))
+    assert company is not None
+    assert source is not None
+    session.add(
+        ExternalObservation(
+            company_id=company.id,
+            source_id=source.id,
+            source_field=f"distribution.{field}",
+            source_label=field,
+            concept=None,
+            statement_scope=None,
+            period_type=PeriodType.ANNUAL,
+            period_start=date(fiscal_year, 1, 1),
+            period_end=date(fiscal_year, 12, 31),
+            fiscal_label=f"FY{fiscal_year}",
+            value=Decimal(percent),
+            unit=FactUnit.PERCENT,
+            currency=None,
+            precision=Decimal("0.01"),
+            source_url="https://scstrade.example/FFC",
+            retrieved_at=RETRIEVED,
+            raw={},
+        )
+    )
+    session.flush()
+
+
+def test_dividend_analysis_api(client: TestClient, seeded_session: Session) -> None:
+    _refresh(
+        seeded_session,
+        [
+            *HISTORY,  # a placeholder and a likely duplicate, never used
+            _dividend("e1", date(2025, 5, 8), "7"),
+            _dividend("e2", date(2025, 8, 8), "12"),
+            _dividend("e3", date(2025, 11, 3), "9.5"),
+            _dividend("e4", date(2026, 3, 6), "8.5"),  # FY2025's final
+            _dividend("e5", date(2026, 5, 11), "8.5"),
+        ],
+    )
+    _distribution(seeded_session, 2025, "cash_dividend", "370.00")
+    _distribution(seeded_session, 2025, "bonus", "0.00")
+
+    response = client.get(
+        "/api/v1/companies/FFC/dividends/analysis", params={"scope": "consolidated"}
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["analysis_version"], body["provisional"], body["distribution_source"]) == (
+        "div-0.1.0",
+        True,
+        "scstrade",
+    )
+    fy2025, fy2026 = body["years"]
+    assert (fy2025["fiscal_year"], fy2025["attribution"], fy2025["dividend_per_share"]) == (
+        "FY2025",
+        "matched",
+        "37.0",
+    )
+    assert [d["ex_date"] for d in fy2025["dividends"]][-1] == "2026-03-06"
+    assert fy2025["payout_ratio"] is None  # no FY2025 EPS in this test
+    assert any("no payout or cover" in n for n in fy2025["notes"])
+    # FY2026 so far: the May interim and August's 14.5 (the 2020 events are long before).
+    assert (fy2026["attribution"], fy2026["dividend_per_share"]) == ("unconfirmed", "23.0")
+    assert body["summary"]["latest_fiscal_year"] == "FY2025"
+    assert body["summary"]["dividend_yield_reason"] == "no final share price is stored"
+
+
+def test_dividend_analysis_needs_a_scope(client: TestClient) -> None:
+    assert client.get("/api/v1/companies/FFC/dividends/analysis").status_code == 422

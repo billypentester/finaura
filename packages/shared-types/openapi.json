@@ -1,6 +1,31 @@
 {
   "components": {
     "schemas": {
+      "AnalysisDividendRead": {
+        "properties": {
+          "dividend_per_share": {
+            "title": "Dividend Per Share",
+            "type": "string"
+          },
+          "event_id": {
+            "format": "uuid",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "ex_date": {
+            "format": "date",
+            "title": "Ex Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "ex_date",
+          "dividend_per_share"
+        ],
+        "title": "AnalysisDividendRead",
+        "type": "object"
+      },
       "AnnouncementRead": {
         "properties": {
           "pdf_url": {
@@ -62,6 +87,15 @@
         ],
         "title": "ApproveRequest",
         "type": "object"
+      },
+      "Attribution": {
+        "enum": [
+          "matched",
+          "unmatched",
+          "unconfirmed"
+        ],
+        "title": "Attribution",
+        "type": "string"
       },
       "AutoApprovalFindingRead": {
         "properties": {
@@ -937,6 +971,60 @@
         "title": "BriefMetrics",
         "type": "object"
       },
+      "BriefModelValue": {
+        "properties": {
+          "model": {
+            "$ref": "#/components/schemas/Model"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "provisional": {
+            "title": "Provisional",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "scenario": {
+            "$ref": "#/components/schemas/Scenario"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MetricStatus"
+          },
+          "value_per_share": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Per Share"
+          }
+        },
+        "required": [
+          "model",
+          "scenario",
+          "name",
+          "status",
+          "value_per_share",
+          "reason",
+          "provisional"
+        ],
+        "title": "BriefModelValue",
+        "type": "object"
+      },
       "BriefPrice": {
         "properties": {
           "currency": {
@@ -1099,6 +1187,65 @@
           "provisional"
         ],
         "title": "BriefValuationItem",
+        "type": "object"
+      },
+      "BriefValuationModels": {
+        "properties": {
+          "assumptions": {
+            "$ref": "#/components/schemas/ModelAssumptions"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BriefModelValue"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "latest_is_current": {
+            "title": "Latest Is Current",
+            "type": "boolean"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "price": {
+            "title": "Price",
+            "type": "string"
+          },
+          "price_date": {
+            "format": "date",
+            "title": "Price Date",
+            "type": "string"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "model_version",
+          "price_date",
+          "price",
+          "latest_is_current",
+          "assumptions",
+          "note",
+          "items"
+        ],
+        "title": "BriefValuationModels",
         "type": "object"
       },
       "BriefValue": {
@@ -1778,6 +1925,9 @@
           "no_price",
           "no_valuation_run",
           "valuation_run_out_of_date",
+          "no_valuation_model_run",
+          "valuation_model_run_out_of_date",
+          "dividend_years_unmatched",
           "dividend_issues"
         ],
         "title": "CaveatCode",
@@ -1856,6 +2006,16 @@
             "title": "Disclaimer",
             "type": "string"
           },
+          "dividend_analysis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DividendAnalysisRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "dividend_source": {
             "title": "Dividend Source",
             "type": "string"
@@ -1914,6 +2074,16 @@
                 "type": "null"
               }
             ]
+          },
+          "valuation_models": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BriefValuationModels"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -1928,6 +2098,8 @@
           "statements",
           "metrics",
           "valuation",
+          "valuation_models",
+          "dividend_analysis",
           "dividend_source",
           "dividends",
           "caveats",
@@ -2108,6 +2280,90 @@
           "candidates"
         ],
         "title": "CompanyResolution",
+        "type": "object"
+      },
+      "DividendAnalysisRead": {
+        "properties": {
+          "analysis_version": {
+            "title": "Analysis Version",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "distribution_source": {
+            "title": "Distribution Source",
+            "type": "string"
+          },
+          "dividend_source": {
+            "title": "Dividend Source",
+            "type": "string"
+          },
+          "face_value": {
+            "title": "Face Value",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "price_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Date"
+          },
+          "provisional": {
+            "title": "Provisional",
+            "type": "boolean"
+          },
+          "statement_scope": {
+            "$ref": "#/components/schemas/StatementScope"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/DividendSummaryRead"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "years": {
+            "items": {
+              "$ref": "#/components/schemas/DividendYearRead"
+            },
+            "title": "Years",
+            "type": "array"
+          }
+        },
+        "required": [
+          "symbol",
+          "statement_scope",
+          "analysis_version",
+          "face_value",
+          "currency",
+          "price",
+          "price_date",
+          "dividend_source",
+          "distribution_source",
+          "provisional",
+          "years",
+          "summary"
+        ],
+        "title": "DividendAnalysisRead",
         "type": "object"
       },
       "DividendIssue": {
@@ -2301,6 +2557,291 @@
           "reported"
         ],
         "title": "DividendRevisionRead",
+        "type": "object"
+      },
+      "DividendSummaryRead": {
+        "properties": {
+          "consecutive_years": {
+            "title": "Consecutive Years",
+            "type": "integer"
+          },
+          "cuts": {
+            "title": "Cuts",
+            "type": "integer"
+          },
+          "dividend_yield": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dividend Yield"
+          },
+          "dividend_yield_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dividend Yield Reason"
+          },
+          "growth_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Growth From"
+          },
+          "growth_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Growth Rate"
+          },
+          "growth_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Growth Reason"
+          },
+          "growth_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Growth To"
+          },
+          "latest_fiscal_year": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Fiscal Year"
+          },
+          "years_covered": {
+            "title": "Years Covered",
+            "type": "integer"
+          },
+          "years_matched": {
+            "title": "Years Matched",
+            "type": "integer"
+          },
+          "years_paid": {
+            "title": "Years Paid",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "latest_fiscal_year",
+          "dividend_yield",
+          "dividend_yield_reason",
+          "years_covered",
+          "years_matched",
+          "years_paid",
+          "consecutive_years",
+          "cuts",
+          "growth_rate",
+          "growth_from",
+          "growth_to",
+          "growth_reason"
+        ],
+        "title": "DividendSummaryRead",
+        "type": "object"
+      },
+      "DividendYearRead": {
+        "properties": {
+          "adjustment_factor": {
+            "title": "Adjustment Factor",
+            "type": "string"
+          },
+          "attribution": {
+            "$ref": "#/components/schemas/Attribution"
+          },
+          "bonus_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bonus Percent"
+          },
+          "distribution_observation_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Distribution Observation Ids",
+            "type": "array"
+          },
+          "dividend_cover": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dividend Cover"
+          },
+          "dividend_per_share": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dividend Per Share"
+          },
+          "dividend_per_share_adjusted": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dividend Per Share Adjusted"
+          },
+          "dividends": {
+            "items": {
+              "$ref": "#/components/schemas/AnalysisDividendRead"
+            },
+            "title": "Dividends",
+            "type": "array"
+          },
+          "eps": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eps"
+          },
+          "eps_adjusted": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eps Adjusted"
+          },
+          "fiscal_year": {
+            "title": "Fiscal Year",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "payout_ratio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payout Ratio"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "format": "date",
+            "title": "Period Start",
+            "type": "string"
+          },
+          "right_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Right Percent"
+          },
+          "source_total_per_share": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Total Per Share"
+          }
+        },
+        "required": [
+          "fiscal_year",
+          "period_start",
+          "period_end",
+          "attribution",
+          "dividends",
+          "dividend_per_share",
+          "source_total_per_share",
+          "bonus_percent",
+          "right_percent",
+          "adjustment_factor",
+          "dividend_per_share_adjusted",
+          "eps",
+          "eps_adjusted",
+          "payout_ratio",
+          "dividend_cover",
+          "notes",
+          "distribution_observation_ids"
+        ],
+        "title": "DividendYearRead",
         "type": "object"
       },
       "DocumentList": {
@@ -3592,6 +4133,210 @@
         "title": "MetricValueRead",
         "type": "object"
       },
+      "Model": {
+        "enum": [
+          "dcf",
+          "ddm"
+        ],
+        "title": "Model",
+        "type": "string"
+      },
+      "ModelAssumptions": {
+        "additionalProperties": false,
+        "description": "The owner's assumptions for one run; Finura has no defaults (decision of 2026-11-15).",
+        "properties": {
+          "forecast_years": {
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Forecast Years",
+            "type": "integer"
+          },
+          "scenarios": {
+            "$ref": "#/components/schemas/ScenariosInput-Output"
+          }
+        },
+        "required": [
+          "forecast_years",
+          "scenarios"
+        ],
+        "title": "ModelAssumptions",
+        "type": "object"
+      },
+      "ModelBreakdownRead": {
+        "properties": {
+          "base": {
+            "title": "Base",
+            "type": "string"
+          },
+          "equity_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Equity Value"
+          },
+          "present_value_forecast": {
+            "title": "Present Value Forecast",
+            "type": "string"
+          },
+          "present_value_terminal": {
+            "title": "Present Value Terminal",
+            "type": "string"
+          }
+        },
+        "required": [
+          "base",
+          "present_value_forecast",
+          "present_value_terminal",
+          "equity_value"
+        ],
+        "title": "ModelBreakdownRead",
+        "type": "object"
+      },
+      "ModelValueRead": {
+        "properties": {
+          "breakdown": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelBreakdownRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "difference_to_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difference To Price"
+          },
+          "formula": {
+            "title": "Formula",
+            "type": "string"
+          },
+          "inputs": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Inputs",
+            "type": "array"
+          },
+          "model": {
+            "$ref": "#/components/schemas/Model"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "period_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provisional": {
+            "title": "Provisional",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "scenario": {
+            "$ref": "#/components/schemas/Scenario"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MetricStatus"
+          },
+          "value_per_share": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Per Share"
+          }
+        },
+        "required": [
+          "model",
+          "scenario",
+          "name",
+          "formula",
+          "status",
+          "period_type",
+          "period_start",
+          "period_end",
+          "value_per_share",
+          "difference_to_price",
+          "breakdown",
+          "reason_code",
+          "reason",
+          "provisional",
+          "inputs"
+        ],
+        "title": "ModelValueRead",
+        "type": "object"
+      },
       "ObservationList": {
         "properties": {
           "items": {
@@ -4278,6 +5023,177 @@
         "title": "RevisionRead",
         "type": "object"
       },
+      "Scenario": {
+        "enum": [
+          "bear",
+          "base",
+          "bull"
+        ],
+        "title": "Scenario",
+        "type": "string"
+      },
+      "ScenarioAssumptionsInput-Input": {
+        "additionalProperties": false,
+        "description": "Rates as decimal fractions given as strings or integers (0.18 is 18%), never floats.",
+        "properties": {
+          "cost_of_equity": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 1.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Cost Of Equity"
+          },
+          "growth_rate": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 1.0,
+                "exclusiveMinimum": -1.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Growth Rate"
+          },
+          "payout_ratio": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 2.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Payout Ratio"
+          },
+          "terminal_growth_rate": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 1.0,
+                "exclusiveMinimum": -1.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Terminal Growth Rate"
+          }
+        },
+        "required": [
+          "cost_of_equity",
+          "growth_rate",
+          "terminal_growth_rate",
+          "payout_ratio"
+        ],
+        "title": "ScenarioAssumptionsInput",
+        "type": "object"
+      },
+      "ScenarioAssumptionsInput-Output": {
+        "additionalProperties": false,
+        "description": "Rates as decimal fractions given as strings or integers (0.18 is 18%), never floats.",
+        "properties": {
+          "cost_of_equity": {
+            "title": "Cost Of Equity",
+            "type": "string"
+          },
+          "growth_rate": {
+            "title": "Growth Rate",
+            "type": "string"
+          },
+          "payout_ratio": {
+            "title": "Payout Ratio",
+            "type": "string"
+          },
+          "terminal_growth_rate": {
+            "title": "Terminal Growth Rate",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cost_of_equity",
+          "growth_rate",
+          "terminal_growth_rate",
+          "payout_ratio"
+        ],
+        "title": "ScenarioAssumptionsInput",
+        "type": "object"
+      },
+      "ScenariosInput-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "$ref": "#/components/schemas/ScenarioAssumptionsInput-Input"
+          },
+          "bear": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScenarioAssumptionsInput-Input"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bull": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScenarioAssumptionsInput-Input"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "base"
+        ],
+        "title": "ScenariosInput",
+        "type": "object"
+      },
+      "ScenariosInput-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "$ref": "#/components/schemas/ScenarioAssumptionsInput-Output"
+          },
+          "bear": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScenarioAssumptionsInput-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bull": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScenarioAssumptionsInput-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "base"
+        ],
+        "title": "ScenariosInput",
+        "type": "object"
+      },
       "ScopeBasis": {
         "enum": [
           "requested",
@@ -4302,6 +5218,52 @@
           "name"
         ],
         "title": "SectorRead",
+        "type": "object"
+      },
+      "SensitivityRead": {
+        "properties": {
+          "cost_of_equity": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cost Of Equity",
+            "type": "array"
+          },
+          "model": {
+            "$ref": "#/components/schemas/Model"
+          },
+          "terminal_growth_rate": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Terminal Growth Rate",
+            "type": "array"
+          },
+          "values": {
+            "items": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "model",
+          "cost_of_equity",
+          "terminal_growth_rate",
+          "values"
+        ],
+        "title": "SensitivityRead",
         "type": "object"
       },
       "Severity": {
@@ -4692,6 +5654,175 @@
           "source"
         ],
         "title": "ValuationDividendRead",
+        "type": "object"
+      },
+      "ValuationModelRunCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "forecast_years": {
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Forecast Years",
+            "type": "integer"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "scenarios": {
+            "$ref": "#/components/schemas/ScenariosInput-Input"
+          }
+        },
+        "required": [
+          "forecast_years",
+          "scenarios"
+        ],
+        "title": "ValuationModelRunCreate",
+        "type": "object"
+      },
+      "ValuationModelRunRead": {
+        "properties": {
+          "assumptions": {
+            "$ref": "#/components/schemas/ModelAssumptions"
+          },
+          "blocked_count": {
+            "title": "Blocked Count",
+            "type": "integer"
+          },
+          "company_id": {
+            "format": "uuid",
+            "title": "Company Id",
+            "type": "string"
+          },
+          "computed_count": {
+            "title": "Computed Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "input_fingerprint": {
+            "title": "Input Fingerprint",
+            "type": "string"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "price": {
+            "title": "Price",
+            "type": "string"
+          },
+          "price_date": {
+            "format": "date",
+            "title": "Price Date",
+            "type": "string"
+          },
+          "price_source": {
+            "title": "Price Source",
+            "type": "string"
+          },
+          "provisional_count": {
+            "title": "Provisional Count",
+            "type": "integer"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/ModelValueRead"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "sensitivities": {
+            "items": {
+              "$ref": "#/components/schemas/SensitivityRead"
+            },
+            "title": "Sensitivities",
+            "type": "array"
+          },
+          "statement_scope": {
+            "$ref": "#/components/schemas/StatementScope"
+          }
+        },
+        "required": [
+          "id",
+          "company_id",
+          "statement_scope",
+          "model_version",
+          "input_fingerprint",
+          "price_date",
+          "price",
+          "currency",
+          "price_source",
+          "assumptions",
+          "note",
+          "computed_count",
+          "blocked_count",
+          "provisional_count",
+          "created_by",
+          "created_at",
+          "results",
+          "sensitivities"
+        ],
+        "title": "ValuationModelRunRead",
+        "type": "object"
+      },
+      "ValuationModelStatusRead": {
+        "properties": {
+          "latest_is_current": {
+            "title": "Latest Is Current",
+            "type": "boolean"
+          },
+          "latest_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValuationModelRunRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "latest_run",
+          "latest_is_current"
+        ],
+        "title": "ValuationModelStatusRead",
         "type": "object"
       },
       "ValuationRunRead": {
@@ -5662,6 +6793,87 @@
         ]
       }
     },
+    "/api/v1/companies/{symbol}/dividends/analysis": {
+      "get": {
+        "description": "Dividends per fiscal year with payout, cover, yield and consistency (third-party).\n\n``scope`` chooses the EPS for payout and cover. 422 when the face value is not recorded.",
+        "operationId": "dividend_analysis_api_v1_companies__symbol__dividends_analysis_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "title": "Symbol",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/StatementScope"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DividendAnalysisRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Dividend Analysis",
+        "tags": [
+          "dividends"
+        ]
+      }
+    },
     "/api/v1/companies/{symbol}/dividends/refresh": {
       "post": {
         "description": "Read the company's dividends from the market database and store new ones.",
@@ -6558,6 +7770,148 @@
         "summary": "Get Statement",
         "tags": [
           "facts"
+        ]
+      }
+    },
+    "/api/v1/companies/{symbol}/valuation-model-runs": {
+      "post": {
+        "description": "Discounted cash flow and dividend discount values with the owner's assumptions.\n\nRates are decimal fractions sent as strings (\"0.18\"), never floats.\nReturns 201 for a new run, or 200 with the stored run when the price,\ninputs and assumptions have not changed. 422 when no final price is stored\nor the assumptions are invalid.",
+        "operationId": "run_valuation_models_api_v1_companies__symbol__valuation_model_runs_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "title": "Symbol",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/StatementScope"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValuationModelRunCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValuationModelRunRead"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValuationModelRunRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Run Valuation Models",
+        "tags": [
+          "valuation"
+        ]
+      }
+    },
+    "/api/v1/companies/{symbol}/valuation-model-runs/latest": {
+      "get": {
+        "description": "The latest stored model run in a scope, and whether its inputs are still current.",
+        "operationId": "latest_valuation_model_run_api_v1_companies__symbol__valuation_model_runs_latest_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "title": "Symbol",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/StatementScope"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValuationModelStatusRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Latest Valuation Model Run",
+        "tags": [
+          "valuation"
         ]
       }
     },

@@ -10,11 +10,18 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from finura.calculations.service import calculation_inputs
 from finura.companies.service import get_company_by_symbol
-from finura.core.errors import NotFoundError, PermissionDeniedError
+from finura.core.errors import DomainValidationError, NotFoundError, PermissionDeniedError
+from finura.dividends.analysis import DatedDividend, DividendAnalysis, YearDistributions, analyse
 from finura.dividends.models import DividendEvent
-from finura.dividends.quality import DividendIssue, assess
+from finura.dividends.quality import UNUSABLE_FOR_CALCULATION, DividendIssue, assess
+from finura.financials.enums import PeriodType, StatementScope
+from finura.market.models import MarketPrice
+from finura.market.service import latest_final_price
+from finura.observations.models import ExternalObservation
 from finura.reports.market_database import MarketDividend
+from finura.sources import scstrade
 from finura.sources.models import AccessPolicy, Source
 
 logger = logging.getLogger(__name__)
@@ -160,3 +167,76 @@ def stored_dividends(
         AssessedDividend(event, issues)
         for event, issues in zip(events, assess(events), strict=True)
     ]
+
+
+@dataclass(frozen=True)
+class AnalysisResult:
+    symbol: str
+    face_value: Decimal
+    analysis: DividendAnalysis
+    price: MarketPrice | None
+    """The latest final price the yield is on."""
+    distribution_source: str
+
+
+def _distributions(session: Session, company_id: uuid.UUID) -> list[YearDistributions]:
+    """scstrade's distribution percentages, one entry per fiscal year with a cash dividend row."""
+    rows = session.execute(
+        select(ExternalObservation)
+        .join(Source, Source.id == ExternalObservation.source_id)
+        .where(
+            ExternalObservation.company_id == company_id,
+            Source.code == scstrade.SOURCE_CODE,
+            ExternalObservation.period_type == PeriodType.ANNUAL,
+            ExternalObservation.source_field.startswith("distribution."),
+        )
+    ).scalars()
+    by_year: dict[int, dict[str, ExternalObservation]] = {}
+    for row in rows:
+        # A fiscal year is named by the calendar year it ends in.
+        by_year.setdefault(row.period_end.year, {})[row.source_field] = row
+    found: list[YearDistributions] = []
+    for year, fields in sorted(by_year.items()):
+        dividend = fields.get("distribution.cash_dividend")
+        if dividend is None:
+            continue
+        bonus, right = fields.get("distribution.bonus"), fields.get("distribution.right")
+        found.append(
+            YearDistributions(
+                fiscal_year=year,
+                cash_dividend_percent=dividend.value,
+                bonus_percent=bonus.value if bonus else Decimal(0),
+                right_percent=right.value if right else Decimal(0),
+                observation_ids=tuple(sorted(r.id for r in fields.values())),
+            )
+        )
+    return found
+
+
+def dividend_analysis(
+    session: Session, company_symbol: str, scope: StatementScope
+) -> AnalysisResult:
+    """Dividends per fiscal year with payout, cover and yield, from stored inputs. Read only.
+
+    EPS comes from the scope's verified facts, else third-party figures (as in
+    the metric engine). Raises ``DomainValidationError`` without a face value.
+    """
+    company = get_company_by_symbol(session, company_symbol)
+    if company.face_value is None:
+        raise DomainValidationError(f"the face value of {company.symbol} is not recorded")
+    source = dividend_source(session)
+    dated = [
+        DatedDividend(d.event.id, d.event.ex_date, d.event.dividend_per_share)
+        for d in stored_dividends(session, company.id, source.id)
+        if not UNUSABLE_FOR_CALCULATION & set(d.issues)
+    ]
+    price = latest_final_price(session, company.id)
+    analysis = analyse(
+        dividends=dated,
+        distributions=_distributions(session, company.id),
+        facts=calculation_inputs(session, company.id, scope),
+        face_value=company.face_value,
+        year_end_month=company.fiscal_year_end_month,
+        price=price.price if price else None,
+    )
+    return AnalysisResult(company.symbol, company.face_value, analysis, price, scstrade.SOURCE_CODE)

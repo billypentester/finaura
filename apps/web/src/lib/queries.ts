@@ -7,6 +7,7 @@ import type {
   Company,
   CompanyPage,
   CompanyResolution,
+  DividendAnalysis,
   DividendList,
   DocumentList,
   DocumentPage,
@@ -20,6 +21,7 @@ import type {
   Statement,
   StatementKind,
   StatementScope,
+  ValuationModelStatus,
   ValuationStatus,
 } from "@finura/shared-types";
 import { useQuery } from "@tanstack/react-query";
@@ -33,7 +35,12 @@ export const queryKeys = {
   resolve: (query: string) => ["resolve", query] as const,
   prices: (symbol: string, limit: number) => ["company", symbol, "prices", limit] as const,
   dividends: (symbol: string) => ["company", symbol, "dividends"] as const,
+  // Under the dividends key, so refreshing dividends refreshes the analysis too.
+  dividendAnalysis: (symbol: string, scope: StatementScope) =>
+    ["company", symbol, "dividends", "analysis", scope] as const,
   valuation: (symbol: string, scope: StatementScope) => ["company", symbol, "valuation", scope] as const,
+  valuationModels: (symbol: string, scope: StatementScope) =>
+    ["company", symbol, "valuation-models", scope] as const,
   statement: (symbol: string, statement: StatementKind, scope: StatementScope, frequency: Frequency) =>
     ["company", symbol, "statement", statement, scope, frequency] as const,
   metricTable: (symbol: string, scope: StatementScope, frequency: Frequency) =>
@@ -86,6 +93,30 @@ export function useDividends(symbol: string) {
     queryKey: queryKeys.dividends(symbol),
     queryFn: ({ signal }) =>
       apiGet<DividendList>(`/companies/${encodeURIComponent(symbol)}/dividends`, { signal }),
+  });
+}
+
+/** Dividends per fiscal year with payout, cover and yield; `scope` chooses the EPS. */
+export function useDividendAnalysis(symbol: string, scope: StatementScope) {
+  return useQuery({
+    queryKey: queryKeys.dividendAnalysis(symbol, scope),
+    queryFn: ({ signal }) =>
+      apiGet<DividendAnalysis>(`/companies/${encodeURIComponent(symbol)}/dividends/analysis`, {
+        signal,
+        params: { scope },
+      }),
+  });
+}
+
+/** The latest discounted cash flow and dividend discount run in a scope, with its assumptions. */
+export function useValuationModels(symbol: string, scope: StatementScope) {
+  return useQuery({
+    queryKey: queryKeys.valuationModels(symbol, scope),
+    queryFn: ({ signal }) =>
+      apiGet<ValuationModelStatus>(`/companies/${encodeURIComponent(symbol)}/valuation-model-runs/latest`, {
+        signal,
+        params: { scope },
+      }),
   });
 }
 

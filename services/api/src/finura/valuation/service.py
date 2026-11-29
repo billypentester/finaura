@@ -14,10 +14,11 @@ from finura.companies.models import Company
 from finura.companies.service import get_company_by_symbol
 from finura.core.errors import DomainValidationError
 from finura.dividends import service as dividends
-from finura.dividends.quality import DividendIssue
+from finura.dividends.quality import UNUSABLE_FOR_CALCULATION
 from finura.financials.enums import StatementScope
 from finura.market.service import latest_final_price
 from finura.sources.models import Source
+from finura.valuation import intrinsic
 from finura.valuation.engine import (
     VALUATION_VERSION,
     DividendInput,
@@ -26,10 +27,9 @@ from finura.valuation.engine import (
     valuation_fingerprint,
     value,
 )
-from finura.valuation.models import ValuationRun
-
-# Dividends a yield never counts: no real ex-date, or likely listed twice.
-_UNUSABLE = {DividendIssue.YEAR_ONLY_DATE, DividendIssue.POSSIBLE_DUPLICATE}
+from finura.valuation.intrinsic import ModelResult, Sensitivity
+from finura.valuation.models import ValuationModelRun, ValuationRun
+from finura.valuation.schemas import ModelAssumptions, ValuationModelRunCreate
 
 
 @dataclass(frozen=True)
@@ -74,7 +74,7 @@ def _dividends(session: Session, company: Company) -> tuple[DividendInput, ...]:
             source=source.code,
         )
         for d in dividends.stored_dividends(session, company.id, source.id)
-        if not _UNUSABLE & set(d.issues)
+        if not UNUSABLE_FOR_CALCULATION & set(d.issues)
     )
 
 
@@ -193,3 +193,148 @@ def valuation_status(
     except DomainValidationError:  # no price any more: the run cannot be current
         return ValuationStatus(latest, False)
     return ValuationStatus(latest, latest.input_fingerprint == current)
+
+
+def _model_result_json(result: ModelResult) -> dict[str, Any]:
+    period = intrinsic.period_of(result.inputs)
+    period_type, start, end = period if period else (None, None, None)
+    breakdown = result.breakdown
+    return {
+        "model": result.model.value,
+        "scenario": result.scenario.value,
+        "name": result.name,
+        "formula": result.formula,
+        "status": result.status.value,
+        "period_type": period_type.value if period_type else None,
+        "period_start": start.isoformat() if start else None,
+        "period_end": end.isoformat() if end else None,
+        "value_per_share": _text(result.value_per_share),
+        "difference_to_price": _text(result.difference_to_price),
+        "breakdown": None
+        if breakdown is None
+        else {
+            "base": str(breakdown.base),
+            "present_value_forecast": str(breakdown.present_value_forecast),
+            "present_value_terminal": str(breakdown.present_value_terminal),
+            "equity_value": _text(breakdown.equity_value),
+        },
+        "reason_code": result.reason_code,
+        "reason": result.reason,
+        "provisional": result.provisional,
+        "inputs": [input_json(i) for i in result.inputs],
+    }
+
+
+def _text(value: Decimal | None) -> str | None:
+    return str(value) if value is not None else None
+
+
+def _sensitivity_json(table: Sensitivity) -> dict[str, Any]:
+    return {
+        "model": table.model.value,
+        "cost_of_equity": [str(r) for r in table.cost_of_equity],
+        "terminal_growth_rate": [str(g) for g in table.terminal_growth_rate],
+        "values": [[_text(v) for v in row] for row in table.values],
+    }
+
+
+def run_valuation_models(
+    session: Session,
+    *,
+    company_symbol: str,
+    scope: StatementScope,
+    request: ValuationModelRunCreate,
+    actor: str,
+) -> tuple[ValuationModelRun, bool]:
+    """Value the company with the owner's assumptions at its latest final price.
+
+    Returns the run and whether it is new: the same price, inputs and
+    assumptions return the stored run (with its original note).
+    """
+    company = get_company_by_symbol(session, company_symbol)
+    assumptions = request.to_assumptions()
+    inputs = valuation_inputs(session, company, scope)
+    fingerprint = intrinsic.model_fingerprint(
+        inputs.facts, price=inputs.price, face_value=inputs.face_value, assumptions=assumptions
+    )
+    same_inputs = select(ValuationModelRun).where(
+        ValuationModelRun.company_id == company.id,
+        ValuationModelRun.statement_scope == scope,
+        ValuationModelRun.model_version == intrinsic.MODEL_VERSION,
+        ValuationModelRun.input_fingerprint == fingerprint,
+    )
+    existing = session.scalar(same_inputs)
+    if existing is not None:
+        return existing, False
+
+    valuation = intrinsic.value_models(
+        inputs.facts,
+        price=inputs.price,
+        face_value=inputs.face_value,
+        fiscal_year_end_month=company.fiscal_year_end_month,
+        assumptions=assumptions,
+    )
+    results = valuation.results
+    run = ValuationModelRun(
+        company_id=company.id,
+        statement_scope=scope,
+        model_version=intrinsic.MODEL_VERSION,
+        input_fingerprint=fingerprint,
+        price_id=inputs.price.price_id,
+        price_date=inputs.price.trade_date,
+        price=inputs.price.price,
+        currency=inputs.price.currency,
+        price_source=inputs.price.source,
+        assumptions=request.model_dump(mode="json", exclude={"note"}),
+        note=request.note,
+        computed_count=sum(r.status is MetricStatus.COMPUTED for r in results),
+        blocked_count=sum(r.status is MetricStatus.BLOCKED for r in results),
+        provisional_count=sum(r.provisional for r in results),
+        created_by=actor,
+        results=[_model_result_json(r) for r in results],
+        sensitivities=[_sensitivity_json(s) for s in valuation.sensitivities],
+    )
+    try:
+        with session.begin_nested():
+            session.add(run)
+            session.flush()
+    except IntegrityError:
+        # A concurrent request stored the same inputs first.
+        concurrent = session.scalar(same_inputs)
+        if concurrent is None:
+            raise
+        return concurrent, False
+    return run, True
+
+
+@dataclass(frozen=True)
+class ValuationModelStatus:
+    latest_run: ValuationModelRun | None
+    latest_is_current: bool
+    """The latest run used the current price, inputs and model version."""
+
+
+def valuation_model_status(
+    session: Session, *, company_symbol: str, scope: StatementScope
+) -> ValuationModelStatus:
+    """The most recent stored model run, and whether its inputs have changed since. Read only."""
+    company = get_company_by_symbol(session, company_symbol)
+    latest = session.scalar(
+        select(ValuationModelRun)
+        .where(
+            ValuationModelRun.company_id == company.id, ValuationModelRun.statement_scope == scope
+        )
+        .order_by(desc(ValuationModelRun.created_at))
+        .limit(1)
+    )
+    if latest is None or latest.model_version != intrinsic.MODEL_VERSION:
+        return ValuationModelStatus(latest, False)
+    assumptions = ModelAssumptions.model_validate(latest.assumptions).to_assumptions()
+    try:
+        inputs = valuation_inputs(session, company, scope)
+    except DomainValidationError:  # no price any more: the run cannot be current
+        return ValuationModelStatus(latest, False)
+    current = intrinsic.model_fingerprint(
+        inputs.facts, price=inputs.price, face_value=inputs.face_value, assumptions=assumptions
+    )
+    return ValuationModelStatus(latest, latest.input_fingerprint == current)

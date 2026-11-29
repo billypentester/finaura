@@ -9,13 +9,19 @@ from finura.api.errors import ErrorResponse
 from finura.companies.service import get_company_by_symbol
 from finura.db.base import utc_now
 from finura.dividends import service
-from finura.dividends.schemas import DividendList, DividendRead, DividendRefreshRead
+from finura.dividends.schemas import (
+    DividendAnalysisRead,
+    DividendList,
+    DividendRead,
+    DividendRefreshRead,
+)
+from finura.financials.enums import StatementScope
 from finura.reports.market_database import company_dividend_events
 
 router = APIRouter(prefix="/companies/{symbol}/dividends", tags=["dividends"])
 
 _ERRORS: dict[int | str, dict[str, object]] = {
-    code: {"model": ErrorResponse} for code in (403, 404, 502)
+    code: {"model": ErrorResponse} for code in (403, 404, 422, 502)
 }
 
 
@@ -33,6 +39,19 @@ def list_dividends(session: SessionDep, symbol: str) -> DividendList:
             DividendRead.from_assessed(d)
             for d in service.stored_dividends(session, company.id, source.id)
         ],
+    )
+
+
+@router.get("/analysis", response_model=DividendAnalysisRead, responses=_ERRORS)
+def dividend_analysis(
+    session: SessionDep, symbol: str, scope: StatementScope
+) -> DividendAnalysisRead:
+    """Dividends per fiscal year with payout, cover, yield and consistency (third-party).
+
+    ``scope`` chooses the EPS for payout and cover. 422 when the face value is not recorded.
+    """
+    return DividendAnalysisRead.from_result(
+        scope, service.dividend_analysis(session, symbol, scope)
     )
 
 

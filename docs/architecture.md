@@ -32,6 +32,8 @@ apps/web  (Next.js, port 3000) ──HTTP/JSON──▶  services/api  (FastAPI,
 | `normalization/` | Number parsing, unit and scale, period from column headings, concept taxonomy, and cell to candidate conversion |
 | `validation/` | Issues and severities, batch validation (provenance, identity, periods, duplicates, fact contract), statement reconciliation |
 | `calculations/` | Metric definitions (formulas as data), the deterministic engine over verified facts, and stored calculation runs |
+| `valuation/` | Multiples at the latest final price (`engine.py`) and the owner-assumption models, discounted cash flow and dividend discount with scenarios and sensitivity (`intrinsic.py`), with stored, fingerprinted runs |
+| `dividends/` | Third-party dividend events and their quality checks, and the dividend analysis by fiscal year (`analysis.py`: matching to declared years, bonus restatement, payout, cover, yield) |
 | `briefs/` | The company brief: a read-only aggregate of statements, metrics, valuation, dividends, price and caveats in one fixed shape, for the analyst and the AI layer |
 | `ingestion/` | Content-addressed document storage, registration, ingestion jobs, candidate facts, cross-document conflict state, reviewer decisions, automatic approval by corroboration |
 | `reports/` | Finding results reports: read-only market-database adapter (announcements and PSX PDF links) and download, register and queue extraction |
@@ -99,7 +101,7 @@ In short:
 3. Extraction runs isolated.
 4. Pages, candidates, conflict re-evaluation and the final job status commit together, or not at all.
 
-Approval (`ingestion/review.py`) re-checks conflicts, refuses blocked candidates, requires acknowledged warnings and a note, then calls `financials.service.record_fact` and `change_fact_status(verified)` in the same transaction. Automatic approval (`ingestion/auto_approval.py`, policy `corroboration-v3`) evaluates pending candidates against the company's other documents, verified facts, job reconciliations and third-party observations (an exact full-precision figure can corroborate; any differing figure blocks), and approves eligible ones through the same function as `policy:corroboration-v3`. Warnings the owner accepted for a company (`OWNER_ACCEPTED_WARNINGS`) count as allowed for that company only. It runs after each successful ingestion job and from `finura.cli review auto`.
+Approval (`ingestion/review.py`) re-checks conflicts, refuses blocked candidates, requires acknowledged warnings and a note, then calls `financials.service.record_fact` and `change_fact_status(verified)` in the same transaction. Automatic approval (`ingestion/auto_approval.py`, policy `corroboration-v4`) evaluates pending candidates against the company's other documents, verified facts, job reconciliations and third-party observations (an exact full-precision figure can corroborate; any differing figure blocks), and approves eligible ones through the same function as `policy:corroboration-v4`. Warnings the owner accepted for a company (`OWNER_ACCEPTED_WARNINGS`) count as allowed for that company only. It runs after each successful ingestion job and from `finura.cli review auto`.
 
 Ingestion jobs run as FastAPI background tasks in the single API process. `cli recover-jobs` (run at container start) fails jobs left `queued` or `running` by a previous process. Phase 4 replaces this with Celery workers.
 

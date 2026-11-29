@@ -33,10 +33,20 @@ export type DividendList = Schemas["DividendList"];
 export type Dividend = Schemas["DividendRead"];
 export type DividendIssue = Dividend["issues"][number];
 export type DividendRefresh = Schemas["DividendRefreshRead"];
+export type DividendAnalysis = Schemas["DividendAnalysisRead"];
+export type DividendYear = Schemas["DividendYearRead"];
+export type DividendAttribution = DividendYear["attribution"];
 
 export type ValuationRun = Schemas["ValuationRunRead"];
 export type ValuationValue = Schemas["ValuationValueRead"];
 export type ValuationStatus = Schemas["ValuationStatusRead"];
+export type ValuationModelRunCreate = Schemas["ValuationModelRunCreate"];
+export type ValuationModelRun = Schemas["ValuationModelRunRead"];
+export type ValuationModelValue = Schemas["ModelValueRead"];
+export type ValuationModelStatus = Schemas["ValuationModelStatusRead"];
+export type ScenarioAssumptions = Schemas["ScenarioAssumptionsInput-Input"];
+export type ValuationScenario = ValuationModelValue["scenario"];
+export type Sensitivity = Schemas["SensitivityRead"];
 
 export type SourceDocument = Schemas["DocumentRead"];
 export type DocumentList = Schemas["DocumentList"];

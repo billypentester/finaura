@@ -37,6 +37,7 @@ from finura.observations import service as observation_service
 from finura.reports.market_database import company_dividend_events
 from finura.sources import sarmaaya
 from finura.valuation import service as valuation_service
+from finura.valuation.schemas import ValuationModelRunCreate
 
 
 def _actor() -> str:
@@ -218,6 +219,43 @@ def _valuation(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
+def _valuation_models(args: argparse.Namespace, settings: Settings) -> int:
+    try:
+        # parse_float=Decimal: rates stay exact ("0.18" and 0.18 both mean 18%).
+        entered = json.loads(Path(args.assumptions).read_text(), parse_float=Decimal)
+        request = ValuationModelRunCreate.model_validate(entered)
+    except (OSError, ValueError) as exc:  # pydantic's ValidationError is a ValueError
+        print(f"invalid assumptions file {args.assumptions}: {exc}", file=sys.stderr)
+        return 2
+    with session_scope() as session:
+        run, created = valuation_service.run_valuation_models(
+            session,
+            company_symbol=args.company,
+            scope=StatementScope(args.scope),
+            request=request,
+            actor=_actor(),
+        )
+        print(
+            f"valuation model run {run.id} "
+            f"({'new' if created else 'unchanged inputs, stored run'}): "
+            f"price {run.currency} {run.price} on {run.price_date} ({run.price_source}), "
+            f"{run.computed_count} computed ({run.provisional_count} provisional), "
+            f"{run.blocked_count} blocked, version {run.model_version}"
+        )
+        for result in run.results:
+            name = f"{result['name']}, {result['scenario']}"
+            name += " (provisional)" if result["provisional"] else ""
+            if result["value_per_share"] is None:
+                print(f"  {name[:56]:<56} blocked: {result['reason']}")
+                continue
+            per_share = Decimal(result["value_per_share"])
+            print(
+                f"  {name[:56]:<56} {run.currency} {per_share:>12,.2f} a share  "
+                f"({per_share / run.price - 1:+.1%} against the price)"
+            )
+    return 0
+
+
 def _prices(args: argparse.Namespace, settings: Settings) -> int:
     if not args.save:
         # Any PSX symbol; nothing is stored.
@@ -370,6 +408,19 @@ def _build_parser() -> argparse.ArgumentParser:
     valuation.add_argument("--company", required=True, help="PSX symbol, e.g. FFC")
     valuation.add_argument("--scope", required=True, choices=[s.value for s in StatementScope])
 
+    models = commands.add_parser(
+        "valuation-models",
+        help="discounted cash flow and dividend discount values with your assumptions",
+    )
+    models.add_argument("--company", required=True, help="PSX symbol, e.g. FFC")
+    models.add_argument("--scope", required=True, choices=[s.value for s in StatementScope])
+    models.add_argument(
+        "--assumptions",
+        required=True,
+        help="JSON file: forecast_years, scenarios.{bear,base,bull} with cost_of_equity, "
+        "growth_rate, terminal_growth_rate and payout_ratio as fractions, and an optional note",
+    )
+
     candidates = commands.add_parser("candidates", help="list a job's candidate facts")
     candidates.add_argument("--job", type=uuid.UUID, required=True)
     candidates.add_argument("--status", choices=[s.value for s in CandidateStatus])
@@ -387,6 +438,7 @@ COMMANDS: dict[str, Callable[[argparse.Namespace, Settings], int]] = {
     "reports": cli_reports.run,
     "metrics": _metrics,
     "valuation": _valuation,
+    "valuation-models": _valuation_models,
     "prices": _prices,
     "dividends": _dividends,
     "observations": _observations,

@@ -135,7 +135,9 @@ def test_balance_inputs_come_from_the_latest_date_that_has_them_all() -> None:
 
 def test_balances_after_the_price_date_are_not_used() -> None:
     found = run(fact("total_equity", "2000", DEC_2026), fact("share_capital", "100", DEC_2026))
-    assert found["price_to_book"].reason == "no balance sheet before the price date"
+    assert found["price_to_book"].reason == (
+        "no balance sheet with total_equity, share_capital before the price date"
+    )
 
 
 def test_without_a_face_value_shares_are_unknown() -> None:
@@ -178,9 +180,64 @@ def test_a_third_party_eps_makes_the_pe_provisional() -> None:
     assert (result.value, result.provisional) == (Decimal("10.0000000000"), True)
 
 
+def _ev_inputs(pbt: str = "300") -> tuple[object, ...]:
+    return (
+        fact("share_capital", "100", JUN_2026),  # 10 shares at face value 10
+        fact("long_term_borrowings", "900", JUN_2026),
+        fact("current_portion_of_long_term_borrowings", "100", JUN_2026),
+        fact("short_term_borrowings", "0", JUN_2026),
+        fact("cash_and_bank_balances", "400", JUN_2026),
+        fact("profit_before_tax", pbt, FY2025),
+        fact("finance_costs", "-60", FY2025),
+    )
+
+
+def test_ev_to_ebitda_on_the_last_fiscal_year_with_third_party_depreciation() -> None:
+    found = run(
+        *_ev_inputs(),
+        third_party=(
+            vendor("depreciation", "130", FY2025, precision="1"),
+            vendor("amortisation", "10", FY2025, precision="1"),
+        ),
+    )
+    result = found["ev_to_ebitda"]
+    # EV = 500 * 10 + (900 + 100 + 0 - 400) = 5,600; EBITDA = 300 + 60 + 130 + 10 = 500
+    assert (result.status, result.value, result.period) == (
+        MetricStatus.COMPUTED,
+        Decimal("11.2000000000"),
+        FY2025,
+    )
+    assert result.provisional
+    assert {i.concept for i in result.inputs} >= {"share_capital", "depreciation", "amortisation"}
+
+
 def test_ev_to_ebitda_says_what_is_missing() -> None:
-    result = run()["ev_to_ebitda"]
-    assert result.reason == "depreciation and amortisation are not extracted from the reports yet"
+    result = run(*_ev_inputs())["ev_to_ebitda"]
+    assert (result.status, result.reason_code) == (MetricStatus.BLOCKED, "missing_input")
+    assert "depreciation" in (result.reason or "")
+
+
+def test_ev_to_ebitda_uses_only_the_last_fiscal_year() -> None:
+    fy2024 = (PeriodType.ANNUAL, date(2024, 1, 1), date(2024, 12, 31))
+    found = run(
+        *_ev_inputs(),  # FY2025, without depreciation
+        fact("profit_before_tax", "300", fy2024),
+        fact("finance_costs", "-60", fy2024),
+        fact("depreciation", "130", fy2024),
+        fact("amortisation", "10", fy2024),
+    )
+    result = found["ev_to_ebitda"]
+    assert result.status is MetricStatus.BLOCKED
+    assert (result.reason or "").startswith("the last fiscal year, to 2025-12-31:")
+
+
+def test_ev_to_ebitda_is_not_meaningful_on_negative_ebitda() -> None:
+    found = run(
+        *_ev_inputs(pbt="-500"),
+        fact("depreciation", "10", FY2025),
+        fact("amortisation", "0", FY2025),
+    )
+    assert found["ev_to_ebitda"].reason_code == "negative_denominator"
 
 
 def test_fingerprint_changes_with_the_price_and_dividends() -> None:

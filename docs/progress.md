@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-11-15.
+Last updated: 2026-11-29.
 
 What is left, in the recommended order, is in [pending.md](pending.md).
 
@@ -55,7 +55,7 @@ No candidate has been approved yet.
 - [x] Tests: 320 backend tests, including authorization, empty batches, duplicate submissions, stale previews (decided elsewhere, new conflict, re-extraction, expiry), invalid and warning-bearing candidates, rollback and audit completeness. End-to-end CLI run against the Docker PostgreSQL test database with synthetic data
 - [x] First real review done by the owner (2026-10-30). See [More verified facts](#more-verified-facts)
 
-## Phase 3: Financial engine (in progress)
+## Phase 3: Financial engine (complete, 2026-11-29)
 
 ### 3a. Metric calculation engine (complete, 2026-10-30)
 
@@ -75,19 +75,32 @@ No candidate has been approved yet.
 - [x] Tests on a mocked transport. **Live run** (2026-10-30): FFC and EFERT, 249 trading days each. Latest final prices on 29 Oct 2026: FFC 561.05, EFERT 198.07
 - [x] Source decision recorded in [source-policy.md](source-policy.md). psxterminal.com was assessed as a secondary cross-check (annual HTML only; its API is disallowed by robots.txt)
 
-### 3b. Valuation (multiples complete, 2026-11-15; models not started)
+### 3b. Valuation (complete, 2026-11-29)
 
 - [x] Valuation runs (`valuation/`, `val-0.1.0`): P/E on trailing twelve months and on the last fiscal year, price to book, market capitalisation and trailing dividend yield at the latest final price, with every input traced to a fact, vendor figure, dividend or the price. EV/EBITDA is blocked (depreciation and amortisation aren't extracted). Rules in [calculations.md](calculations.md#valuation-multiples-3b-first-part)
 - [x] Face value on companies (PKR 10 for all five, from the PSX company pages); shares in issue = share capital / face value
 - [x] CLI `finura.cli valuation --company X --scope S`, API `POST /companies/{symbol}/valuation-runs` and `GET .../valuation-runs/latest`, and a Valuation tab on the company page (provisional values marked †)
 - [x] Prices stored for OGDC, MARI and PPL (248 days each); runs stored for all five companies in both scopes. FFC consolidated at PKR 569.12 (13 Nov 2026): trailing P/E 9.54× (provisional: FY2025 EPS is tickeranalysts'), price to book 2.97× and market capitalisation PKR 819.0bn from verified facts, dividend yield 8.79% (provisional)
 - [x] Tests: 586 backend, 75 frontend
-- [ ] Discounted cash flow, dividend discount model, bear/base/bull scenarios and sensitivity tables, with assumptions entered per run (owner decision, 2026-11-15)
+- [x] EV / EBITDA on the last fiscal year (`val-0.2.0`): scstrade's depreciation and amortisation are mapped (provisional). Annual inputs come from the last fiscal year only; an older year never stands in (the first val-0.2.0 runs used FFC's FY2022 and were replaced the same day). On 2026-11-29 it is blocked for all five: FFC's FY2025 profit before tax (vendors disagree), EFERT's and PPL's standalone share capital (not verified), and the oil and gas companies' borrowings (see [pending.md](pending.md))
+- [x] Valuation models (`valuation/intrinsic.py`, `model-0.1.0`, 2026-11-29): discounted cash flow on the last fiscal year's free cash flow and dividend discount on trailing EPS × payout (owner decisions, 2026-11-29), two-stage, in bear, base and bull scenarios with the owner's assumptions stored per run, and sensitivity tables (cost of equity × terminal growth). Rules in [calculations.md](calculations.md#valuation-models-3b-second-part)
+- [x] `valuation_model_runs` table (migration `f221a2c01377`), API `POST /companies/{symbol}/valuation-model-runs` and `GET .../latest`, CLI `finura.cli valuation-models --assumptions FILE`, and a form and results in the Valuation tab (prefilled from the latest run)
+- [x] Analyst: `Value FFC` (also "valuation of", "fair value for") values the company at the latest price and reports the owner's latest model run; the analysis reply links to it. The company brief (`brief-0.2.0`) carries the latest model run, with its assumptions, and the dividend analysis
+- [x] No model run is stored on the development data: the assumptions are the owner's to enter
 
-### 3c. Dividend analysis (not started)
+### 3c. Dividend analysis (complete, 2026-11-29)
 
-Third-party dividend history is stored (step 4). Official dividends per share
-are in the directors' report and notes, which the extractor does not read yet.
+- [x] scstrade's distributions grid (`chart2`): cash dividend, bonus and right issues per fiscal year as percentages of face value, stored for all five companies
+- [x] `dividends/analysis.py` (`div-0.1.0`), worked out on read: dated dividends matched to the fiscal year they were declared for using scstrade's yearly totals, restated for bonus issues (owner decision, 2026-11-29), with payout, cover, yield on the latest price, years paid, consecutive years, cuts and dividend growth. Rules in [calculations.md](calculations.md#dividend-analysis-3c)
+- [x] API `GET /companies/{symbol}/dividends/analysis?scope=` and a "By fiscal year" table on the Dividends tab
+- [x] On the development data, every covered year matches for FFC, EFERT and MARI; OGDC's FY2026 (16.975 against 17.00) and PPL's FY2025 (5.5 against 7.50) don't. MARI's payout is 35 to 50% every year across its 800% bonus
+- [ ] Official dividends per share (directors' report and notes) are not extracted; everything here is third-party
+
+### FFC standalone accepted: corroboration-v4 (2026-11-29)
+
+- [x] Owner decision: the standalone inference (`scope_inferred`) is accepted for FFC too. Policy `corroboration-v4` approved 115 FFC standalone values; FFC now has 348 verified facts (233 consolidated, 115 standalone)
+- [x] All metric and valuation runs recalculated (both scopes, five companies)
+- [x] Tests: 654 backend, 86 frontend
 
 ### Unlabelled balance-sheet totals (extractor 0.3.0, 2026-10-30)
 
@@ -197,9 +210,9 @@ consolidated metric run now computes 93 values from these facts (38 before).
 
 ## Phase 7 (started early): web app connected to the backend (2026-10-30)
 
-Everything the backend does today is available in the web app. The AI
-analyst, saved conversations, valuation and dividends are not, because they do
-not exist in the backend yet.
+Everything the backend does today is available in the web app (valuation
+and dividends since 2026-11-15 and 2026-11-29). The AI analyst and saved
+conversations are not, because they do not exist in the backend yet.
 
 - [x] ~~Sign-in with an API token~~ (removed 2026-11-14). A same-origin proxy (`/api/backend/*`) forwards to the API; the browser never calls the API directly
 - [x] Analyst view: `Analyze FFC`, `Price of EFERT`, `help`. Deterministic input parsing and exact company resolution (no guessing). Replies show the last final close (an intraday row is labelled), metrics from verified facts with their periods, and what evidence is missing

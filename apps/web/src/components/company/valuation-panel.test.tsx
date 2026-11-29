@@ -59,16 +59,18 @@ const RUN: ValuationRun = {
     }),
     result({
       key: "ev_to_ebitda",
-      name: "EV / EBITDA",
+      name: "EV / EBITDA (last fiscal year)",
       status: "blocked",
       value: null,
       period_end: null,
       period_type: null,
       reason_code: "missing_input",
-      reason: "depreciation and amortisation are not extracted from the reports yet",
+      reason: "no fiscal year with profit_before_tax, finance_costs, depreciation, amortisation before the price date",
     }),
   ],
 };
+
+const NO_MODEL_RUN = () => ({ latest_run: null, latest_is_current: false });
 
 describe("ValuationPanel", () => {
   afterEach(() => {
@@ -78,7 +80,10 @@ describe("ValuationPanel", () => {
 
   it("shows the multiples at the run's price, marking provisional ones", async () => {
     const latest: ValuationStatus = { latest_run: RUN, latest_is_current: true };
-    routeFetch({ "GET /companies/FFC/valuation-runs/latest": () => latest });
+    routeFetch({
+      "GET /companies/FFC/valuation-runs/latest": () => latest,
+      "GET /companies/FFC/valuation-model-runs/latest": NO_MODEL_RUN,
+    });
     renderWithQueryClient(<ValuationPanel symbol="FFC" scope="consolidated" />);
 
     expect(await screen.findByText(/At PKR 569\.12, the final price on/)).toBeDefined();
@@ -97,6 +102,7 @@ describe("ValuationPanel", () => {
   it("values the company on request and says when no price is stored", async () => {
     routeFetch({
       "GET /companies/FFC/valuation-runs/latest": () => ({ latest_run: null, latest_is_current: false }),
+      "GET /companies/FFC/valuation-model-runs/latest": NO_MODEL_RUN,
       "POST /companies/FFC/valuation-runs": () => [
         422,
         { error: { code: "validation_error", message: "no final share price is stored for FFC", request_id: null } },

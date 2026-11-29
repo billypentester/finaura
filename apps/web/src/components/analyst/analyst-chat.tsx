@@ -8,7 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { type Intent, parseIntent } from "@/lib/intent";
 
-import { AnalysisReply, EXAMPLES, HelpReply, PricesReply } from "./analyst-replies";
+import { AnalysisReply, EXAMPLES, HelpReply, PricesReply, ValuationReply } from "./analyst-replies";
 
 interface Message {
   id: string;
@@ -26,6 +26,8 @@ function Reply({ message, onAsk }: { message: Message; onAsk: (text: string) => 
       return <AnalysisReply messageId={message.id} company={intent.company} onAsk={onAsk} />;
     case "prices":
       return <PricesReply company={intent.company} onAsk={onAsk} />;
+    case "valuation":
+      return <ValuationReply messageId={message.id} company={intent.company} onAsk={onAsk} />;
   }
 }
 

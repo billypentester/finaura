@@ -1,6 +1,6 @@
 "use client";
 
-import type { DividendIssue, DividendRefresh } from "@finura/shared-types";
+import type { DividendIssue, DividendRefresh, StatementScope } from "@finura/shared-types";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 
@@ -12,6 +12,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { apiPost } from "@/lib/api-client";
 import { formatDate, formatDateTime, formatDecimal } from "@/lib/format";
 import { queryKeys, useDividends } from "@/lib/queries";
+
+import { DividendAnalysis } from "./dividend-analysis";
 
 const ISSUES: Record<DividendIssue, { label: string; explanation: string }> = {
   year_only_date: {
@@ -62,14 +64,19 @@ function RefreshDividendsButton({ symbol }: { symbol: string }) {
   );
 }
 
-/** Dividend history from a third-party source, with every quality issue shown next to its row. */
-export function DividendsPanel({ symbol }: { symbol: string }) {
+/**
+ * The dividend analysis by fiscal year (`scope` chooses the EPS), then the
+ * dated history from a third-party source with every quality issue next to its row.
+ */
+export function DividendsPanel({ symbol, scope }: { symbol: string; scope: StatementScope }) {
   const dividends = useDividends(symbol);
   const items = dividends.data?.items ?? [];
   const flagged = new Set(items.flatMap((d) => d.issues));
   return (
     <div className="flex flex-col gap-4">
       <RefreshDividendsButton symbol={symbol} />
+      <DividendAnalysis symbol={symbol} scope={scope} />
+      <h3 className="text-base font-medium">Dividends as listed</h3>
       {dividends.isPending ? <Loading label="Loading dividends…" /> : null}
       {dividends.isError ? <QueryError error={dividends.error} /> : null}
       {dividends.data ? (

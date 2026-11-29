@@ -1,28 +1,53 @@
 # Pending work
 
-Last updated: 2026-11-15. What is done is in [progress.md](progress.md); this
+Last updated: 2026-11-29. What is done is in [progress.md](progress.md); this
 file lists what is left, in the recommended order. Each item says what it
 needs, what it unlocks and when it counts as done.
 
-Step 2 (automatic approval by corroboration) is done: policy
-`corroboration-v1` approved 122 of the 537 pending FFC candidates and now runs
-after every ingestion. See [review.md](review.md#automatic-approval-by-corroboration).
-Step 3 (reports for all five companies) is done: 13 PSX results reports were
-fetched for EFERT, OGDC, MARI and PPL; see [progress.md](progress.md).
-Step 4 (dividends and provisional metrics from third-party figures) is done;
-see [progress.md](progress.md#step-4-dividends-and-provisional-metrics-complete-2026-11-15).
+Phase 3 (financial engine) is complete as of 2026-11-29: metrics, valuation
+multiples, discounted cash flow and dividend discount models with scenarios
+and sensitivity, and the dividend analysis. Steps 2 to 4 of the multi-source
+plan are done. Much of what Phase 3 calculates is still **blocked or
+provisional for lack of data**; items 1 to 3 are about that.
 
 | # | Item | Depends on | Unlocks |
 |---|---|---|---|
-| 1 | [Step 3 follow-ups](#1-step-3-follow-ups-more-history-more-layouts) | — | History before 2026, oil and gas lines in the templates |
-| 2 | [Step 4: dividends and third-party fallback in metrics](#2-step-4-dividends-and-third-party-fallback-in-metrics) (done; follow-ups) | — | Official dividends, bonus adjustment |
-| 3 | [3b: valuation](#3-3b-valuation) (multiples done; models left) | Owner-entered assumptions per run | Fair value ranges in the report and analyst |
-| 4 | [3c: dividend analysis](#4-3c-dividend-analysis) | Step 4 | Yield, payout and coverage history |
-| 5 | [Review backlog decisions](#5-review-backlog-decisions-owner) | Owner | FFC's standalone statements, the last balance-sheet gaps |
+| 1 | [Data that blocks Phase 3 values](#1-data-that-blocks-phase-3-values) | Owner decisions, extractor work | EV / EBITDA, verified discounted cash flows, payout history |
+| 2 | [Step 3 follow-ups](#2-step-3-follow-ups-more-history-more-layouts) | — | History before 2026, oil and gas lines in the metrics |
+| 3 | [Dividend follow-ups](#3-dividend-follow-ups) | — | Official dividends per share |
+| 4 | [First model runs](#4-first-model-runs-owner) | Owner | Fair values in the report, brief and analyst |
+| 5 | [Review backlog decisions](#5-review-backlog-decisions-owner) | Owner | The last balance-sheet gaps |
 | 6 | [Phases 4 to 8](#6-phases-4-to-8) | Phase 3 | Research runs, AI analyst, more companies |
 | 7 | [Engineering loose ends](#7-engineering-loose-ends) | — | Confidence that the app keeps working |
 
-## 1. Step 3 follow-ups: more history, more layouts
+## 1. Data that blocks Phase 3 values
+
+On 2026-11-29 EV / EBITDA is blocked for all five companies, and several
+models and payout ratios are blocked or provisional:
+
+- **Oil and gas borrowings (owner decision and extractor work):**
+  - OGDC prints no borrowings line at all (it has no borrowings; "Long term
+    loans- secured" is an asset). Net debt, debt ratios and EV / EBITDA block
+    on the missing line. Decide whether a borrowing line absent from a
+    verified balance sheet counts as zero.
+  - MARI and PPL print "Long term financing" and "Current portion (maturity)
+    of long term financing", which the taxonomy doesn't map to borrowings yet.
+    Mapping them needs a new extractor version and re-extraction, then review.
+- **Share capital (EFERT and PPL standalone):** not verified, so their
+  standalone market capitalisation, price to book, discounted cash flow and EV
+  / EBITDA block. The candidates are in the review backlog.
+- **FFC FY2025 and FY2024:** tickeranalysts and psxterminal disagree on profit
+  before tax, operating cash flow and EPS, so FFC's EV / EBITDA, consolidated
+  discounted cash flow and FY2022 to FY2024 payout are blocked. The FY2024 and
+  FY2025 annual reports would settle them.
+- **Annual cash flow:** no company has a verified annual operating cash flow or
+  capital expenditure; every discounted cash flow is provisional
+  (psxterminal's two years, tickeranalysts' for FFC). Annual reports again.
+- **Depreciation and amortisation:** only scstrade's (FFC, EFERT, OGDC). MARI
+  and PPL have none. OGDC's cash flow statement lists depreciation and
+  amortisation lines that the taxonomy doesn't map yet.
+
+## 2. Step 3 follow-ups: more history, more layouts
 
 Step 3 is done for every results report announced since Feb 2026 (see
 [progress.md](progress.md#step-3-reports-for-all-five-companies-complete-2026-11-15)).
@@ -44,50 +69,33 @@ What it did not cover:
   results season, or use "Find new reports" on the company page. There is no
   schedule (Phase 4).
 
-## 2. Step 4: dividends and third-party fallback in metrics
+## 3. Dividend follow-ups
 
-Done 2026-11-15 (see [progress.md](progress.md#step-4-dividends-and-provisional-metrics-complete-2026-11-15)).
-What is still open:
+The dividend analysis is done (2026-11-29, see
+[calculations.md](calculations.md#dividend-analysis-3c)). Still open:
 
 - **Official dividends per share** from the directors' report and the notes,
   which the extractor doesn't read yet. An official value would replace the
   third-party one.
-- **Bonus issues:** the market database lists cash dividends only, so earlier
-  dividends per share are not adjusted (MARI's 2024 bonus issue). scstrade's
-  distributions grids list bonus and right issues; the adapter doesn't read
-  them yet.
-- **Vendor disagreements:** tickeranalysts and psxterminal disagree on FFC's
-  FY2024 and FY2025 gross profit and profit before tax, so those metrics stay
-  blocked until the 2024 and 2025 annual reports are in Finura.
+- **Unmatched years:** OGDC FY2026's dividends in the market database sum to
+  16.975 against scstrade's 17.00 (the 6 Mar 2026 dividend is 4.225 there), and
+  PPL FY2025's to 5.5 against 7.50 (an interim seems to be missing). Check the
+  companies' announcements; until then nothing is calculated for those years.
+- **scstrade lags:** PPL's distributions stop at FY2025, so its FY2026
+  dividends aren't analysed yet. Refresh scstrade after each results
+  season (`finura.cli observations --symbol X --source scstrade --save`).
+- **Trailing dividend yield** (a valuation multiple) uses dividends as paid; a
+  bonus issue in the last twelve months would understate it. None of the five
+  has had one since MARI's in 2024.
 
-## 3. 3b: valuation
+## 4. First model runs (owner)
 
-Multiples are done (2026-11-15, see [progress.md](progress.md#3b-valuation-multiples-complete-2026-11-15-models-not-started)).
-What is left:
-
-- **Models:** discounted cash flow, dividend discount, bear/base/bull
-  scenarios and sensitivity tables.
-- **Assumptions:** discount rate, growth and payout are **entered per run** by
-  the owner and stored with it; Finura ships no default rates (owner decision,
-  2026-11-15).
-- **EV/EBITDA:** needs depreciation and amortisation, which the extractor
-  doesn't read from the cash flow statement or notes yet. scstrade's annual
-  depreciation and amortisation are stored (unmapped) and could stand in as
-  provisional figures once a concept exists.
-- **Analyst:** the analyst reply doesn't show valuation yet.
-
-**Rules:** deterministic and versioned, blocks when inputs are missing, no
-buy, hold or sell wording (see the README disclaimer).
-
-## 4. 3c: dividend analysis
-
-**Covers:**
-- Dividend per share history.
-- Yield on the latest final price.
-- Payout ratio and cover against verified EPS.
-- Consistency over years.
-
-**Needs:** step 4 dividends, and annual EPS from verified facts.
+No discounted cash flow or dividend discount run is stored: the assumptions
+(cost of equity, growth, terminal growth, payout, forecast years) are the
+owner's, entered per run in the Valuation tab or with
+`finura.cli valuation-models`. Note that a one-year free cash flow base is
+sensitive to lumpy capital expenditure (MARI FY2026: PKR 8.4bn after 96.5bn of
+capital expenditure).
 
 ## 5. Review backlog decisions (owner)
 
@@ -100,10 +108,9 @@ These need a person because the right answer is a judgement:
 - **12 pending values scstrade disagrees with** (FFC 2, EFERT 5, PPL 5):
   mostly OCR misreads in candidates, to correct or reject by hand on the review
   page.
-- **FFC `scope_inferred` (313 candidates):** the same standalone inference,
-  not yet decided for FFC. Accepting it means adding FFC to
-  `OWNER_ACCEPTED_WARNINGS` (a new policy version). It unlocks about 115
-  standalone values that are already corroborated and blocked by nothing else.
+- **Decided 2026-11-29:** the standalone inference for FFC. Policy
+  `corroboration-v4` approved 115 FFC standalone values; the rest of FFC's
+  standalone candidates need another corroboration or a person.
 - **Cross-report sums that fail (EFERT 12, PPL 45):** EFERT's 2025 nine-month
   administrative expenses and other income in the 9M 2026 report differ from
   H1 + Q3 of the earlier reports by about PKR 556 million (a reclassified

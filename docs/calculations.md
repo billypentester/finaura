@@ -97,7 +97,7 @@ without them.
 
 ## Valuation multiples (3b, first part)
 
-The engine is in `services/api/src/finura/valuation/` (version `val-0.1.0`).
+The engine is in `services/api/src/finura/valuation/` (version `val-0.2.0`).
 A valuation run values one company in one statement scope at its latest
 **final** price, using the same inputs as the metric engine (verified facts,
 or third-party figures standing in for missing ones) and the third-party
@@ -116,7 +116,7 @@ curl -s "http://localhost:8000/api/v1/companies/FFC/valuation-runs/latest?scope=
 | Price to book | Price / (total equity / shares in issue), at the latest balance-sheet date with both. Total equity includes any non-controlling interest |
 | Market capitalisation | Price × shares in issue |
 | Dividend yield (trailing twelve months) | Dividends per share with an ex-date in the 365 days to the price date / price. Year-only placeholders and possible duplicates are left out. Always provisional (third-party dividends) |
-| EV / EBITDA | Blocked: depreciation and amortisation are not extracted yet |
+| EV / EBITDA (last fiscal year) | (Price × shares in issue + net debt) / EBITDA. Net debt as the metric engine defines it (gross borrowings − cash and bank balances) at the latest balance-sheet date. EBITDA = profit before tax − finance costs (printed negative) + depreciation + amortisation for the **last** fiscal year; an older year never stands in. Depreciation and amortisation come from scstrade (full precision, from the income statement disclosure), so the value is provisional. psxterminal's "Depreciation & Amortization" is a broader cash-flow figure (OGDC FY2025: 38.65bn against scstrade's 33.75bn) and is not used |
 
 | Rule | Detail |
 |---|---|
@@ -127,8 +127,79 @@ curl -s "http://localhost:8000/api/v1/companies/FFC/valuation-runs/latest?scope=
 | Reproducibility | A run stores the price, the valuation version and a fingerprint of the price, the calculation inputs, the dividends used and the face value. The same inputs return the stored run (HTTP 200); a new final price or changed inputs give a new one (HTTP 201) |
 | No advice | Values only; no buy, hold or sell wording |
 
-## Not yet in Phase 3
+## Valuation models (3b, second part)
 
-- **Valuation models** (discounted cash flow, dividend discount, bear/base/bull scenarios, sensitivity): assumptions are entered per run by the owner (decision 2026-11-15); see [pending.md](pending.md#3-3b-valuation).
-- **Dividend analysis** (dividend per share, payout ratio, cover, yield): dividends per share are available as third-party data (`dividend_events`, step 4). Official figures are in the directors' report and notes, which are not extracted yet.
+`valuation/intrinsic.py` (version `model-0.1.0`). Two models, each valued in
+every scenario the owner enters. The **owner enters the assumptions for each
+run** (decision of 2026-11-15); Finura ships no default rates. Assumptions are
+stored with the run, with an optional note on why.
+
+```bash
+cat > /tmp/ffc.json <<'JSON'
+{"forecast_years": 5,
+ "scenarios": {"base": {"cost_of_equity": "0.18", "growth_rate": "0.05",
+                        "terminal_growth_rate": "0.04", "payout_ratio": "0.7"}},
+ "note": "why these rates"}
+JSON
+uv run --env-file ../../.env python -m finura.cli valuation-models --company FFC --scope consolidated --assumptions /tmp/ffc.json
+curl -s -X POST -H 'Content-Type: application/json' -d @/tmp/ffc.json \
+  "http://localhost:8000/api/v1/companies/FFC/valuation-model-runs?scope=consolidated"
+curl -s "http://localhost:8000/api/v1/companies/FFC/valuation-model-runs/latest?scope=consolidated"
+```
+
+The web app's Valuation tab has the same form (percentages), prefilled from the
+latest run.
+
+| Model | Base, grown and discounted |
+|---|---|
+| Discounted cash flow (equity) | The **last fiscal year's** free cash flow: operating cash flow + capital expenditure, as the metric engine defines it. Pakistani statements report operating cash flow after interest and tax paid, so this is cash to shareholders before net borrowing; it is discounted at the cost of equity and divided by shares in issue. Owner decision, 2026-11-29 |
+| Dividend discount | Trailing-twelve-month EPS (as the P/E uses) × the payout ratio. Next year's dividend is EPS × payout × (1 + growth). Owner decision, 2026-11-29 |
+
+| Rule | Detail |
+|---|---|
+| Two stages | The base grows at the scenario's growth rate for the forecast years (1 to 20), then at the terminal growth rate for ever (Gordon growth). Value = Σ base × (1 + g)^t / (1 + r)^t + base × (1 + g)^N × (1 + g_T) / (r − g_T) / (1 + r)^N |
+| Timing | Year 1 is one year after the price date. No mid-year convention |
+| Assumptions | Rates are fractions (0.18 is 18%), sent as strings, never floats. 0 < cost of equity < 1; growth rates between −100% and 100%; terminal growth below the cost of equity; 0 < payout ≤ 200%. Base case required; bear and bull optional |
+| Blocking | A missing input blocks the model in every scenario, with the reason. A zero or negative base (free cash flow or EPS) is `negative_base`: not meaningful |
+| Last year only | The base is the last fiscal year ending by the price date. If its figures are missing or disagree, the model blocks; an older year never stands in |
+| Sensitivity | For each computed model, the base case's value per share for costs of equity ±1 and ±2 points (rows) by terminal growth ±0.5 and ±1 point (columns). Cells where the cost of equity isn't above terminal growth are left empty |
+| Against the price | Each value also shows value per share / price − 1. Values only; no buy, hold or sell wording |
+| Provisional | Any third-party input makes the value provisional. No company has a verified annual operating cash flow yet, so every discounted cash flow today is provisional |
+| Reproducibility | A run stores the price, the assumptions as entered, the model version and a fingerprint of the price, inputs, face value and assumptions (0.18 and 0.180 are the same). The same fingerprint returns the stored run (HTTP 200) with its original note |
+
+A one-year base is sensitive to lumpy capital expenditure: MARI's FY2026 free
+cash flow is PKR 8.4bn (operating cash flow 104.9bn, capital expenditure
+96.5bn), so its discounted cash flow is far below the dividend discount value.
+
+## Dividend analysis (3c)
+
+`dividends/analysis.py` (version `div-0.1.0`), worked out whenever it is read
+(`GET /companies/{symbol}/dividends/analysis?scope=`, the Dividends tab, and
+the company brief). Everything in it is third-party, so provisional.
+
+Inputs: the dated cash dividends from the owner's market database (year-only
+placeholders and likely duplicates left out), scstrade's distributions for each
+fiscal year it covers (cash dividend, bonus issue and right issue as
+percentages of face value, for the year they were **declared for**), annual EPS
+in the scope (verified, else third-party), and the latest final price.
+
+| Rule | Detail |
+|---|---|
+| Fiscal year of a dividend | A year's dividends are the run of consecutive dividends (in ex-date order), going ex from the year's start to the end of the sixth month after its end, whose sum is exactly scstrade's total. Those going ex after the year end must share one ex-date (the final, declared with the annual results), so the next year's first interim is never counted. The first covered year may start anywhere (when several runs add up, the one ending after the year end, with the final, is taken); each later year starts where the previous ended, so no dividend is skipped. No exact, unique run: the year is **unmatched** and nothing is calculated for it |
+| After the last covered year | The dividends since are shown for the next year as **unconfirmed** (not checked against a total; they may include the following year's interims). Nothing is calculated from them |
+| Bonus issues | Per-share figures are restated to today's share count. A bonus declared for year Y is taken as issued after Y's dividends and before Y's EPS was reported, so it divides the dividends of Y and earlier and the EPS of years before Y. MARI's 800% bonus for FY2024 fits: its payout stays 35 to 50% across it |
+| Right issues | Not adjusted for; years before one carry a warning |
+| Payout and cover | Restated dividend per share / restated EPS, and the inverse. Zero or negative EPS: not meaningful. A year without a dividend has no cover |
+| Yield | The last complete matched year's restated dividend per share / the latest final price |
+| Consistency | Years paid of the matched years, consecutive years paying back from the latest, cuts (a matched year below the one before), and compound yearly growth of the restated dividend from the first to the last matched year |
+
+On 2026-11-29 every covered year matched for FFC, EFERT and MARI. Two years
+are unmatched: OGDC's FY2026 dividends sum to 16.975 against scstrade's 17.00
+(the market database has 4.225 on 6 Mar 2026), and PPL's FY2025 dividends sum
+to 5.5 against 7.50 (an interim seems to be missing from the market database). FFC's FY2022 to FY2024 payout is blocked in the consolidated
+scope because scstrade and tickeranalysts disagree on EPS.
+
+## Not covered yet
+
+- **Official dividends per share** from the directors' report and notes, which the extractor does not read; they would replace the third-party ones.
 - **Multi-year trends:** need annual reports.

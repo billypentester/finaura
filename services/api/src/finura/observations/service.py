@@ -17,7 +17,7 @@ from finura.companies.service import get_company_by_symbol
 from finura.core.config import Settings
 from finura.core.errors import DomainValidationError, NotFoundError, PermissionDeniedError
 from finura.evidence.enums import EvidenceStatus
-from finura.financials.enums import PeriodType, StatementScope
+from finura.financials.enums import MONETARY_UNITS, PeriodType, StatementScope
 from finura.financials.models import FinancialFact
 from finura.ingestion.models import CandidateFact, CandidateStatus
 from finura.observations import periods
@@ -174,7 +174,7 @@ def refresh_observations(
             + ("" if value.fiscal_period == "FY" else f" {value.fiscal_period}"),
             "value": value.value,
             "unit": value.unit,
-            "currency": "PKR",
+            "currency": "PKR" if value.unit in MONETARY_UNITS else None,
             "precision": value.precision,
             "note": value.note,
             "statement_scope": value.scope,

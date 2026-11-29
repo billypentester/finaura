@@ -246,7 +246,8 @@ def test_scstrade_reads_thousands_and_negates_costs() -> None:
         FactUnit.MONETARY_PER_SHARE,
         Decimal("0.01"),
     )
-    assert values[("income.depreciation", 2025, "FY")].concept is None
+    depreciation = values[("income.depreciation", 2025, "FY")]
+    assert (depreciation.concept, depreciation.value) == ("depreciation", Decimal(10_048_000))
     # Standalone (no scope stated): profit after tax is the company's.
     assert values[("income.profit_after_tax", 2025, "FY")].concept == "profit_after_tax"
     assert not any(field == "Unknown Row" for field, _, _ in values)
@@ -273,6 +274,38 @@ def test_scstrade_reads_discrete_quarters_and_balances() -> None:
     )
     assert balances[("balance.paid_up_capital", 2026, "Q1")].concept is None
     assert ("balance.current_liabilities", 2026, "Q4") not in balances  # not yet published
+
+
+SC_DISTRIBUTIONS = sc_grid(
+    {"QYear": "Dividend", "Q2025": "217.00", "Q2024": "2320.00"},
+    {"QYear": "Bonus", "Q2025": "0.00", "Q2024": "800.00"},
+    {"QYear": "Right", "Q2025": "0.00", "Q2024": "0.00"},
+)
+
+
+def test_scstrade_reads_distributions_as_percentages_and_keeps_zeros() -> None:
+    values = {
+        (v.field, v.fiscal_year): v
+        for v in scstrade.parse_grid(
+            SC_DISTRIBUTIONS,
+            grid="chart2",
+            kind=PeriodKind.DURATION,
+            rows=scstrade._DISTRIBUTION_ROWS,
+            scope=StatementScope.CONSOLIDATED,
+        )
+    }
+
+    assert len(values) == 6
+    dividend = values[("distribution.cash_dividend", 2024)]
+    assert (dividend.value, dividend.unit, dividend.precision, dividend.concept) == (
+        Decimal("2320.00"),
+        FactUnit.PERCENT,
+        Decimal("0.01"),
+        None,
+    )
+    assert values[("distribution.bonus", 2024)].value == Decimal(800)
+    assert values[("distribution.bonus", 2025)].value == 0  # none, not "not reported"
+    assert {v.scope for v in values.values()} == {None}  # the company's, not a scope's
 
 
 @pytest.mark.parametrize(
@@ -333,7 +366,17 @@ def test_scstrade_fetch_keeps_the_page_cookie_for_its_grid_requests() -> None:
         transport=httpx.MockTransport(handler),
     )
 
-    assert posted == ["chart1", "chart3", "isq1", "isq2", "isq3", "isq4", "chart5", "chart6"]
+    assert posted == [
+        "chart1",
+        "chart2",
+        "chart3",
+        "isq1",
+        "isq2",
+        "isq3",
+        "isq4",
+        "chart5",
+        "chart6",
+    ]
     assert page.url == "https://scstrade.test/stockscreening/SS_CompanySnapShotYF.aspx?symbol=SYNTH"
     assert {v.scope for v in page.values} == {StatementScope.CONSOLIDATED}
     assert len(page.values) == 13  # 11 yearly income values (one zero skipped) + 2 quarterly

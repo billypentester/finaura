@@ -509,7 +509,8 @@ def test_per_share_amounts_are_not_added_up() -> None:
 def test_owner_accepted_inferences_are_per_company() -> None:
     assert accepted_warnings("EFERT") == ALLOWED_WARNINGS | {"scope_inferred", "currency_inferred"}
     assert accepted_warnings("OGDC") == ALLOWED_WARNINGS | {"scope_inferred"}
-    assert accepted_warnings("FFC") == ALLOWED_WARNINGS  # not decided for FFC
+    assert accepted_warnings("FFC") == ALLOWED_WARNINGS | {"scope_inferred"}  # since v4
+    assert accepted_warnings("PPL") == ALLOWED_WARNINGS  # not decided for PPL
     assert "subtotal_inferred" not in accepted_warnings("EFERT")
 
 
