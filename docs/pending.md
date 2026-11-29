@@ -54,9 +54,21 @@ Step 3 is done for every results report announced since Feb 2026 (see
 What it did not cover:
 
 - **Older reports:** the market database lists announcements from Feb 2026
-  only, so MARI's and OGDC's earlier FY2026 quarters and every company's
-  previous annual reports are missing. They come from company investor
-  relations pages or PSX, by upload or a new retriever.
+  only. Sarmaaya's report listing (`reports fetch --source sarmaaya`, since
+  2026-11-29) adds 2025, but nothing earlier: for 2022 to 2024 it lists
+  nothing. Older history still needs uploads or another retriever.
+- **Full annual reports are not read:** where a company filed its whole
+  annual report as the annual results (FFC 608 pages, OGDC 414, MARI 217, PPL
+  FY2025), the extractor reads the multi-year summary pages and misses the
+  statements' column headers, so their values are blocked (never used).
+  FFC's is over the 600-page limit (`FINURA_MAX_PDF_PAGES`) and was not
+  registered. Reading them needs page selection (the statements' pages only)
+  and the annual-report layouts; the comparatives in the 2025 and 2026
+  quarterly reports cover FY2024 and FY2025 balance sheets meanwhile.
+- **Downloads that failed (2026-11-29):** PSX or the listing could not be
+  reached for OGDC's March 2025 quarter and MARI's listing (its March and
+  December 2025 quarters). Run the same `reports fetch --source sarmaaya`
+  command again.
 - **Oil and gas in metrics:** the statement templates show the exploration
   and production lines (royalty, exploration expenditure, development and
   production assets, ...) since 2026-11-15, but no metric uses them yet.
@@ -145,15 +157,19 @@ From [implementation-plan.md](implementation-plan.md):
   - Research runs that execute end to end for a company.
   - Persisted, resumable and cancellable states.
   - Celery and Redis replace in-process background tasks.
-- **5. AI:**
-  - A provider-independent LLM interface.
-  - A grounded report and follow-up answers.
-  - A checker for unsupported claims.
-  - The analyst chat (`components/analyst/`) is where it answers. Today that
-    chat is deterministic only.
-  - Its input is the company brief (`GET /companies/{symbol}/brief`): one
-    fixed shape for every company, each figure marked verified or third-party,
-    with caveats. Results and outlook must cite it.
+- **5. AI (started 2026-11-29):** the analyst chat answers questions with a
+  local Ollama model over a fact sheet built from the company brief, streams
+  the answer, and flags figures the sheet does not contain (see
+  [progress.md](progress.md#phase-5-started-the-ai-analyst-2026-11-29)).
+  Still to do:
+  - Follow-up questions that see the earlier answers (each question stands
+    alone today).
+  - Tool calls (for example metric definitions, a statement on request)
+    instead of one fixed sheet.
+  - A written report per company, saved with the brief version it used.
+  - Speed: on this machine's CPU a reasoning 4B model takes minutes per
+    answer, and longer when other models run. A non-reasoning model, or a GPU,
+    would cut that most.
 - **6. Live sources:** freshness checks, and only adapters whose use is
   decided.
 - **7. Frontend, the rest:**

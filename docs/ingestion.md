@@ -125,6 +125,9 @@ cd services/api
 uv run --env-file ../../.env python -m finura.cli reports discover --symbol EFERT
 # Downloads, registers and extracts the ones not stored yet; most PSX copies are scans
 uv run --env-file ../../.env python -m finura.cli reports fetch --symbol EFERT --ocr
+# The same from Sarmaaya's report listing, which also lists annual reports and
+# earlier quarters (years are the years the periods end in)
+uv run --env-file ../../.env python -m finura.cli reports fetch --symbol EFERT --source sarmaaya --years 2025-2026 --ocr
 ```
 
 - A report counts as stored when a document with the same link, or the same

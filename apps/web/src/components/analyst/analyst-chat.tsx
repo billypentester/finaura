@@ -6,14 +6,27 @@ import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
-import { type Intent, parseIntent } from "@/lib/intent";
+import { type Intent, mentionedCompany, parseIntent } from "@/lib/intent";
+import { useCompanies } from "@/lib/queries";
 
 import { AnalysisReply, EXAMPLES, HelpReply, PricesReply, ValuationReply } from "./analyst-replies";
+import { QuestionReply } from "./question-reply";
 
 interface Message {
   id: string;
   text: string;
   intent: Intent;
+  /** The company the message is about, as typed or resolved; null when unknown. */
+  company: string | null;
+}
+
+function companyOf(intent: Intent): string | null {
+  return "company" in intent ? intent.company : null;
+}
+
+/** The company the conversation was last about, for questions that do not name one. */
+function latestCompany(messages: readonly Message[]): string | null {
+  return messages.findLast((m) => m.company !== null)?.company ?? null;
 }
 
 function Reply({ message, onAsk }: { message: Message; onAsk: (text: string) => void }) {
@@ -28,15 +41,19 @@ function Reply({ message, onAsk }: { message: Message; onAsk: (text: string) => 
       return <PricesReply company={intent.company} onAsk={onAsk} />;
     case "valuation":
       return <ValuationReply messageId={message.id} company={intent.company} onAsk={onAsk} />;
+    case "question":
+      return <QuestionReply messageId={message.id} question={intent.text} company={message.company} onAsk={onAsk} />;
   }
 }
 
 /**
- * The research conversation. Replies are built from the API's verified data
- * and calculations; the conversation itself is kept only in this browser tab.
+ * The research conversation. Commands are answered from the API's verified
+ * data and calculations, questions by the AI analyst from the company brief;
+ * the conversation itself is kept only in this browser tab.
  */
 export function AnalystChat() {
   const [messages, setMessages] = useState<Message[]>([]);
+  const companies = useCompanies();
   const [draft, setDraft] = useState("");
   const latestRef = useRef<HTMLLIElement>(null);
 
@@ -47,7 +64,14 @@ export function AnalystChat() {
   function ask(text: string) {
     const trimmed = text.trim();
     if (!trimmed) return;
-    setMessages((current) => [...current, { id: crypto.randomUUID(), text: trimmed, intent: parseIntent(trimmed) }]);
+    const intent = parseIntent(trimmed);
+    setMessages((current) => {
+      const company =
+        intent.kind === "question"
+          ? (mentionedCompany(intent.text, companies.data?.items ?? []) ?? latestCompany(current))
+          : companyOf(intent);
+      return [...current, { id: crypto.randomUUID(), text: trimmed, intent, company }];
+    });
     setDraft("");
   }
 

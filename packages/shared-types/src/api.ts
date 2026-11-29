@@ -198,6 +198,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/companies/{symbol}/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask
+         * @description Answer a question from the company brief, streamed as it is written.
+         *
+         *     The last line is the checked answer, with the figures Finura could not find
+         *     in its data, or an error (``llm_unavailable`` when the model cannot be
+         *     reached or stalls; see ``FINURA_OLLAMA_*`` and ``FINURA_LLM_*``).
+         */
+        post: operations["ask_api_v1_companies__symbol__chat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/companies/{symbol}/dividends": {
         parameters: {
             query?: never;
@@ -1451,6 +1475,80 @@ export interface components {
          * @enum {string}
          */
         CaveatCode: "no_verified_facts" | "values_pending_review" | "statement_without_figures" | "third_party_figures" | "no_calculation_run" | "calculation_run_out_of_date" | "provisional_metrics" | "no_price" | "no_valuation_run" | "valuation_run_out_of_date" | "no_valuation_model_run" | "valuation_model_run_out_of_date" | "dividend_years_unmatched" | "dividend_issues";
+        /** ChatAnswerRead */
+        ChatAnswerRead: {
+            /** Answer */
+            answer: string;
+            /**
+             * Brief Generated At
+             * Format: date-time
+             */
+            brief_generated_at: string;
+            /** Brief Version */
+            brief_version: string;
+            /** Disclaimer */
+            disclaimer: string;
+            /** Facts */
+            facts: string;
+            /** Model */
+            model: string;
+            /** Question */
+            question: string;
+            statement_scope: components["schemas"]["StatementScope"];
+            /** Symbol */
+            symbol: string;
+            /** Truncated */
+            truncated: boolean;
+            /** Unsupported Figures */
+            unsupported_figures: string[];
+        };
+        /**
+         * ChatDeltaEvent
+         * @description Text as the model writes it: its reasoning, or part of its answer.
+         */
+        ChatDeltaEvent: {
+            /** Text */
+            text: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "answer" | "thinking";
+        };
+        /**
+         * ChatDoneEvent
+         * @description The finished, checked answer; always the last line of a successful stream.
+         */
+        ChatDoneEvent: {
+            answer: components["schemas"]["ChatAnswerRead"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "done";
+        };
+        /**
+         * ChatErrorEvent
+         * @description The model failed after the stream started; the last line.
+         */
+        ChatErrorEvent: {
+            error: components["schemas"]["ErrorBody"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "error";
+        };
+        /**
+         * ChatEvent
+         * @description One line of the analyst's NDJSON stream.
+         */
+        ChatEvent: components["schemas"]["ChatDeltaEvent"] | components["schemas"]["ChatDoneEvent"] | components["schemas"]["ChatErrorEvent"];
+        /** ChatQuestion */
+        ChatQuestion: {
+            /** Question */
+            question: string;
+        };
         /**
          * CheckStatus
          * @description How a third-party figure compares with ours.
@@ -3238,6 +3336,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CalculationStatusRead"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    ask_api_v1_companies__symbol__chat_post: {
+        parameters: {
+            query?: {
+                scope?: components["schemas"]["StatementScope"] | null;
+            };
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatQuestion"];
+            };
+        };
+        responses: {
+            /** @description NDJSON: one ChatEvent per line, ending with a done or error event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatEvent"];
+                    "application/x-ndjson": unknown;
                 };
             };
             /** @description Not Found */

@@ -26,7 +26,7 @@ import { queryKeys, resolveCompany, useCompanies, usePrices } from "@/lib/querie
 /** Ask the analyst a follow-up, as if the user had typed it. */
 export type Ask = (text: string) => void;
 
-export const EXAMPLES = ["Analyze FFC", "Price of EFERT", "Value OGDC", "help"];
+export const EXAMPLES = ["Analyze FFC", "Price of EFERT", "Value OGDC", "What is FFC's outlook?", "help"];
 
 export function HelpReply({ onAsk }: { onAsk: Ask }) {
   return (
@@ -43,13 +43,17 @@ export function HelpReply({ onAsk }: { onAsk: Ask }) {
           <strong>Value OGDC</strong>: valuation multiples at the latest price, and your latest discounted cash flow
           and dividend discount run.
         </li>
+        <li>
+          <strong>What is FFC&apos;s outlook?</strong>: any other question goes to the AI analyst, a local model that
+          explains the company&apos;s brief. Figures it states that Finura does not hold are flagged.
+        </li>
       </ul>
       <p className="text-muted-foreground">
-        Use a PSX symbol or a registered company&apos;s full name. Written analysis and open questions need
-        the AI analyst, which is not built yet.
+        Use a PSX symbol or a registered company&apos;s full name. A question without one is about the company
+        discussed last.
       </p>
       <div className="flex flex-wrap gap-2">
-        {EXAMPLES.slice(0, 3).map((example) => (
+        {EXAMPLES.slice(0, 4).map((example) => (
           <Button key={example} variant="outline" size="sm" onClick={() => onAsk(example)}>
             {example}
           </Button>

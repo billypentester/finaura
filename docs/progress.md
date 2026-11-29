@@ -211,8 +211,9 @@ consolidated metric run now computes 93 values from these facts (38 before).
 ## Phase 7 (started early): web app connected to the backend (2026-10-30)
 
 Everything the backend does today is available in the web app (valuation
-and dividends since 2026-11-15 and 2026-11-29). The AI analyst and saved
-conversations are not, because they do not exist in the backend yet.
+and dividends since 2026-11-15 and 2026-11-29, the AI analyst since
+2026-11-29). Saved conversations are not, because they do not exist in the
+backend yet.
 
 - [x] ~~Sign-in with an API token~~ (removed 2026-11-14). A same-origin proxy (`/api/backend/*`) forwards to the API; the browser never calls the API directly
 - [x] Analyst view: `Analyze FFC`, `Price of EFERT`, `help`. Deterministic input parsing and exact company resolution (no guessing). Replies show the last final close (an intraday row is labelled), metrics from verified facts with their periods, and what evidence is missing
@@ -240,10 +241,27 @@ The owner decided Finura has no login: it is a single-user local tool.
 - [x] Contents and caveats documented in [source-policy.md](source-policy.md#owner-market-database-permitted-at-the-project-owners-direction-2026-11-14): dividends back to 2015 for all five companies, result, board-meeting and insider announcements from Feb 2026 with PSX PDF links, sectors, daily closes
 - [x] Read by step 3 to find results reports (2026-11-15) and by step 4 for dividend history (2026-11-15)
 
+## Reports from Sarmaaya's listing (2026-11-29)
+
+- [x] `reports discover|fetch --source sarmaaya --years 2025-2026` lists reports from Sarmaaya's report listing (quarterly and annual, with the PSX PDF link) and fetches them through the same pipeline as the market database's announcements (`reports/sarmaaya.py`). See [source-policy.md](source-policy.md#sarmaaya-report-listing-used-at-the-owners-direction-2026-11-29)
+- [x] Fetched 14 reports, mostly the 2025 quarters of all five companies. Verified facts went from 956 to 1,812, all approved automatically by corroboration (FFC 348 to 702, EFERT 254 to 425, MARI 84 to 259, OGDC 139 to 233, PPL 131 to 193)
+- [x] Fix: unit declarations printed with a typographic quote ("Rupees ‘000") were not recognised, so every value in FFC's 2025 quarterlies was blocked as `missing_unit`. Re-extracted, they gave 308 approved values
+- [ ] The listing has nothing before 2025, and full annual reports (FFC 608 pages, OGDC, MARI, PPL) are not read well. See [pending.md](pending.md#2-step-3-follow-ups-more-history-more-layouts)
+
+## Phase 5 (started): the AI analyst (2026-11-29)
+
+- [x] `llm/`: a provider-independent chat-model interface that streams reasoning and answer deltas, and an Ollama adapter (`FINURA_OLLAMA_BASE_URL`, `FINURA_OLLAMA_MODEL`, `FINURA_LLM_*`). Docker Compose points the API at the host's Ollama
+- [x] `chat/`: the fact sheet (the company brief as about 2,000 tokens of labelled text: price, valuation, metrics, key statement lines, dividends, caveats), a system prompt that allows only those figures and no buy, hold or sell wording, and a checker that lists every figure in the answer the sheet (or the question) does not support
+- [x] `POST /companies/{symbol}/chat` streams NDJSON (`thinking`, `answer`, then `done` with the checked answer and exactly what the model was given, or `error`). The brief is read before the model is called, so no database transaction stays open
+- [x] Web: anything typed that is not a command and reads as a question goes to the analyst, about the company it names or the one discussed last. The reply streams the reasoning and answer, then shows the figures Finura could not check, the model, and the fact sheet
+- [x] Tests with mocked models (labelled as mocked): adapter, checker, endpoint, streaming client, chat flows
+- [x] Live on this machine's CPU (no GPU), the same FFC question: `qwen3:4b` took 15 minutes (4 to read the prompt, 8 reasoning) and hit the 2,048-token limit; `hermes3:3b` took 2.5 minutes. Both used only figures from the sheet. hermes3 attached some to the wrong lines (on EFERT it called gross-profit growth "gross margin increased by 148.84%") and drifted outside the facts (fertilizer prices), which the figure checker cannot catch: it checks that a number exists, not what it is said to be. Through the web proxy, hermes3's EFERT answer streamed token by token in 44 seconds
+- [ ] Follow-ups that see earlier answers, tool calls, a saved report per company. See [pending.md](pending.md#6-phases-4-to-8)
+
 ## Phases 4 to 8
 
-Phases 4 to 6 (research orchestration, evidence-backed reports, the AI analyst)
-and 8 have not started. See [implementation-plan.md](implementation-plan.md).
+Phases 4, 6 and 8 have not started; Phase 5 has (above). See
+[implementation-plan.md](implementation-plan.md).
 
 ## Known limitations
 

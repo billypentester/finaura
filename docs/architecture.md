@@ -35,8 +35,10 @@ apps/web  (Next.js, port 3000) ──HTTP/JSON──▶  services/api  (FastAPI,
 | `valuation/` | Multiples at the latest final price (`engine.py`) and the owner-assumption models, discounted cash flow and dividend discount with scenarios and sensitivity (`intrinsic.py`), with stored, fingerprinted runs |
 | `dividends/` | Third-party dividend events and their quality checks, and the dividend analysis by fiscal year (`analysis.py`: matching to declared years, bonus restatement, payout, cover, yield) |
 | `briefs/` | The company brief: a read-only aggregate of statements, metrics, valuation, dividends, price and caveats in one fixed shape, for the analyst and the AI layer |
+| `llm/` | The provider-independent chat-model interface (`provider.py`: streamed reasoning and answer deltas) and the Ollama adapter |
+| `chat/` | The AI analyst: the fact sheet (the brief as compact text, `facts.py`), the unsupported-figure checker (`checker.py`) and the answer stream (`service.py`). The model explains figures; it never supplies them |
 | `ingestion/` | Content-addressed document storage, registration, ingestion jobs, candidate facts, cross-document conflict state, reviewer decisions, automatic approval by corroboration |
-| `reports/` | Finding results reports: read-only market-database adapter (announcements and PSX PDF links) and download, register and queue extraction |
+| `reports/` | Finding results reports: read-only market-database adapter and Sarmaaya's report listing (announcements and PSX PDF links), and download, register and queue extraction |
 | `main.py`, `cli.py` | App factory, and operational commands (`seed`, `openapi`, `ingest`, `candidates`, `recover-jobs`) |
 
 Conventions:
@@ -143,13 +145,13 @@ States: `queued`, `running`, `completed`, `completed_with_warnings`, `blocked`,
 | Path | Responsibility |
 |---|---|
 | `app/(workspace)/` | The workspace: sidebar layout, analyst (`page.tsx`), `companies/[symbol]`, `documents`, `documents/[id]`, `review/[jobId]`. Pages are thin; each renders one Client Component behind a `<Suspense>` boundary (Cache Components) |
-| `app/api/backend/[...path]/route.ts` | Backend-for-frontend proxy: forwards GET and POST to `FINURA_API_URL` + `/api/v1/...`, validates path segments, refuses cross-site writes (`Sec-Fetch-Site`), forwards only `accept`/`content-type` and returns only `content-type`/`x-request-id`/`retry-after`. Upstream failures become 502/504 without internal details |
-| `lib/api-client.ts` | Typed `apiGet`/`apiPost` against the same-origin proxy, with timeouts and a structured `ApiError` |
+| `app/api/backend/[...path]/route.ts` | Backend-for-frontend proxy: forwards GET and POST to `FINURA_API_URL` + `/api/v1/...`, validates path segments, refuses cross-site writes (`Sec-Fetch-Site`), forwards only `accept`/`content-type` and returns only `content-type`/`x-request-id`/`retry-after`. Upstream failures become 502/504 without internal details. Responses stream through (the analyst's answer), with a longer limit for the chat path |
+| `lib/api-client.ts` | Typed `apiGet`/`apiPost` against the same-origin proxy, with timeouts and a structured `ApiError`, and `apiPostStream` for NDJSON streams |
 | `lib/queries.ts` | TanStack Query hooks and keys for every API resource (keys are grouped by company, document and job so mutations invalidate what they change). Running extractions are polled |
 | `lib/format.ts` | Exact formatting of the API's decimal strings (decimal-point shifts on strings, `Intl.NumberFormat` on numeric strings; no float arithmetic) |
-| `lib/intent.ts` | Deterministic parsing of analyst input (analyze, prices, help). Company text goes to `/companies/resolve`, which never guesses |
+| `lib/intent.ts` | Deterministic parsing of analyst input (analyze, prices, valuation, help, and questions for the AI analyst). Company text goes to `/companies/resolve`, which never guesses |
 | `lib/analysis.ts` | Pure selection helpers: latest final price, headline metric per key, preferred statement scope |
-| `components/analyst/` | The chat: messages kept in the tab, replies built from API data. An analysis reuses the stored calculation run and recalculates only when verified facts changed |
+| `components/analyst/` | The chat: messages kept in the tab, replies built from API data. An analysis reuses the stored calculation run and recalculates only when verified facts changed. Questions stream the AI analyst's reasoning and answer, then show the figures it could not check and what the model was given |
 | `components/company/` | Snapshot and key financials, report tabs, standard-template statement tables (annual or quarterly; verified facts, third-party fallbacks marked) with provenance, metric table by fiscal period, SVG price chart, recalculate and refresh actions |
 | `components/documents/`, `components/review/` | Document list, upload, detail with jobs and page viewer; candidate review and batch preview/apply |
 | `components/ui/` | shadcn/ui-style primitives (Base UI) |

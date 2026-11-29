@@ -33,6 +33,14 @@ services:
       # The owner's market database (finding results reports); optional.
       FINURA_MARKET_DATABASE_URL: ${FINURA_MARKET_DATABASE_URL:-}
       FINURA_MARKET_DATABASE_CA: /app/certs/market-ca.pem
+      # The AI analyst: Ollama on the host (Docker Desktop forwards host.docker.internal
+      # to WSL's localhost).
+      FINURA_OLLAMA_BASE_URL: http://host.docker.internal:11434
+      FINURA_OLLAMA_MODEL: ${FINURA_OLLAMA_MODEL:-qwen3:4b}
+      FINURA_LLM_TIMEOUT_SECONDS: ${FINURA_LLM_TIMEOUT_SECONDS:-270}
+      FINURA_LLM_MAX_TOKENS: ${FINURA_LLM_MAX_TOKENS:-2048}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - document-storage:/app/storage
       # storage/certs is git-ignored and not in the image; without a CA the API says so.

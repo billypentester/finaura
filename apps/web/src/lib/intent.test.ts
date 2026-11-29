@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseIntent } from "./intent";
+import { MAX_QUESTION_LENGTH, mentionedCompany, parseIntent } from "./intent";
 
 describe("parseIntent", () => {
   it.each([
@@ -34,6 +34,23 @@ describe("parseIntent", () => {
     expect(parseIntent(input)).toEqual({ kind: "valuation", company });
   });
 
+  it.each([
+    "What is FFC's outlook?",
+    "Is OGDC undervalued?",
+    "how are EFERT's margins trending",
+    "FFC dividends",
+    "show me the future performance of PPL",
+    "Compare the profit of FFC with EFERT",
+    "What is the price of EFERT?",
+  ])("reads %j as a question for the AI analyst", (input) => {
+    expect(parseIntent(input)).toEqual({ kind: "question", text: input });
+  });
+
+  it("keeps a question within the API's limit", () => {
+    const parsed = parseIntent(`why ${"x ".repeat(400)}`);
+    expect(parsed.kind === "question" && parsed.text.length).toBe(MAX_QUESTION_LENGTH);
+  });
+
   it("recognises help and empty input", () => {
     expect(parseIntent("help")).toEqual({ kind: "help" });
     expect(parseIntent("   ")).toEqual({ kind: "empty" });
@@ -43,5 +60,23 @@ describe("parseIntent", () => {
   it("keeps the company text within the resolver's limit", () => {
     const parsed = parseIntent(`analyze ${"x".repeat(300)}`);
     expect(parsed.kind === "analyze" && parsed.company.length).toBe(100);
+  });
+});
+
+describe("mentionedCompany", () => {
+  const companies = [
+    { symbol: "FFC", name: "Fauji Fertilizer Company Limited" },
+    { symbol: "EFERT", name: "Engro Fertilizers Limited" },
+  ];
+
+  it("finds a company by symbol, in any case, or by full name", () => {
+    expect(mentionedCompany("What is ffc's outlook?", companies)).toBe("FFC");
+    expect(mentionedCompany("Is Engro Fertilizers Limited cheap?", companies)).toBe("EFERT");
+  });
+
+  it("does not guess when none or several are named", () => {
+    expect(mentionedCompany("What is the outlook?", companies)).toBeNull();
+    expect(mentionedCompany("Compare FFC with EFERT", companies)).toBeNull();
+    expect(mentionedCompany("Is FFCL cheap?", companies)).toBeNull();
   });
 });

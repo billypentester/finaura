@@ -67,7 +67,8 @@ function buildUrl(path: string, params: ApiRequestOptions["params"]): string {
   return `${API_PROXY_PATH}${path}${search}`;
 }
 
-async function request<T>(method: "GET" | "POST", path: string, options: ApiSendOptions): Promise<T> {
+/** Send a request and return the response once it is known to have succeeded. */
+async function send(method: "GET" | "POST", path: string, options: ApiSendOptions): Promise<Response> {
   const timeout = AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
   const headers: Record<string, string> = { Accept: "application/json" };
@@ -83,16 +84,11 @@ async function request<T>(method: "GET" | "POST", path: string, options: ApiSend
   try {
     response = await fetch(buildUrl(path, options.params), { method, headers, body, signal });
   } catch (cause) {
-    const timedOut = cause instanceof DOMException && cause.name === "TimeoutError";
-    throw new ApiError(
-      timedOut ? "The Finura API did not respond in time." : NETWORK_ERROR_MESSAGE,
-      timedOut ? "timeout" : "network_error",
-      null,
-    );
+    throw networkError(cause);
   }
 
-  const parsed = await readJson(response);
   if (!response.ok) {
+    const parsed = await readJson(response);
     if (isErrorResponse(parsed)) {
       throw new ApiError(
         parsed.error.message,
@@ -107,6 +103,21 @@ async function request<T>(method: "GET" | "POST", path: string, options: ApiSend
       response.status,
     );
   }
+  return response;
+}
+
+function networkError(cause: unknown): ApiError {
+  const timedOut = cause instanceof DOMException && cause.name === "TimeoutError";
+  return new ApiError(
+    timedOut ? "The Finura API did not respond in time." : NETWORK_ERROR_MESSAGE,
+    timedOut ? "timeout" : "network_error",
+    null,
+  );
+}
+
+async function request<T>(method: "GET" | "POST", path: string, options: ApiSendOptions): Promise<T> {
+  const response = await send(method, path, options);
+  const parsed = await readJson(response);
   if (parsed === undefined) {
     throw new ApiError("The Finura API returned an invalid response.", "invalid_response", response.status);
   }
@@ -122,4 +133,43 @@ export function apiGet<T>(path: string, options: ApiRequestOptions = {}): Promis
 /** POST to the API. `path` is relative to /api/v1. */
 export function apiPost<T>(path: string, options: ApiSendOptions = {}): Promise<T> {
   return request<T>("POST", path, options);
+}
+
+function parseLine<T>(line: string, status: number): T {
+  try {
+    // Trusted to match T, as in `request`.
+    return JSON.parse(line) as T;
+  } catch {
+    throw new ApiError("The Finura API returned an invalid response.", "invalid_response", status);
+  }
+}
+
+/**
+ * POST to an API endpoint that streams NDJSON, yielding each line's object as
+ * it arrives. `timeoutMs` limits the whole stream.
+ */
+export async function* apiPostStream<T>(path: string, options: ApiSendOptions = {}): AsyncGenerator<T> {
+  const response = await send("POST", path, options);
+  if (!response.body) {
+    throw new ApiError("The Finura API returned an invalid response.", "invalid_response", response.status);
+  }
+  // Aborting `signal` (or the timeout) cancels the response, ending the loop below.
+  const lines = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let pending = "";
+  try {
+    for (;;) {
+      const { done, value } = await lines.read();
+      pending += value ?? "";
+      const complete = done ? [pending] : pending.split("\n");
+      pending = done ? "" : (complete.pop() ?? "");
+      for (const line of complete) {
+        if (line.trim()) yield parseLine<T>(line, response.status);
+      }
+      if (done) return;
+    }
+  } catch (cause) {
+    throw cause instanceof ApiError ? cause : networkError(cause);
+  } finally {
+    lines.releaseLock();
+  }
 }

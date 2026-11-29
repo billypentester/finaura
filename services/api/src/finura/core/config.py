@@ -98,6 +98,18 @@ class Settings(BaseSettings):
     psx_documents_url_prefix: str = "https://dps.psx.com.pk/download/document/"
     report_download_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
 
+    # The AI analyst (chat/, llm/ollama.py): a local Ollama model explains the brief.
+    # Answers are streamed. The timeout is the longest wait for the model's next
+    # chunk (longest while it reads the prompt); it stays under the 300 seconds
+    # Node's fetch waits between chunks in the web proxy.
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_model: str = "qwen3:4b"
+    llm_timeout_seconds: float = Field(default=270.0, gt=0, le=280)
+    llm_context_tokens: int = Field(default=8192, ge=2048, le=131_072)
+    llm_max_tokens: int = Field(
+        default=2048, ge=128, le=16_384, description="including any reasoning before the answer"
+    )
+
     @property
     def is_production(self) -> bool:
         return self.environment is Environment.PRODUCTION

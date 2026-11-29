@@ -19,8 +19,11 @@ open. Each company page has valuation multiples (P/E, price to book, EV /
 EBITDA, dividend yield), discounted cash flow and dividend discount values with
 your own assumptions (bear, base and bull, with sensitivity tables), and a
 dividend analysis by fiscal year (payout, cover, yield, restated for bonus
-issues); `Value FFC` in the analyst summarises the valuation. The AI analyst
-(written analysis and follow-up questions) is **not built yet**. See
+issues); `Value FFC` in the analyst summarises the valuation. Any other
+question (`What is FFC's outlook?`) goes to the AI analyst: a local Ollama
+model that explains the company's brief, streamed as it writes, with every
+figure it states checked against Finura's data. It is slow on a CPU (minutes
+per answer) and does not yet remember earlier questions. See
 [docs/progress.md](docs/progress.md).
 
 ## Documentation
@@ -83,7 +86,7 @@ recorded as `api:<FINURA_OPERATOR_NAME>`.
 
 | Page | What it does |
 |---|---|
-| `/` Analyst | Type `Analyze FFC`, `Price of EFERT`, `Value OGDC` or `help`. Answers are built from verified facts, stored prices and deterministic calculations; values that use a third-party figure are marked provisional (†). Unknown names are never guessed. The conversation lives only in the browser tab |
+| `/` Analyst | Type `Analyze FFC`, `Price of EFERT`, `Value OGDC` or `help`. Answers are built from verified facts, stored prices and deterministic calculations; values that use a third-party figure are marked provisional (†). Unknown names are never guessed. Questions (`Is OGDC undervalued?`) go to the AI analyst (Ollama; `FINURA_OLLAMA_MODEL`), which answers from the brief and flags figures Finura does not hold. The conversation lives only in the browser tab |
 | `/companies/{symbol}` | Report tabs: Overview, Financials (verified facts by statement and period; select a value for its source page), Metrics (formulas, inputs, blocked reasons; Recalculate), Valuation (multiples at the latest final price; Value at the latest price; discounted cash flow and dividend discount with your assumptions, scenarios and sensitivity), Prices (chart, history; Refresh prices), Dividends (analysis by fiscal year: payout, cover, yield, consistency; third-party history with quality flags; Refresh dividends), Evidence (documents, price source, calculation fingerprint) |
 | `/documents` | Registered reports; upload a PDF |
 | `/documents/{id}` | Provenance, extraction jobs (live status, reconciliation checks), start or repeat extraction, page text viewer |
@@ -166,6 +169,7 @@ uv run --env-file ../../.env alembic upgrade head
 | GET | `/api/v1/companies/{symbol}/dividends/analysis?scope=` | Dividends per fiscal year (matched to the year declared for, restated for bonus issues) with payout and cover against the scope's EPS, yield, and consistency; third-party, so provisional |
 | POST | `/api/v1/companies/{symbol}/dividends/refresh` | Read dividends from the market database and store new ones (stored ones are never overwritten) |
 | GET | `/api/v1/companies/{symbol}/brief?scope=` | The company brief: statements, latest metrics, valuation (multiples and the latest model run), dividends and their analysis, price and caveats in one fixed shape, each figure marked verified or third-party (reads only; scope defaults to the one with more verified facts) |
+| POST | `/api/v1/companies/{symbol}/chat?scope=` | The AI analyst: `{"question": ...}` answered from the brief, streamed as NDJSON (reasoning, answer, then the checked answer with unsupported figures, or an error) |
 
 Errors use one shape: `{"error": {"code", "message", "request_id"}}`.
 

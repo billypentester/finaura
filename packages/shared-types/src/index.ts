@@ -97,3 +97,7 @@ export type CompanyBrief = Schemas["CompanyBriefRead"];
 export type BriefStatement = Schemas["BriefStatement"];
 export type BriefValue = Schemas["BriefValue"];
 export type BriefCaveat = Schemas["BriefCaveat"];
+
+export type ChatQuestion = Schemas["ChatQuestion"];
+export type ChatAnswer = Schemas["ChatAnswerRead"];
+export type ChatEvent = Schemas["ChatEvent"];

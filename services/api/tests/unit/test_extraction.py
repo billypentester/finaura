@@ -8,7 +8,12 @@ import pytest
 
 from finura.extraction.isolation import run_isolated
 from finura.extraction.pdf import count_pages, extract_document
-from finura.extraction.statements import classify_heading, detect_scope
+from finura.extraction.statements import (
+    classify_heading,
+    detect_scope,
+    find_unit_declaration,
+    without_unit_declarations,
+)
 from finura.extraction.types import (
     ExtractedDocument,
     ExtractionFailure,
@@ -302,3 +307,19 @@ def test_unexpected_errors_do_not_leak_details() -> None:
         )
     assert raised.value.code == "extraction_error"
     assert "secret" not in raised.value.message
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        "Un-audited September 30, 2025 (Rupees '000)",
+        "Un-audited September 30, 2025 (Rupees \u2018000)",  # typographic quotes
+        "Audited December 31, 2024 (Rupees \u2019000)",
+        "(Amounts in \u2018000)",
+    ],
+)
+def test_unit_declarations_with_any_quote_state_the_scale(header: str) -> None:
+    declaration = find_unit_declaration([header])
+    assert declaration is not None
+    assert declaration.endswith("000)")
+    assert "000" not in without_unit_declarations(header)

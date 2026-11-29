@@ -4,6 +4,7 @@ from finura.api.errors import ErrorResponse
 from finura.api.v1 import (
     briefs,
     calculations,
+    chat,
     companies,
     dividends,
     documents,
@@ -37,3 +38,4 @@ api_router.include_router(dividends.router)
 api_router.include_router(observations.router)
 api_router.include_router(reports.router)
 api_router.include_router(briefs.router)
+api_router.include_router(chat.router)

@@ -32,14 +32,16 @@ _PERIOD_PHRASE = re.compile(r"\b(?:ended|as at|as on|for the)\b")
 _UNCONSOLIDATED = re.compile(r"\b(?:unconsolidated|un-consolidated|standalone|separate)\b")
 _CONSOLIDATED = re.compile(r"(?<!un)(?<!un-)\bconsolidated\b")
 
+# PDFs print "'000" with a straight quote, a typographic one (U+2018, U+2019) or a backtick.
+_QUOTE = "['\u2018\u2019`]"
 _UNIT_DECLARATION = re.compile(
     r"\(?\s*(?:amounts?\s+in\s+)?\b(?:rupees|rs|pkr)\b\.?\s*(?:in\s*)?"
-    r"(?:'?\s*000'?|thousands?|millions?|mn|billions?)?\s*\)?"
+    rf"(?:{_QUOTE}?\s*000{_QUOTE}?|thousands?|millions?|mn|billions?)?\s*\)?"
     # A scale without a currency: "(Amounts in thousand)".
-    r"|\(?\s*\bamounts?\s+in\s+(?:'?\s*000'?|thousands?|millions?|billions?)\b\)?",
+    rf"|\(?\s*\bamounts?\s+in\s+(?:{_QUOTE}?\s*000{_QUOTE}?|thousands?|millions?|billions?)\b\)?",
     re.IGNORECASE,
 )
-_SCALED_UNIT = re.compile(r"'?\s*000|thousand|million|\bmn\b|billion", re.IGNORECASE)
+_SCALED_UNIT = re.compile(r"000|thousand|million|\bmn\b|billion", re.IGNORECASE)
 
 
 def classify_heading(line: str) -> StatementType | None:

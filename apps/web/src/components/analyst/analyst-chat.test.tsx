@@ -1,5 +1,5 @@
-import type { ValuationRun } from "@finura/shared-types";
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import type { ChatAnswer, ChatEvent, ValuationRun } from "@finura/shared-types";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { routeFetch } from "@/test/fetch-router";
@@ -11,6 +11,12 @@ import { AnalystChat } from "./analyst-chat";
 function ask(text: string) {
   fireEvent.change(screen.getByLabelText("Ask the analyst"), { target: { value: text } });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
+}
+
+/** A streamed NDJSON response, as the AI analyst sends it. */
+function ndjson(events: ChatEvent[]): Response {
+  const body = events.map((event) => JSON.stringify(event)).join("\n") + "\n";
+  return new Response(body, { headers: { "Content-Type": "application/x-ndjson" } });
 }
 
 const resolved = () => ({ query: "FFC", status: "resolved", match_type: "symbol", company: FFC, candidates: [] });
@@ -167,5 +173,81 @@ describe("AnalystChat", () => {
 
     expect(await screen.findByText("The analysis could not be completed")).toBeDefined();
     expect(screen.getByText("Request req-1")).toBeDefined();
+  });
+
+  it("sends questions to the AI analyst, about the company named or discussed last", async () => {
+    const answer = (question: string): ChatAnswer => ({
+      symbol: "FFC",
+      statement_scope: "consolidated",
+      question,
+      answer: "Revenue was PKR 483,807.6m in FY2025 [3p]; it grew 17.64%.",
+      model: "ollama/qwen3:4b",
+      truncated: false,
+      unsupported_figures: ["17.64"],
+      brief_version: "brief-0.2.0",
+      brief_generated_at: "2026-11-29T10:00:00Z",
+      facts: "Revenue: FY2025 483,807.6 [3p]",
+      disclaimer: "Research data, not investment advice.",
+    });
+    const calls = routeFetch({
+      "GET /companies": () => ({ items: [FFC], total: 1, limit: 100, offset: 0 }),
+      "GET /companies/resolve": resolved,
+      "POST /companies/FFC/chat": (_, init) =>
+        ndjson([
+          { type: "thinking", text: "The facts give revenue." },
+          { type: "answer", text: "Revenue was PKR 483,807.6m in FY2025 [3p]; " },
+          { type: "answer", text: "it grew 17.64%." },
+          { type: "done", answer: answer(JSON.parse(String(init?.body)).question) },
+        ]),
+    });
+    window.HTMLElement.prototype.scrollIntoView = vi.fn();
+
+    renderWithQueryClient(<AnalystChat />);
+    await waitFor(() => expect(calls.some((c) => c.url.pathname.endsWith("/companies"))).toBe(true));
+    ask("What is ffc's outlook?");
+
+    expect(await screen.findByText("Figures Finura could not check")).toBeDefined();
+    expect(screen.getByText(/it grew 17\.64%/)).toBeDefined();
+    expect(screen.getByText("Reasoning (4 words)")).toBeDefined();
+    expect(screen.getByText(/Written by ollama\/qwen3:4b from FFC's consolidated brief/)).toBeDefined();
+
+    ask("And what are the risks?");
+    await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(2));
+    const bodies = calls.filter((c) => c.method === "POST").map((c) => JSON.parse(String(c.init?.body)));
+    expect(bodies).toEqual([{ question: "What is ffc's outlook?" }, { question: "And what are the risks?" }]);
+  });
+
+  it("shows what the analyst wrote before it failed, and why", async () => {
+    const calls = routeFetch({
+      "GET /companies": () => ({ items: [FFC], total: 1, limit: 100, offset: 0 }),
+      "GET /companies/resolve": resolved,
+      "POST /companies/FFC/chat": () =>
+        ndjson([
+          { type: "answer", text: "Revenue was" },
+          { type: "error", error: { code: "llm_unavailable", message: "Ollama (qwen3:4b) did not respond in time", request_id: "req-9" } },
+        ]),
+    });
+    window.HTMLElement.prototype.scrollIntoView = vi.fn();
+
+    renderWithQueryClient(<AnalystChat />);
+    await waitFor(() => expect(calls.some((c) => c.url.pathname.endsWith("/companies"))).toBe(true));
+    ask("What is the outlook for FFC?");
+
+    expect(await screen.findByText("The analyst could not answer")).toBeDefined();
+    expect(screen.getByText("Ollama (qwen3:4b) did not respond in time")).toBeDefined();
+    expect(screen.getByText("Revenue was")).toBeDefined();
+  });
+
+  it("asks which company a question is about when none is known", async () => {
+    const calls = routeFetch({ "GET /companies": () => ({ items: [FFC], total: 1, limit: 100, offset: 0 }) });
+    window.HTMLElement.prototype.scrollIntoView = vi.fn();
+
+    renderWithQueryClient(<AnalystChat />);
+    ask("What are the risks?");
+
+    expect(await screen.findByText(/Which company is this about/)).toBeDefined();
+    fireEvent.click(await screen.findByRole("button", { name: "FFC" }));
+    expect(screen.getByText("What are the risks? (FFC)")).toBeDefined();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
   });
 });

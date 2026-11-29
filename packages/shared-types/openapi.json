@@ -1933,6 +1933,172 @@
         "title": "CaveatCode",
         "type": "string"
       },
+      "ChatAnswerRead": {
+        "properties": {
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          },
+          "brief_generated_at": {
+            "format": "date-time",
+            "title": "Brief Generated At",
+            "type": "string"
+          },
+          "brief_version": {
+            "title": "Brief Version",
+            "type": "string"
+          },
+          "disclaimer": {
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "facts": {
+            "title": "Facts",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "statement_scope": {
+            "$ref": "#/components/schemas/StatementScope"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          },
+          "unsupported_figures": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unsupported Figures",
+            "type": "array"
+          }
+        },
+        "required": [
+          "symbol",
+          "statement_scope",
+          "question",
+          "answer",
+          "model",
+          "truncated",
+          "unsupported_figures",
+          "brief_version",
+          "brief_generated_at",
+          "facts",
+          "disclaimer"
+        ],
+        "title": "ChatAnswerRead",
+        "type": "object"
+      },
+      "ChatDeltaEvent": {
+        "description": "Text as the model writes it: its reasoning, or part of its answer.",
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "thinking",
+              "answer"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "text"
+        ],
+        "title": "ChatDeltaEvent",
+        "type": "object"
+      },
+      "ChatDoneEvent": {
+        "description": "The finished, checked answer; always the last line of a successful stream.",
+        "properties": {
+          "answer": {
+            "$ref": "#/components/schemas/ChatAnswerRead"
+          },
+          "type": {
+            "const": "done",
+            "default": "done",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "answer"
+        ],
+        "title": "ChatDoneEvent",
+        "type": "object"
+      },
+      "ChatErrorEvent": {
+        "description": "The model failed after the stream started; the last line.",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          },
+          "type": {
+            "const": "error",
+            "default": "error",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "ChatErrorEvent",
+        "type": "object"
+      },
+      "ChatEvent": {
+        "description": "One line of the analyst's NDJSON stream.",
+        "discriminator": {
+          "mapping": {
+            "answer": "#/components/schemas/ChatDeltaEvent",
+            "done": "#/components/schemas/ChatDoneEvent",
+            "error": "#/components/schemas/ChatErrorEvent",
+            "thinking": "#/components/schemas/ChatDeltaEvent"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ChatDeltaEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ChatDoneEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ChatErrorEvent"
+          }
+        ],
+        "title": "ChatEvent"
+      },
+      "ChatQuestion": {
+        "properties": {
+          "question": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "ChatQuestion",
+        "type": "object"
+      },
       "CheckStatus": {
         "description": "How a third-party figure compares with ours.",
         "enum": [
@@ -6717,6 +6883,86 @@
         "summary": "Latest Calculation Run",
         "tags": [
           "calculations"
+        ]
+      }
+    },
+    "/api/v1/companies/{symbol}/chat": {
+      "post": {
+        "description": "Answer a question from the company brief, streamed as it is written.\n\nThe last line is the checked answer, with the figures Finura could not find\nin its data, or an error (``llm_unavailable`` when the model cannot be\nreached or stalls; see ``FINURA_OLLAMA_*`` and ``FINURA_LLM_*``).",
+        "operationId": "ask_api_v1_companies__symbol__chat_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "title": "Symbol",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/StatementScope"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scope"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatQuestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatEvent"
+                }
+              },
+              "application/x-ndjson": {}
+            },
+            "description": "NDJSON: one ChatEvent per line, ending with a done or error event."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Ask",
+        "tags": [
+          "chat"
         ]
       }
     },

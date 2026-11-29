@@ -135,7 +135,13 @@ no official figure exists, labelled as third-party data.
 
 #### Sarmaaya stocks list and results announcements (assessed, not integrated)
 - `https://beta-restapi.sarmaaya.pk/api/stocks` lists 511 PSX symbols with ISIN and Shariah status; `/api/announcements/result-announcements?from=&to=` lists results announcements with links to the official PDFs on `dps.psx.com.pk`.
-- The PSX PDF for FFC's 9M 2026 results is byte-identical to the report the owner supplied, so it is the same evidence, not a second source. Finura now retrieves these PDFs, with the links taken from the owner's market database rather than this API (see `psx_announcements` below).
+- The PSX PDF for FFC's 9M 2026 results is byte-identical to the report the owner supplied, so it is the same evidence, not a second source. Finura now retrieves these PDFs, with the links taken from the owner's market database or Sarmaaya's report listing (below; see `psx_announcements`).
+
+#### Sarmaaya report listing (used at the owner's direction, 2026-11-29)
+- `https://beta-restapi.sarmaaya.pk/api/stocks/reports/{SYMBOL}?year={year}` lists a company's quarterly (`QTR`) and annual (`ANN`) reports for the periods ending in that year, each with a link to the PSX PDF. The owner named it as the source for annual reports and earlier quarters.
+- Only the listing is used: which reports exist, their period end and posting date, and the PSX link. The PDFs are downloaded from `dps.psx.com.pk` as for `psx_announcements`. Sarmaaya's `summary` field (its own model's reading of the directors' report) is not stored or used.
+- Same API host as `sarmaaya_price_history`; read only on request (`finura.cli reports discover|fetch --source sarmaaya --years ...`), one request per year.
+- On 2026-11-29 it listed reports from 2025 onwards only (2022 to 2024 came back empty) and was intermittently unreachable.
 
 ### Owner market database (permitted at the project owner's direction, 2026-11-14)
 

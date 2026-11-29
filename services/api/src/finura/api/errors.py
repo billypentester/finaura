@@ -46,14 +46,14 @@ class ErrorResponse(BaseModel):
     error: ErrorBody
 
 
-def _request_id(request: Request) -> str | None:
+def request_id(request: Request) -> str | None:
     value = getattr(request.state, "request_id", None)
     return value if isinstance(value, str) else None
 
 
 def _respond(request: Request, status_code: int, code: str, message: str) -> JSONResponse:
     body = ErrorResponse(
-        error=ErrorBody(code=code, message=message, request_id=_request_id(request))
+        error=ErrorBody(code=code, message=message, request_id=request_id(request))
     )
     return JSONResponse(status_code=status_code, content=body.model_dump())
 
@@ -91,7 +91,7 @@ def register_error_handlers(app: FastAPI) -> None:
         )
         logger.info(
             "domain error",
-            extra={"code": exc.code, "context": exc.context, "request_id": _request_id(request)},
+            extra={"code": exc.code, "context": exc.context, "request_id": request_id(request)},
         )
         if status_code == status.HTTP_500_INTERNAL_SERVER_ERROR:
             # Unmapped errors may carry internal detail; upstream (502) messages are safe.
@@ -100,9 +100,7 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
-        logger.exception(
-            "unhandled error", extra={"request_id": _request_id(request)}, exc_info=exc
-        )
+        logger.exception("unhandled error", extra={"request_id": request_id(request)}, exc_info=exc)
         return _respond(
             request,
             status.HTTP_500_INTERNAL_SERVER_ERROR,

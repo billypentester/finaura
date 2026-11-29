@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, apiGet, apiPost } from "./api-client";
+import { ApiError, apiGet, apiPost, apiPostStream } from "./api-client";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -125,5 +125,59 @@ describe("query parameters and bodies", () => {
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
     expect(init.body).toBe(form);
     expect(init.headers).toEqual({ Accept: "application/json" });
+  });
+});
+
+/** A response whose body arrives in the given pieces. */
+function streamed(...pieces: string[]): Response {
+  const encoder = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const piece of pieces) controller.enqueue(encoder.encode(piece));
+      controller.close();
+    },
+  });
+  return new Response(body, { headers: { "Content-Type": "application/x-ndjson" } });
+}
+
+async function collect<T>(stream: AsyncGenerator<T>): Promise<T[]> {
+  const found: T[] = [];
+  for await (const item of stream) found.push(item);
+  return found;
+}
+
+describe("apiPostStream", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("yields each line as it arrives, whatever the chunking", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(streamed('{"n":1}\n{"n"', ":2}\n\n", '{"n":3}'));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(collect(apiPostStream("/companies/FFC/chat", { body: { question: "?" } }))).resolves.toEqual([
+      { n: 1 },
+      { n: 2 },
+      { n: 3 },
+    ]);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/backend/companies/FFC/chat",
+      expect.objectContaining({ method: "POST", body: '{"question":"?"}' }),
+    );
+  });
+
+  it("surfaces an error response before the stream starts", async () => {
+    const body = { error: { code: "not_found", message: "no company 'NOPE'", request_id: "req-1" } };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(body, 404)));
+
+    const error = await captureError(collect(apiPostStream("/companies/NOPE/chat")));
+    expect([error.code, error.status, error.message]).toEqual(["not_found", 404, "no company 'NOPE'"]);
+  });
+
+  it("rejects a line that is not JSON", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(streamed('{"n":1}\n<html>\n')));
+
+    const error = await captureError(collect(apiPostStream("/companies/FFC/chat")));
+    expect(error.code).toBe("invalid_response");
   });
 });

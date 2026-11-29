@@ -5,6 +5,11 @@ const backendUrl = (process.env.FINURA_API_URL ?? "http://localhost:8000").repla
 
 // Long enough for a price refresh (the API retries the price source) and PDF uploads.
 const UPSTREAM_TIMEOUT_MS = 120_000;
+// The AI analyst streams an answer that can take minutes on a CPU; this limits
+// the whole stream. Between chunks, Node's fetch waits at most 300 seconds, and
+// the API gives up sooner (FINURA_LLM_TIMEOUT_SECONDS, at most 280).
+const CHAT_TIMEOUT_MS = 30 * 60_000;
+const CHAT_PATH = /^\/api\/v1\/companies\/[^/]+\/chat$/;
 const SEGMENT = /^[A-Za-z0-9._-]+$/;
 const REQUEST_HEADERS = ["accept", "content-type"] as const;
 const RESPONSE_HEADERS = ["content-type", "x-request-id", "retry-after"] as const;
@@ -47,7 +52,10 @@ async function forward(request: NextRequest, ctx: RouteContext<"/api/backend/[..
     duplex: "half",
     cache: "no-store",
     redirect: "manual",
-    signal: AbortSignal.any([request.signal, AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)]),
+    signal: AbortSignal.any([
+      request.signal,
+      AbortSignal.timeout(CHAT_PATH.test(path) ? CHAT_TIMEOUT_MS : UPSTREAM_TIMEOUT_MS),
+    ]),
   };
 
   let upstream: Response;
