@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-11-29.
+Last updated: 2026-12-05.
 
 What is left, in the recommended order, is in [pending.md](pending.md).
 
@@ -80,13 +80,13 @@ No candidate has been approved yet.
 - [x] Valuation runs (`valuation/`, `val-0.1.0`): P/E on trailing twelve months and on the last fiscal year, price to book, market capitalisation and trailing dividend yield at the latest final price, with every input traced to a fact, vendor figure, dividend or the price. EV/EBITDA is blocked (depreciation and amortisation aren't extracted). Rules in [calculations.md](calculations.md#valuation-multiples-3b-first-part)
 - [x] Face value on companies (PKR 10 for all five, from the PSX company pages); shares in issue = share capital / face value
 - [x] CLI `finura.cli valuation --company X --scope S`, API `POST /companies/{symbol}/valuation-runs` and `GET .../valuation-runs/latest`, and a Valuation tab on the company page (provisional values marked †)
-- [x] Prices stored for OGDC, MARI and PPL (248 days each); runs stored for all five companies in both scopes. FFC consolidated at PKR 569.12 (13 Nov 2026): trailing P/E 9.54× (provisional: FY2025 EPS is tickeranalysts'), price to book 2.97× and market capitalisation PKR 819.0bn from verified facts, dividend yield 8.79% (provisional)
+- [x] Prices stored for OGDC, MARI and PPL (248 days each); runs stored for all five companies in both scopes. FFC consolidated at PKR 569.12 (13 Nov 2026): trailing P/E 9.54× (provisional: FY2025 EPS is tickeranalysts'), price to book 2.97× and market capitalisation PKR 819.0bn from verified facts, dividend yield 8.79% (provisional). (2026-12-05: tickeranalysts has been retired and its figures deleted; see [Third-party sources changed](#third-party-sources-changed-2026-12-05))
 - [x] Tests: 586 backend, 75 frontend
 - [x] EV / EBITDA on the last fiscal year (`val-0.2.0`): scstrade's depreciation and amortisation are mapped (provisional). Annual inputs come from the last fiscal year only; an older year never stands in (the first val-0.2.0 runs used FFC's FY2022 and were replaced the same day). On 2026-11-29 it is blocked for all five: FFC's FY2025 profit before tax (vendors disagree), EFERT's and PPL's standalone share capital (not verified), and the oil and gas companies' borrowings (see [pending.md](pending.md))
 - [x] Valuation models (`valuation/intrinsic.py`, `model-0.1.0`, 2026-11-29): discounted cash flow on the last fiscal year's free cash flow and dividend discount on trailing EPS × payout (owner decisions, 2026-11-29), two-stage, in bear, base and bull scenarios with the owner's assumptions stored per run, and sensitivity tables (cost of equity × terminal growth). Rules in [calculations.md](calculations.md#valuation-models-3b-second-part)
 - [x] `valuation_model_runs` table (migration `f221a2c01377`), API `POST /companies/{symbol}/valuation-model-runs` and `GET .../latest`, CLI `finura.cli valuation-models --assumptions FILE`, and a form and results in the Valuation tab (prefilled from the latest run)
 - [x] Analyst: `Value FFC` (also "valuation of", "fair value for") values the company at the latest price and reports the owner's latest model run; the analysis reply links to it. The company brief (`brief-0.2.0`) carries the latest model run, with its assumptions, and the dividend analysis
-- [x] No model run is stored on the development data: the assumptions are the owner's to enter
+- [x] No model run is stored on the development data: the assumptions are the owner's to enter. (Superseded 2026-11-30: the owner chose market-based defaults, and seven runs were stored with them; see [Phase 5](#phase-5-started-the-ai-analyst-2026-11-29))
 
 ### 3c. Dividend analysis (complete, 2026-11-29)
 
@@ -116,6 +116,7 @@ No candidate has been approved yet.
 - [x] API `GET/POST /companies/{symbol}/observations[/refresh]`, CLI `finura.cli observations --symbol X [--source] [--save]`
 - [x] psxterminal stored for all five companies (722 values). tickeranalysts could not be reached from the development sandbox at the time; a dry run on a saved FFC page gave 42 agreements and 11 explained differences (equity definition, levies grouping, restated EPS)
 - [x] Tests: 452 backend, 68 frontend
+- [x] Superseded 2026-12-05: tickeranalysts was reached again and stored for the other four companies, then both tickeranalysts and psxterminal were retired at the owner's direction and their figures deleted. See [Third-party sources changed](#third-party-sources-changed-2026-12-05)
 - [x] Step 2: automatic approval by corroboration (2026-11-14, see [below](#step-2-automatic-approval-by-corroboration-complete-2026-11-14))
 - [x] Step 3: reports for all five companies (2026-11-15, see [below](#step-3-reports-for-all-five-companies-complete-2026-11-15))
 - [x] Step 4: dividends and third-party figures as a labelled fallback for metrics (2026-11-15, see [below](#step-4-dividends-and-provisional-metrics-complete-2026-11-15))
@@ -138,13 +139,13 @@ No candidate has been approved yet.
 - [x] CLI `finura.cli dividends --symbol X [--save]`, API `GET /companies/{symbol}/dividends` and `POST /companies/{symbol}/dividends/refresh`, and a Dividends tab on the company page, labelled third-party with every issue explained
 - [x] Stored for all five companies: FFC 30, EFERT 29, OGDC 31, MARI 18, PPL 23. 25 are year-only placeholders (2015 to 2019) and 1 is a possible duplicate (FFC, 7 Dec 2020); none has a payout mismatch
 - [x] Tests: 556 backend, 72 frontend
-- [ ] Bonus issues are not in the source, so earlier dividends per share are not adjusted for them
+- [ ] Bonus issues are not in the source, so earlier dividends per share are not adjusted for them. (2026-11-29: the dividend analysis restates them using scstrade's bonus issues; see [3c](#3c-dividend-analysis-complete-2026-11-29). The stored events stay as reported)
 
 **Third-party figures in metrics** (rules in [calculations.md](calculations.md#third-party-figures-provisional-values))
 - [x] Where an input has no verified fact (and can't be derived from verified facts), the engine uses the third-party figure the statement table shows for the scope, from a source whose scope is stated or evident. The value is `provisional`, its inputs name the observation and source, and the run counts provisional values. Sources that disagree beyond their rounding block the metric
 - [x] `CALCULATION_VERSION` calc-0.2.0; the input fingerprint covers the third-party figures, so new vendor data makes the latest run out of date
 - [x] Web app: provisional values are italic and marked † in the metric table and the overview (also in the analyst), with the vendor named in the inputs
-- [x] All five companies recalculated, both scopes. FFC consolidated: 1,506 computed (1,413 provisional, mostly tickeranalysts' history back to 2003) and 93 from verified facts alone, as before. 18 FFC values are blocked because tickeranalysts and psxterminal disagree (FY2024 and FY2025 gross profit by about 5%, profit before tax by about 20%). EFERT has its first values (17, all provisional)
+- [x] All five companies recalculated, both scopes. FFC consolidated: 1,506 computed (1,413 provisional, mostly tickeranalysts' history back to 2003) and 93 from verified facts alone, as before. 18 FFC values are blocked because tickeranalysts and psxterminal disagree (FY2024 and FY2025 gross profit by about 5%, profit before tax by about 20%). EFERT has its first values (17, all provisional). (2026-12-05: both vendors' figures were deleted when they were retired; see [Third-party sources changed](#third-party-sources-changed-2026-12-05). These counts are a record, not today's state)
 - [x] Tests: 567 backend, 73 frontend
 
 ### Step 2: automatic approval by corroboration (complete, 2026-11-14)
@@ -163,9 +164,9 @@ No candidate has been approved yet.
 - [x] Docker: the API container gets the market database URL and the CA file (read-only mount)
 - [x] Extractor 0.4.0 for the new layouts: day-first dates ("30 September 2026", "30.09.2026"), unit lines inside dash rules, note columns without a readable heading, column headings of only a year (date from the title), "Amounts in thousand" (`currency_inferred`), nested and combined unlabelled totals (side-by-side balance sheets), revenue never negative, and oil and gas concepts in the taxonomy. FFC's three reports extract exactly as before (checked value by value)
 - [x] Fetched: EFERT 4 (FY2025, Q1, H1, 9M 2026), OGDC 3 (Q3 FY26, FY26, Q1 FY27), MARI 2 (FY26, Q1 FY27), PPL 4 (H1, Q3 FY26, FY26, Q1 FY27). 126 reconciliation checks ran; none failed (the OGDC annual report ran none)
-- [x] The corroboration policy approved 189 values on ingestion: PPL 107, OGDC 50, MARI 32 (balance sheets and opening cash repeated across reports). EFERT 0: every value carries `currency_inferred`, which needs the owner (see [pending.md](pending.md#5-review-backlog-decisions-owner))
+- [x] The corroboration policy approved 189 values on ingestion: PPL 107, OGDC 50, MARI 32 (balance sheets and opening cash repeated across reports). EFERT 0: every value carries `currency_inferred`, which needs the owner (see [pending.md](pending.md#5-review-backlog-decisions-owner)). The owner accepted it the same day: `corroboration-v3` approved 254 EFERT values (see [scstrade and corroboration-v2](#scstrade-and-corroboration-v2-2026-11-15))
 - [x] Tests: 542 backend (market database query on SQLite, title dates, fetch with a mocked PSX, API, layout and subtotal rules), 70 frontend
-- [ ] Reports before Feb 2026 and oil and gas lines in the statement templates: see [pending.md](pending.md)
+- [ ] Reports before Feb 2026 and oil and gas lines in the statement templates: see [pending.md](pending.md). Since then: the oil and gas lines are in the templates (2026-11-15, [Standard company template](#standard-company-template-2026-10-30)), 2025 reports come from Sarmaaya's listing (2026-11-29) and 2019 to 2024 quarterlies from PSX's financials site (2026-11-30). Whole annual reports and oil and gas lines in the metrics are still open ([pending.md](pending.md#2-step-3-follow-ups-more-history-more-layouts))
 
 ### Standard company template (2026-10-30)
 
@@ -208,12 +209,17 @@ As of 2026-11-14: **228 verified FFC facts**, all consolidated.
 balance sheets at 30 Jun and 30 Sep 2026, H1 and 9M cash flows). The FFC
 consolidated metric run now computes 93 values from these facts (38 before).
 
+Later totals: FFC 348 after `corroboration-v4` (2026-11-29), then 702, and
+1,812 for all five companies after Sarmaaya's listing (2026-11-29). No total
+has been recorded since the reports of 2026-11-30 and 2026-12-05.
+
 ## Phase 7 (started early): web app connected to the backend (2026-10-30)
 
 Everything the backend does today is available in the web app (valuation
 and dividends since 2026-11-15 and 2026-11-29, the AI analyst since
 2026-11-29). Saved conversations are not, because they do not exist in the
-backend yet.
+backend yet. Fetching reports from Sarmaaya's listing or PSX's financials site
+is CLI only: "Find new reports" reads the owner's market database.
 
 - [x] ~~Sign-in with an API token~~ (removed 2026-11-14). A same-origin proxy (`/api/backend/*`) forwards to the API; the browser never calls the API directly
 - [x] Analyst view: `Analyze FFC`, `Price of EFERT`, `help`. Deterministic input parsing and exact company resolution (no guessing). Replies show the last final close (an intraday row is labelled), metrics from verified facts with their periods, and what evidence is missing
@@ -246,7 +252,31 @@ The owner decided Finura has no login: it is a single-user local tool.
 - [x] `reports discover|fetch --source sarmaaya --years 2025-2026` lists reports from Sarmaaya's report listing (quarterly and annual, with the PSX PDF link) and fetches them through the same pipeline as the market database's announcements (`reports/sarmaaya.py`). See [source-policy.md](source-policy.md#sarmaaya-report-listing-used-at-the-owners-direction-2026-11-29)
 - [x] Fetched 14 reports, mostly the 2025 quarters of all five companies. Verified facts went from 956 to 1,812, all approved automatically by corroboration (FFC 348 to 702, EFERT 254 to 425, MARI 84 to 259, OGDC 139 to 233, PPL 131 to 193)
 - [x] Fix: unit declarations printed with a typographic quote ("Rupees ‘000") were not recognised, so every value in FFC's 2025 quarterlies was blocked as `missing_unit`. Re-extracted, they gave 308 approved values
-- [ ] The listing has nothing before 2025, and full annual reports (FFC 608 pages, OGDC, MARI, PPL) are not read well. See [pending.md](pending.md#2-step-3-follow-ups-more-history-more-layouts)
+- [ ] The listing has nothing before 2025, and full annual reports (FFC 608 pages, OGDC, MARI, PPL) are not read well. See [pending.md](pending.md#2-step-3-follow-ups-more-history-more-layouts). (Before 2025: PSX's financials site since 2026-11-30, below)
+
+## Older reports from PSX's financials site (2026-11-30)
+
+- [x] `reports discover|fetch --source psx-financials --years 2019-2024 [--quarterly-only]` lists a company's filings from PSX's financials site (`reports/psx_financials.py`), back to 2013, and fetches them through the same pipeline. The PDFs come from `dps.psx.com.pk/download/document/`, as for every other report; older filings with text ids (`FFC-ANNUAL-2013`) are left out. See [source-policy.md](source-policy.md#psx-financials-site-used-at-the-owners-direction-2026-11-30)
+- [x] Annual filings there are whole annual reports, which the extractor does not read well yet; `--quarterly-only` leaves them out
+- [x] The 2019 to 2024 quarterlies were fetched on 2026-11-30. OGDC's and MARI's needed extractor 0.5.0 (below)
+- [x] Tests on a mocked listing (`test_psx_financials.py`)
+- [ ] Filings before 2019 and the annual reports: see [pending.md](pending.md#2-step-3-follow-ups-more-history-more-layouts)
+
+## Extractor 0.5.0 and corroboration-v5 (2026-12-05)
+
+- [x] Extractor 0.5.0. A report that labels no statement consolidated presents one set, the company's own (OGDC's and MARI's 2019 to 2024 quarterlies, from before they had subsidiaries to consolidate): its unlabelled statements are read as unconsolidated with a `scope_single_set` warning. A statement whose unit line can't be read (OGDC's 2019 balance sheet) takes the unit every other statement in the document declares, with a `unit_inferred` warning. Rules in [ingestion.md](ingestion.md#how-values-are-normalized)
+- [x] MARI's former name (Mari Petroleum Company Limited) is an alias, for its older reports
+- [x] Policy `corroboration-v5` (owner decision, 2026-12-05): `unit_inferred` is accepted for every company (the exact match corroboration requires would catch a wrong scale, which is a thousandfold off), and `scope_single_set` for OGDC and MARI. stockanalysis and pyPSX are full-precision sources that can corroborate (below). Rules in [review.md](review.md#automatic-approval-by-corroboration)
+- [x] Tests: the normalizer's single-set and borrowed-unit rules, and the policy's accepted warnings
+
+## Third-party sources changed (2026-12-05)
+
+- [x] tickeranalysts and psxterminal retired at the owner's direction (now `prohibited` in the source registry). Their figures were rounded (to PKR millions, or two decimals of a billion or trillion) and grouped their own way, and they reached the analyst's fact sheet as if exact. The adapters were removed and their stored figures deleted (9,112 and 722)
+- [x] stockanalysis.com (`sources/stockanalysis.py`): S&P Global's figures in whole rupees, consolidated, annual and quarterly income statement, balance sheet and cash flow. Mapped only where its figures equalled verified facts for every company: among them operating cash flow, capital expenditure and borrowings. Stored for all five (FFC 761, EFERT 664, OGDC 596, MARI 663, PPL 600 values)
+- [x] pyPSX (`sources/pypsx.py`): yearly standalone statements in PKR thousands, with an API key pair in `.env` only (`FINURA_PYPSX_KEY_ID`, `FINURA_PYPSX_SECRET_KEY`; Docker Compose passes them on). Mapped only where every comparison was equal. Stored for all five (FFC 598, EFERT 362, OGDC 494, MARI 375, PPL 450 values)
+- [x] CLI `finura.cli observations --source scstrade|stockanalysis|pypsx` and the Evidence tab refresh cover the three sources. Tests use a synthetic vendor fixture instead of a real source's page format
+- [x] Assessed, not integrated: bsl.com.pk (millions only), EODHD, IMF and SBP (no reachable PIB yield), Capital Stake (no key), margin.pk (robots.txt blocks AI agents). Owner decision: no PSX data licence is needed for now; revisit before any commercial launch. See [source-policy.md](source-policy.md)
+- [x] Tests (2026-12-05, after the answer-quality work below): 744 backend, 111 frontend
 
 ## Phase 5 (started): the AI analyst (2026-11-29)
 
@@ -258,7 +288,8 @@ The owner decided Finura has no login: it is a single-user local tool.
 - [x] Live on this machine's CPU (no GPU), the same FFC question: `qwen3:4b` took 15 minutes (4 to read the prompt, 8 reasoning) and hit the 2,048-token limit; `hermes3:3b` took 2.5 minutes. Both used only figures from the sheet. hermes3 attached some to the wrong lines (on EFERT it called gross-profit growth "gross margin increased by 148.84%") and drifted outside the facts (fertilizer prices), which the figure checker cannot catch: it checks that a number exists, not what it is said to be. Through the web proxy, hermes3's EFERT answer streamed token by token in 44 seconds
 - [x] Gemini (2026-11-30): `llm/gemini.py` streams Google's Gemini API (key in a header, thought summaries as reasoning, retries only a failed connection, clear rate-limit message); `FINURA_LLM_PROVIDER=gemini|ollama` chooses. The owner chose `gemini-3.1-flash-lite` on the free tier: on the FFC question it answered in 2.2 seconds with correct labels and every figure supported (3.5 Flash Lite 2.9 s, more exhaustive; 3.5 Flash 72 s, thinks first; 3.8 Flash sent nothing for 270 s). Lite models have the largest free quota; each question is one request of about 3,000 tokens. One slip seen: a change since year end marked `[prov]` when it was not
 - [x] Context for "is it undervalued?" (2026-11-30): the brief (brief-0.3.0) and fact sheet add each company's multiples at its last five fiscal year ends and its sector peers' latest runs, and Finura states where today's P/E, price to book and dividend yield sit against both (see [calculations.md](calculations.md#valuation-at-past-fiscal-year-ends-and-against-peers-2026-11-30)). Prices stored back to 2020 for all five. Asked "Is OGDC undervalued?", Gemini now answers from the comparison (lowest P/E of its three peers, above 3 of its last 5 year ends) and says a firm conclusion needs an intrinsic value. The analyst no longer says Finura cannot calculate intrinsic value; it explains what to enter. "Find…", "Calculate…" and "Estimate…" questions now reach the analyst
-- [x] Market-based default assumptions (owner decision, 2026-11-30): 10-year PIB 12.63% + 6% premium, growth 8% for 5 years then 5%, each company's 3-year average payout; bear and bull around them. API, CLI `--defaults`, and "Fill with market defaults" on the Valuation tab. Seven model runs stored; the analyst now reports intrinsic value by model and case with its assumptions and gap to the price (brief-0.3.1). See [calculations.md](calculations.md#market-based-default-assumptions-owner-decision-2026-11-30)
+- [x] Market-based default assumptions (owner decision, 2026-11-30): 10-year PIB 12.63% + 6% premium, growth 8% for 5 years then 5%, each company's 3-year average payout; bear and bull around them. API `GET /companies/{symbol}/valuation-model-runs/defaults?scope=`, CLI `--defaults`, and "Fill with market defaults" on the Valuation tab. Seven model runs stored; the analyst now reports intrinsic value by model and case with its assumptions and gap to the price (brief-0.3.1). See [calculations.md](calculations.md#market-based-default-assumptions-owner-decision-2026-11-30)
+- [x] Market defaults `market-2026-12-05`: the 10-year fixed-rate PIB cut-off yield, 12.85% at the 4 Nov 2026 auction (investify.pk's PIB calculator; SBP can't be reached from this machine), so the base cost of equity is 18.85% (bear 20.85%, bull 16.85%). Each run's note names the defaults it used
 - [x] Gemini stalls (the free tier took from 2 seconds to no answer in 270): a request that sends nothing within 90 seconds (`FINURA_GEMINI_TIMEOUT_SECONDS`) is sent once more
 - [x] Answer quality (2026-12-05), from an analyst rubric the owner supplied (adopted in part: the model has only the fact sheet, so the parts needing outside data or its own arithmetic were left out):
   - Brief-0.4.0: without `scope`, the scope whose verified facts reach the latest period is used (FFC now shows its consolidated statements to Sep 2026, not standalone ones ending Dec 2025). The web page chooses alike (`latest_period_end` on the calculation status).
@@ -275,8 +306,11 @@ Phases 4, 6 and 8 have not started; Phase 5 has (above). See
 ## Known limitations
 
 - There is no authentication (owner decision, 2026-11-14). Anyone who can reach `127.0.0.1:8000` or `:3000` on the machine can register documents and approve facts. Don't publish these ports on a shared network.
-- Ingestion jobs run as in-process background tasks in a single API process. Celery and Redis arrive with Phase 4 orchestration.
+- Ingestion jobs run as in-process background tasks in a single API process; `finura.cli reports fetch` extracts in its own process. Celery and Redis are planned for Phase 4, which has not started.
 - PyMuPDF (named in the original spec) is not used. It is AGPL-3.0 licensed. pdfplumber (MIT) and pypdfium2 cover extraction and rendering.
-- Market prices come from Sarmaaya's unofficial beta API, used at the project owner's direction without a terms review ([source-policy.md](source-policy.md)). PSX Data Portal terms prohibit automated use without a licence.
+- Market prices come from Sarmaaya's unofficial beta API, used at the project owner's direction without a terms review ([source-policy.md](source-policy.md)). PSX Data Portal terms prohibit automated use without a licence; the owner decided on 2026-12-05 that none is needed for now, and to revisit before any commercial launch.
+- Third-party figures (scstrade, stockanalysis, pyPSX) are refreshed by hand. pyPSX needs the owner's API key pair in `.env`. stockanalysis.com's host fails DNS lookups on the development machine.
+- The valuation defaults' PIB yield is entered by hand in `valuation/defaults.py`: SBP's site refuses requests from the development machine.
+- With `FINURA_LLM_PROVIDER=gemini`, the question and fact sheet go to Google's Gemini API, which on the free tier may use them to improve its products. Ollama keeps everything on the machine.
 - The web image build needs BuildKit (the default in Docker Desktop and current Docker Engine). It uses a cache mount for the pnpm store, because npm registry downloads from containers were very slow on the development machine (about 40 KB/s).
 - Starlette emits a deprecation warning recommending `httpx2` for its test client. The tests still use `httpx`, which the spec requires for retrieval.

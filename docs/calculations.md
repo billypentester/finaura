@@ -43,7 +43,7 @@ curl -s http://localhost:8000/api/v1/calculation-runs/<run-id>
 | Derived inputs | `total_equity` is used as reported. If it is not reported, it is derived as total equity and liabilities minus total liabilities, and the derivation is recorded in the inputs |
 | Precision | Exact decimal arithmetic. Amounts are exact. Ratios and multiples are rounded half-even to 10 decimal places |
 | Sectors | These industrial metrics are `not_applicable` to banks, insurers, modarabas and investment companies. Sector-specific metrics come in Phase 8 |
-| Reproducibility | A run stores the calculation version (`calc-0.2.0`) and a fingerprint of its exact inputs, verified facts and third-party figures. Running again with unchanged inputs returns the stored run (HTTP 200). Changed inputs produce a new run (HTTP 201) |
+| Reproducibility | A run stores the calculation version (`calc-0.2.0`, `CALCULATION_VERSION` in `definitions.py`) and a fingerprint of its exact inputs, verified facts and third-party figures. Running again with unchanged inputs returns the stored run (HTTP 200). Changed inputs produce a new run (HTTP 201) |
 | Provenance | Every computed value lists its inputs: concept, value, period, the fact ids, source document ids and page numbers, or the third-party observation ids and sources |
 
 ## Third-party figures (provisional values)
@@ -59,18 +59,40 @@ a third-party one, labelled, never mixed silently with verified values.
 | Labelling | A value computed with any third-party input is `provisional` (marked † in the web app). Its inputs name the observation and the source. The run counts them (`provisional_count`, included in `computed_count`) |
 | Becoming verified | When the facts are verified, the inputs change, so the next run uses them and the value is no longer provisional |
 
-Third-party histories can reach further back than the scope evidence: for FFC,
-tickeranalysts' annual figures start in 2003, while its consolidated scope is
-evident only from recent years. Treat old provisional values with that in mind.
+The sources today (since 2026-12-05) are all full precision:
+
+| Source | Figures | Scope |
+|---|---|---|
+| scstrade | PKR thousands, yearly and quarterly | Stated on its pages |
+| stockanalysis | Whole rupees (S&P Global data), yearly and quarterly | Not stated; left to the evidence (consolidated where a company has subsidiaries) |
+| pyPSX | PKR thousands, yearly | Not stated; left to the evidence (the companies' own, standalone) |
+
+Only items found equal to the companies' own statements are mapped from each
+(see [source-policy.md](source-policy.md)). tickeranalysts and psxterminal
+were used from 2026-10-30 and retired on 2026-12-05: their figures were
+rounded (to millions, or to two decimals of a billion) and grouped their own
+way, and that misled the AI analyst. Their stored figures were deleted, so no run made since uses them.
+
+Third-party histories can reach further back than the scope evidence: pyPSX's
+yearly figures start in 2003 for some companies, while the scope evidence comes
+from recent years' verified facts. (The first example, on 2026-10-30, was
+tickeranalysts' FFC history from 2003.) Treat old provisional values with that
+in mind.
+
+In the AI analyst's fact sheet, a third-party figure is marked `[3p]` and a
+value calculated with one `[prov]`, with a legend at the top of the sheet
+(`chat/facts.py`).
 
 ## Metrics
 
-| Category | Metrics |
-|---|---|
-| Profitability | gross margin, operating margin, pre-tax margin, net margin, effective tax rate, interest coverage, return on average assets, return on average equity |
-| Balance sheet | gross borrowings (excluding leases), net debt, net debt after short-term investments, borrowings to total assets, debt to equity, equity to total assets, current ratio |
-| Cash flow | free cash flow (operating cash flow plus capital expenditure), operating cash flow to profit, capital expenditure to revenue |
-| Growth | revenue, gross profit, profit after tax, EPS and operating cash flow (year on year and quarter on quarter); total assets and cash since the fiscal year-end |
+`definitions.py` holds 30 metrics: 18 formulas and 12 growth rates.
+
+| Category | Metrics | Keys |
+|---|---|---|
+| Profitability (8) | gross margin, operating margin, pre-tax margin, net margin, effective tax rate, interest coverage, return on average assets, return on average equity | `gross_margin`, `operating_margin`, `pretax_margin`, `net_margin`, `effective_tax_rate`, `interest_coverage`, `return_on_assets`, `return_on_equity` |
+| Balance sheet (7) | gross borrowings (excluding leases), net debt, net debt after short-term investments, borrowings to total assets, debt to equity, equity to total assets, current ratio | `gross_borrowings`, `net_debt`, `net_debt_after_short_term_investments`, `borrowings_to_total_assets`, `debt_to_equity`, `equity_ratio`, `current_ratio` |
+| Cash flow (3) | free cash flow (operating cash flow plus capital expenditure), operating cash flow to profit, capital expenditure to revenue | `free_cash_flow`, `cash_conversion`, `capex_to_revenue` |
+| Growth (12) | revenue, gross profit, profit after tax, EPS and operating cash flow, each year on year and quarter on quarter (10); total assets and cash and bank balances since the fiscal year-end (2) | `{concept}_growth_yoy` and `{concept}_growth_qoq` for `revenue`, `gross_profit`, `profit_after_tax`, `eps_basic_and_diluted` and `net_cash_from_operating_activities`; `total_assets_change_since_year_end`, `cash_and_bank_balances_change_since_year_end` |
 
 ## FFC as of 2026-10-30
 
@@ -116,7 +138,7 @@ curl -s "http://localhost:8000/api/v1/companies/FFC/valuation-runs/latest?scope=
 | Price to book | Price / (total equity / shares in issue), at the latest balance-sheet date with both. Total equity includes any non-controlling interest |
 | Market capitalisation | Price × shares in issue |
 | Dividend yield (trailing twelve months) | Dividends per share with an ex-date in the 365 days to the price date / price. Year-only placeholders and possible duplicates are left out. Always provisional (third-party dividends) |
-| EV / EBITDA (last fiscal year) | (Price × shares in issue + net debt) / EBITDA. Net debt as the metric engine defines it (gross borrowings − cash and bank balances) at the latest balance-sheet date. EBITDA = profit before tax − finance costs (printed negative) + depreciation + amortisation for the **last** fiscal year; an older year never stands in. Depreciation and amortisation come from scstrade (full precision, from the income statement disclosure), so the value is provisional. psxterminal's "Depreciation & Amortization" is a broader cash-flow figure (OGDC FY2025: 38.65bn against scstrade's 33.75bn) and is not used |
+| EV / EBITDA (last fiscal year) | (Price × shares in issue + net debt) / EBITDA. Net debt as the metric engine defines it (gross borrowings − cash and bank balances) at the latest balance-sheet date. EBITDA = profit before tax − finance costs (printed negative) + depreciation + amortisation for the **last** fiscal year; an older year never stands in. Depreciation and amortisation come from scstrade (full precision, from the income statement disclosure), so the value is provisional. stockanalysis's depreciation and amortisation is broader than OGDC's statements and stays unmapped. psxterminal's "Depreciation & Amortization" (retired 2026-12-05) was a broader cash-flow figure too (OGDC FY2025: 38.65bn against scstrade's 33.75bn) and was never used |
 
 | Rule | Detail |
 |---|---|
@@ -130,9 +152,12 @@ curl -s "http://localhost:8000/api/v1/companies/FFC/valuation-runs/latest?scope=
 ## Valuation models (3b, second part)
 
 `valuation/intrinsic.py` (version `model-0.1.0`). Two models, each valued in
-every scenario the owner enters. The **owner enters the assumptions for each
-run** (decision of 2026-11-15); Finura ships no default rates. Assumptions are
-stored with the run, with an optional note on why.
+every scenario the run's assumptions give. At first the **owner entered the
+assumptions for each run** (decision of 2026-11-15) and Finura shipped no
+default rates. Since 2026-11-30 the
+[market-based defaults](#market-based-default-assumptions-owner-decision-2026-11-30)
+can fill them, and any run can still use its own. Assumptions are stored with
+the run, with an optional note on why.
 
 ```bash
 cat > /tmp/ffc.json <<'JSON'
@@ -153,7 +178,7 @@ latest run.
 | Model | Base, grown and discounted |
 |---|---|
 | Discounted cash flow (equity) | The **last fiscal year's** free cash flow: operating cash flow + capital expenditure, as the metric engine defines it. Pakistani statements report operating cash flow after interest and tax paid, so this is cash to shareholders before net borrowing; it is discounted at the cost of equity and divided by shares in issue. Owner decision, 2026-11-29 |
-| Dividend discount | Trailing-twelve-month EPS (as the P/E uses) × the payout ratio. Next year's dividend is EPS × payout × (1 + growth). Owner decision, 2026-11-29 |
+| Dividend discount | Trailing-twelve-month EPS (as the P/E uses) × the scenario's payout ratio. Next year's dividend is EPS × payout × (1 + growth). Owner decision, 2026-11-29 |
 
 | Rule | Detail |
 |---|---|
@@ -162,14 +187,34 @@ latest run.
 | Assumptions | Rates are fractions (0.18 is 18%), sent as strings, never floats. 0 < cost of equity < 1; growth rates between −100% and 100%; terminal growth below the cost of equity; 0 < payout ≤ 200%. Base case required; bear and bull optional |
 | Blocking | A missing input blocks the model in every scenario, with the reason. A zero or negative base (free cash flow or EPS) is `negative_base`: not meaningful |
 | Last year only | The base is the last fiscal year ending by the price date. If its figures are missing or disagree, the model blocks; an older year never stands in |
-| Sensitivity | For each computed model, the base case's value per share for costs of equity ±1 and ±2 points (rows) by terminal growth ±0.5 and ±1 point (columns). Cells where the cost of equity isn't above terminal growth are left empty |
+| Sensitivity | For each computed model, the base case's value per share for costs of equity ±1 and ±2 points (rows) by terminal growth ±0.5 and ±1 point (columns). Cells where the cost of equity isn't positive, or isn't above terminal growth, are left empty |
 | Against the price | Each value also shows value per share / price − 1. Values only; no buy, hold or sell wording |
-| Provisional | Any third-party input makes the value provisional. No company has a verified annual operating cash flow yet, so every discounted cash flow today is provisional |
+| Provisional | Any third-party input makes the value provisional. On 2026-11-29 no company had a verified annual operating cash flow, so every discounted cash flow was provisional |
 | Reproducibility | A run stores the price, the assumptions as entered, the model version and a fingerprint of the price, inputs, face value and assumptions (0.18 and 0.180 are the same). The same fingerprint returns the stored run (HTTP 200) with its original note |
 
 A one-year base is sensitive to lumpy capital expenditure: MARI's FY2026 free
 cash flow is PKR 8.4bn (operating cash flow 104.9bn, capital expenditure
 96.5bn), so its discounted cash flow is far below the dividend discount value.
+
+### Limitations of the intrinsic-value models
+
+Both models are simple by design. Read their values with the assumptions and
+the sensitivity table.
+
+- **One year of free cash flow.** The discounted cash flow grows a single
+  base: the last fiscal year's free cash flow (operating cash flow + capital
+  expenditure). There is no average over years and no normalisation, so one
+  unusual year, such as MARI's FY2026 above, moves the value a lot.
+- **Payout, not the dividend paid.** The dividend discount base is
+  trailing-twelve-month EPS × the scenario's payout ratio. With the market
+  defaults, that ratio is the average payout of the last three matched fiscal
+  years. It is not the dividend actually paid over the last twelve months.
+- **No cash added.** Neither model adds cash or short-term investments to the
+  equity value. The discounted cash flow is the present value of free cash
+  flow / shares in issue; the dividend discount is the present value of
+  dividends per share.
+- **No mid-year convention.** Each year's amount is discounted a full year at
+  a time: year 1 is one year after the price date.
 
 ## Market-based default assumptions (owner decision, 2026-11-30)
 
@@ -191,9 +236,14 @@ or with `finura.cli valuation-models --company X --scope Y --defaults`.
   market yield of 27 Nov 2026 from Mettis Global), plus a 6% equity risk
   premium, with beta 1 for every company. CPI was 9.61% year on year in
   October 2026 and averaged 7.05% in FY26; the policy rate is 12%.
+- **Bear and bull:** the cost of equity two points above and below the base
+  (`CASES`); growth and terminal growth as in the table. Five forecast years
+  in every case.
 - **Payout (dividend discount only):** the company's own average over its last
-  three fiscal years with a matched payout, capped at 100%. No defaults when
-  no year has one (enter assumptions instead).
+  three fiscal years with a matched payout (`PAYOUT_YEARS`), capped at 100%
+  (`MAX_PAYOUT`: a company cannot pay out more than it earns for ever), the
+  same in every case. No defaults when no year has one (enter assumptions
+  instead).
 - **Updating:** when rates move, change the constants and `DEFAULTS_VERSION`;
   each stored run's note records the defaults it used.
 - **First runs (2026-11-30):** stored for FFC, EFERT, OGDC, PPL and MARI where
@@ -207,19 +257,26 @@ or with `finura.cli valuation-models --company X --scope Y --defaults`.
 ## Valuation at past fiscal year ends and against peers (2026-11-30)
 
 Context for "is it cheap?", worked out on read and shown in the company brief
-(`valuation_history`, `peers`; brief-0.3.0) and the AI analyst's fact sheet.
-Nothing is stored.
+(`valuation_history`, `peers`; since brief-0.3.0, now brief-0.4.0) and the AI
+analyst's fact sheet. Nothing is stored.
 
-- **History (`valuation/history.py`):** for each of the last five fiscal years,
-  the same engine as today's multiples values the company as at the year's
-  end, with the last final close on or before it (at most 10 days earlier, for
-  holidays) as that day's price. So P/E uses that year's own EPS, price to book
-  the balance sheet at its end, and the dividend yield the year's dividends.
-  Prices are stored back to 2020 (`finura.cli prices --days 2200 --save`).
-- **Peers:** the other companies of the same sector, each in its default scope
-  (the one whose verified facts reach the latest period, then the one with more
-  of them; brief-0.4.0), from their latest stored valuation runs (marked when a
-  run is out of date).
+- **History (`valuation/history.py`):** for each of the last five fiscal years
+  ending before today, the same engine as today's multiples values the company
+  as at the year's end, with the last final close on or before it (at most 10
+  days earlier, for holidays) as that day's price. A year without such a close
+  is left out. It shows P/E on the last fiscal year, price to book and dividend
+  yield: P/E uses that year's own EPS, price to book the balance sheet at its
+  end, and the dividend yield the dividends that went ex in the twelve months
+  to it. Prices are stored back to 2020
+  (`finura.cli prices --symbol X --days 2200 --save`).
+- **Peers:** the other companies of the same sector, each in its default scope,
+  from their latest stored valuation runs (marked when a run is out of date).
+- **Default scope (brief-0.4.0, 2026-12-05):** when no scope is asked for, the
+  brief, the analyst and the web page use the scope whose verified facts reach
+  the latest period, then the one with more verified facts; consolidated when
+  both are equal. A scope whose verified facts stop at an older period no
+  longer hides the current results. Before brief-0.4.0 it was the scope with
+  more verified facts.
 - **Comparison (`chat/facts.py`):** for P/E (trailing), price to book and
   dividend yield, today's value against its own year-end range ("now above 3
   of those 5") and its rank among the peers ("the lowest of 3"). Finura states
@@ -250,8 +307,9 @@ in the scope (verified, else third-party), and the latest final price.
 On 2026-11-29 every covered year matched for FFC, EFERT and MARI. Two years
 are unmatched: OGDC's FY2026 dividends sum to 16.975 against scstrade's 17.00
 (the market database has 4.225 on 6 Mar 2026), and PPL's FY2025 dividends sum
-to 5.5 against 7.50 (an interim seems to be missing from the market database). FFC's FY2022 to FY2024 payout is blocked in the consolidated
-scope because scstrade and tickeranalysts disagree on EPS.
+to 5.5 against 7.50 (an interim seems to be missing from the market database). FFC's FY2022 to FY2024 payout was blocked in the consolidated
+scope because scstrade and tickeranalysts disagreed on EPS (tickeranalysts was
+retired on 2026-12-05).
 
 ## Not covered yet
 

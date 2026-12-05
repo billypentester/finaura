@@ -3,7 +3,8 @@
 Extracted values are **candidates**. A candidate becomes a verified financial
 fact through an explicit reviewer decision, or through the
 [corroboration policy](#automatic-approval-by-corroboration) when another
-official document confirms it. Batch review lets one reviewer make that
+official document, an exact cross-report sum or an exact full-precision
+third-party figure confirms it. Batch review lets one reviewer make that
 decision for a filtered set of candidates. It takes two steps:
 
 ```
@@ -18,12 +19,12 @@ Single-candidate review (`POST /candidate-facts/{id}/approve|reject`, see
 | Safeguard | How it is enforced |
 |---|---|
 | Batches never apply themselves | A batch is only created by a reviewer's preview and only applied by the same reviewer's confirmation. (Automatic approval is a separate, narrower path: [see below](#automatic-approval-by-corroboration)) |
-| Default approval batches are clean | Only `pending_review` candidates (no errors) with **no warnings**. Blocked, warning-bearing, approved, rejected and superseded candidates are excluded. Filters only narrow this set |
+| Default approval batches are clean | Only `pending_review` candidates (no errors) with **no warnings**. Blocked, warning-bearing, approved, rejected and superseded candidates are excluded. Filters only narrow this set. A preview with nothing eligible is refused (`empty_batch`) |
 | Warnings need explicit acceptance | `--acknowledge-warning CODE` (API: `acknowledge_warnings`) adds candidates whose only warnings are the named codes. It is approval-only and recorded on the batch |
 | Reviewer identity | Finura has no login. Decisions are recorded as `api:<FINURA_OPERATOR_NAME>`, from the web app, the API and the CLI alike. Only the actor who previewed a batch can apply or cancel it |
-| Exact preview | The batch stores the exact candidate ids and a fingerprint of each one's state (status, issues, value, period, scope, source). Size is capped (`FINURA_REVIEW_BATCH_MAX_ITEMS`, default 200) |
-| Explicit confirmation | Apply requires the previewed item count (`--confirm-count`) and a note |
-| Stale previews | Previews expire (`FINURA_REVIEW_BATCH_TTL_MINUTES`, default 30). On apply, every candidate is locked and re-fingerprinted. Any change (decided elsewhere, a new conflict, a re-extraction) refuses the whole batch with `stale_batch` |
+| Exact preview | The batch stores the exact candidate ids and a fingerprint of each one's state (status, issues, value, period, scope, source). Size is capped (`FINURA_REVIEW_BATCH_MAX_ITEMS`, default 200): a preview that matches more is refused, so narrow the filters |
+| Explicit confirmation | Apply requires the previewed item count (`--confirm-count`) and a non-empty note |
+| Stale previews | Previews expire (`FINURA_REVIEW_BATCH_TTL_MINUTES`, default 30); applying an expired one is refused with `stale_batch`. On apply, every candidate is locked and re-fingerprinted. Any change (decided elsewhere, a new conflict, a re-extraction) refuses the whole batch with `stale_batch` |
 | Duplicate submissions | An applied or cancelled batch refuses further applies (`batch_closed`) |
 | All or nothing | Every item goes through the normal approval or rejection path inside one database transaction. One failure rolls everything back, and the batch stays `previewed` |
 | Approved decisions are final | Approved, rejected and superseded candidates are never eligible. Nothing is reset or reversed |
@@ -43,9 +44,12 @@ uv run --env-file ../../.env python -m finura.cli review preview \
   --document <document-id> --statement financial_position --period-end 2026-03-31
 ```
 
-Filters: `--document`, `--statement`, `--scope`, `--period-type`,
-`--period-end`, `--concept`, and `--acknowledge-warning CODE` (repeatable,
-approval only).
+`--company` and `--decision approve|reject` are required. Filters:
+`--document <document-id>`, `--statement` (`financial_position`,
+`profit_or_loss`, `comprehensive_income`, `cash_flows`, `changes_in_equity`,
+`notes`, `other_disclosure`), `--scope consolidated|unconsolidated`,
+`--period-type instant|quarter|year_to_date|annual`, `--period-end YYYY-MM-DD`,
+`--concept`, and `--acknowledge-warning CODE` (repeatable, approval only).
 
 The preview prints every candidate (page, concept, scope, period, printed
 value, normalized value), the batch id, the item count and the expiry, plus
@@ -77,7 +81,7 @@ The API equivalents:
 
 | Method | Path | Purpose |
 |---|---|---|
-| POST | `/api/v1/review-batches` | Preview: `{"company_symbol", "decision", "filters": {...}, "acknowledge_warnings": []}` |
+| POST | `/api/v1/review-batches` | Preview: `{"company_symbol", "decision", "filters": {...}, "acknowledge_warnings": []}`. Filter keys: `document_id`, `statement_type`, `statement_scope`, `period_type`, `period_end`, `concept` |
 | GET | `/api/v1/review-batches/{id}` | The batch and its candidates' current state |
 | POST | `/api/v1/review-batches/{id}/apply` | `{"note", "confirm_item_count"}` |
 | POST | `/api/v1/review-batches/{id}/cancel` | Cancel a preview |
@@ -103,14 +107,26 @@ candidate only when **all** of these hold:
 | 1 | No errors | Blocked candidates are never approved |
 | 2 | Only accepted warnings | Accepted for every company: `ocr_value`, `nil_value` and (v5) `unit_inferred`: a unit borrowed from the document's other statements is confirmed by the exact match rule 4 requires, since a wrong scale would be a thousandfold off. Accepted by the owner for named companies (`OWNER_ACCEPTED_WARNINGS`, 2026-11-15): `scope_inferred` for EFERT, OGDC, MARI and (2026-11-29) FFC (an unlabelled statement in a document with labelled consolidated ones is the standalone one), `currency_inferred` for EFERT (its "Amounts in thousand" are PKR) and (2026-12-05) `scope_single_set` for OGDC and MARI (a report that labels no statement consolidated presents the company's own). Any other warning (`subtotal_inferred`, `reconciliation_failed`, `fiscal_year_mismatch`, PPL's `scope_inferred`, ...) needs a person. The approval note names any owner-accepted warning it relied on |
 | 3 | Its statement reconciles | Every reconciliation check the candidate's job ran on the same statement and scope passed, for every period of that statement. A statement with no applicable check doesn't fail this rule; rule 4 still applies |
-| 4 | Something corroborates it | **Same value:** another document's pending candidate, or a verified fact, states the same concept, period, scope and value. **Cross-report arithmetic:** an exact flow equation with a term from another document, a period + the period after it = both combined (Q1 + Q2 = H1, H1 + Q3 = 9M). Amounts only, not per-share figures. **Full-precision source (v2):** a third-party figure equal to the value exactly, from a source known to report the candidate's scope (stated, or evident from at least 3 agreeing values), rounded no more coarsely than the printed figure. scstrade (PKR thousands) and, since 2026-12-05, stockanalysis.com (whole rupees, S&P Global data; consolidated) and pyPSX (PKR thousands; standalone, yearly) qualify, for statements printed in thousands. Only items found equal to the companies' statements are mapped from each |
+| 4 | Something corroborates it | **Same value:** another document's pending candidate, or a verified fact, states the same concept, period, scope and value. **Cross-report arithmetic:** an exact flow equation with a term from another document, a period + the period after it = both combined (Q1 + Q2 = H1, H1 + Q3 = 9M). Amounts only, not per-share figures. **Full-precision source (v2):** a third-party figure equal to the value exactly, from a source known to report the candidate's scope (stated, or evident from at least 3 agreeing values), rounded no more coarsely than the printed figure. Three sources qualify: scstrade (amounts in PKR thousands, per-share figures to two decimals) and, since 2026-12-05, stockanalysis.com (whole rupees, S&P Global data; consolidated) and pyPSX (PKR thousands; standalone, yearly). So scstrade and pyPSX can corroborate amounts printed in thousands, and stockanalysis amounts printed in thousands or in rupees. Only items found equal to the companies' statements are mapped from each |
 | 5 | Nothing disagrees | No other document (any undecided candidate) or non-rejected fact states a different value, no cross-report equation fails, and no third-party figure differs beyond both figures' precision |
 
-Agreement with a vendor that rounds (psxterminal and tickeranalysts round to
-millions; the market database) never corroborates. A full-precision match
-shows only that the value was read correctly: it settles no warning, so
-`scope_inferred`, `currency_inferred` and `subtotal_inferred` still need a
-person. Any vendor disagreement, from any source, sends the value to a person.
+Agreement with a vendor that rounds never corroborates: the market database,
+and until their retirement on 2026-12-05 tickeranalysts (millions) and
+psxterminal (two decimals of a billion). A full-precision match shows only
+that the value was read correctly: it settles no warning, so a warning the
+policy has not accepted for the company (`subtotal_inferred`, PPL's
+`scope_inferred`, ...) still needs a person. Any vendor disagreement, from any
+source, sends the value to a person.
+
+**Versions.** Each owner decision that changed the rules made a new version:
+
+| Version | Date | What changed |
+|---|---|---|
+| `corroboration-v1` | 2026-10-30 (approved), 2026-11-14 (first run) | Rules 1 to 5 with document corroboration only: the same value in another document or a verified fact, or an exact cross-report sum. Accepted warnings `ocr_value` and `nil_value` |
+| `corroboration-v2` | 2026-11-15 | An exact full-precision third-party figure in a known scope corroborates (rule 4). Rounded vendors still never do |
+| `corroboration-v3` | 2026-11-15 | `OWNER_ACCEPTED_WARNINGS`: `scope_inferred` for EFERT, OGDC and MARI, and `currency_inferred` for EFERT |
+| `corroboration-v4` | 2026-11-29 | `scope_inferred` for FFC too |
+| `corroboration-v5` | 2026-12-05 | `unit_inferred` accepted for every company (`ALLOWED_WARNINGS`), and `scope_single_set` for OGDC and MARI, both new warnings of extractor 0.5.0 (see [ingestion.md](ingestion.md)). Rules 1, 3, 4 and 5 are unchanged from v4. On the same day stockanalysis and pyPSX were added as full-precision sources under the unchanged rule 4, and tickeranalysts and psxterminal were retired |
 
 **How it approves:** through the same single-candidate path as a reviewer
 (`review.approve_candidate`), so the fact, its `fact_verification_events` and
@@ -127,7 +143,10 @@ version, so audit rows always say which rules approved a value.
   own. Recorded as run by `system:ingestion`. If the policy fails, the job
   still succeeds and every candidate stays pending (the failure is logged).
   Turn it off with `FINURA_AUTO_APPROVAL_ENABLED=false`.
-- On demand from the CLI:
+- On demand from the CLI, recorded as run by `api:<FINURA_OPERATOR_NAME>`
+  (the approvals' actor is still the policy). Without `--apply` nothing
+  changes; the output ends with the pending, approvable and left-for-a-person
+  counts and the reasons:
 
 ```bash
 cd services/api
