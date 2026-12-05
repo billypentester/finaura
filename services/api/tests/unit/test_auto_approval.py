@@ -103,7 +103,7 @@ def _vendor(
     status: ExternalCheckStatus,
     value: str = "1000000",
     *,
-    source: str = "psxterminal",
+    source: str = "test_fixture",
     precision: int = 1_000_000,
     difference: int = 0,
     scope: StatementScope | None = CONSOLIDATED,
@@ -261,7 +261,7 @@ def test_a_differing_vendor_figure_blocks() -> None:
     assert [(f.code, f.message) for f in evaluation.reasons] == [
         (
             FindingCode.VENDOR_DISAGREES,
-            "psxterminal reports 3,000,000 for FY2025 (rounded to 1,000,000)",
+            "test_fixture reports 3,000,000 for FY2025 (rounded to 1,000,000)",
         )
     ]
 
@@ -508,10 +508,12 @@ def test_per_share_amounts_are_not_added_up() -> None:
 
 def test_owner_accepted_inferences_are_per_company() -> None:
     assert accepted_warnings("EFERT") == ALLOWED_WARNINGS | {"scope_inferred", "currency_inferred"}
-    assert accepted_warnings("OGDC") == ALLOWED_WARNINGS | {"scope_inferred"}
+    assert accepted_warnings("OGDC") == ALLOWED_WARNINGS | {"scope_inferred", "scope_single_set"}
     assert accepted_warnings("FFC") == ALLOWED_WARNINGS | {"scope_inferred"}  # since v4
     assert accepted_warnings("PPL") == ALLOWED_WARNINGS  # not decided for PPL
     assert "subtotal_inferred" not in accepted_warnings("EFERT")
+    assert "scope_single_set" not in accepted_warnings("FFC")  # since v5, OGDC and MARI only
+    assert "unit_inferred" in ALLOWED_WARNINGS  # since v5, confirmed by the exact match
 
 
 def test_an_accepted_inference_still_needs_corroboration() -> None:

@@ -21,9 +21,12 @@ from finura.valuation.schemas import (
     ValuationModelRunCreate,
 )
 
-DEFAULTS_VERSION = "market-2026-11-30"
-RISK_FREE_RATE = Decimal("0.1263")
-RISK_FREE_SOURCE = "10-year PIB yield 12.63% on 27 Nov 2026 (Mettis Global, SBP data)"
+DEFAULTS_VERSION = "market-2026-12-05"
+RISK_FREE_RATE = Decimal("0.1285")
+RISK_FREE_SOURCE = (
+    "10-year fixed-rate PIB cut-off yield 12.85% at the 4 Nov 2026 auction "
+    "(investify.pk PIB calculator)"
+)
 EQUITY_RISK_PREMIUM = Decimal("0.06")
 FORECAST_YEARS = 5
 PAYOUT_YEARS = 3

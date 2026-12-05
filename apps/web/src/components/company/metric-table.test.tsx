@@ -33,7 +33,7 @@ const PROVISIONAL = {
       pages: [],
       derived_from: null,
       observation_ids: ["obs-1"],
-      third_party_sources: ["psxterminal"],
+      third_party_sources: ["scstrade"],
     },
   ],
 };
@@ -79,7 +79,7 @@ describe("MetricTable", () => {
     fireEvent.click(provisional!);
     const details = screen.getByRole("region", { name: "Metric details" });
     expect(details.textContent).toContain("Provisional: a third-party figure stands in");
-    expect(details.textContent).toContain("third-party: PSX Terminal");
+    expect(details.textContent).toContain("third-party: SCS Trade");
     expect(screen.getByRole("link", { name: "p. 3" }).getAttribute("href")).toBe("/documents/doc-1?page=3");
   });
 });

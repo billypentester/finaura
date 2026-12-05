@@ -174,19 +174,21 @@ cash flow is PKR 8.4bn (operating cash flow 104.9bn, capital expenditure
 ## Market-based default assumptions (owner decision, 2026-11-30)
 
 The owner chose defaults over entering assumptions company by company
-(`valuation/defaults.py`, version `market-2026-11-30`). Each company can still
+(`valuation/defaults.py`, version `market-2026-12-05`; first `market-2026-11-30`). Each company can still
 be run with its own on the Valuation tab ("Fill with market defaults" fills
 the form to start from), via `GET /companies/{symbol}/valuation-model-runs/defaults?scope=`,
 or with `finura.cli valuation-models --company X --scope Y --defaults`.
 
 | | Bear | Base | Bull |
 |---|---|---|---|
-| Cost of equity | 20.63% | 18.63% | 16.63% |
+| Cost of equity | 20.85% | 18.85% | 16.85% |
 | Growth, 5 forecast years | 4% | 8% | 12% |
 | Terminal growth | 4% | 5% | 6% |
 
-- **Cost of equity:** the 10-year PIB yield, 12.63% on 27 Nov 2026 (Mettis
-  Global, from SBP data; SBP itself was unreachable), plus a 6% equity risk
+- **Cost of equity:** the 10-year fixed-rate PIB cut-off yield, 12.85% at the
+  4 Nov 2026 auction (investify.pk's PIB calculator, since 2026-12-05; SBP is
+  unreachable from the development machine; the first defaults used the 12.63%
+  market yield of 27 Nov 2026 from Mettis Global), plus a 6% equity risk
   premium, with beta 1 for every company. CPI was 9.61% year on year in
   October 2026 and averaged 7.05% in FY26; the policy rate is 12%.
 - **Payout (dividend discount only):** the company's own average over its last

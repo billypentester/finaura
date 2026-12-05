@@ -158,7 +158,7 @@ uv run --env-file ../../.env alembic upgrade head
 | GET | `/api/v1/companies/{symbol}/metric-table?scope=` | Every defined metric by fiscal period, from the latest stored run (calculates nothing) |
 | GET | `/api/v1/calculation-runs/{id}` | A stored calculation run with every metric, its inputs and any block reasons |
 | GET | `/api/v1/metric-definitions` | Every formula Finura calculates |
-| GET | `/api/v1/companies/{symbol}/observations?source=&concept=` | Third-party figures (tickeranalysts, psxterminal, scstrade), kept apart from facts |
+| GET | `/api/v1/companies/{symbol}/observations?source=&concept=` | Third-party figures (scstrade, stockanalysis, pypsx), kept apart from facts |
 | POST | `/api/v1/companies/{symbol}/observations/refresh?source=` | Fetch and store a source's figures for the company |
 | GET | `/api/v1/companies/{symbol}/prices?limit=` | Stored daily prices (Sarmaaya), newest first. `is_final=false` rows may be intraday |
 | POST | `/api/v1/companies/{symbol}/prices/refresh?days=` | Fetch and store prices (final days are never overwritten) |

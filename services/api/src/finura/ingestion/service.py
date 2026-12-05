@@ -73,6 +73,7 @@ from finura.ingestion.storage import DocumentStore, StagedFile
 from finura.normalization.normalizer import (
     NormalizedCandidate,
     document_scope_fallback,
+    document_unit_fallback,
     normalize_cell,
 )
 from finura.normalization.subtotals import identify_subtotals
@@ -448,9 +449,9 @@ def _store_results(session: Session, job_id: uuid.UUID, extracted: ExtractedDocu
             )
         )
 
-    scope_fallback = document_scope_fallback(
-        table for page in extracted.pages for table in page.tables
-    )
+    tables = [table for page in extracted.pages for table in page.tables]
+    scope_fallback = document_scope_fallback(tables)
+    unit_fallback = document_unit_fallback(tables, company.reporting_currency)
     normalized: list[NormalizedCandidate] = []
     for page in extracted.pages:
         method = (
@@ -465,6 +466,7 @@ def _store_results(session: Session, job_id: uuid.UUID, extracted: ExtractedDocu
                     table,
                     method=method,
                     scope_fallback=scope_fallback,
+                    unit_fallback=unit_fallback,
                     reporting_currency=company.reporting_currency,
                 )
                 for cell in table.cells

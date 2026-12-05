@@ -42,6 +42,9 @@ services:
       FINURA_OLLAMA_MODEL: ${FINURA_OLLAMA_MODEL:-qwen3:4b}
       FINURA_LLM_TIMEOUT_SECONDS: ${FINURA_LLM_TIMEOUT_SECONDS:-270}
       FINURA_LLM_MAX_TOKENS: ${FINURA_LLM_MAX_TOKENS:-2048}
+      # pyPSX yearly statements (Evidence tab refresh); optional.
+      FINURA_PYPSX_KEY_ID: ${FINURA_PYPSX_KEY_ID:-}
+      FINURA_PYPSX_SECRET_KEY: ${FINURA_PYPSX_SECRET_KEY:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

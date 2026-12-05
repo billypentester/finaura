@@ -2,7 +2,6 @@
 
 from decimal import Decimal
 
-import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -23,20 +22,18 @@ from finura.financials.fiscal import Frequency
 from finura.financials.statements import StatementKind
 from finura.ingestion import review
 from finura.ingestion.models import CandidateStatus
-from finura.observations import service as observations
-from tests.fixtures.external_pages import ta_page
+from tests.fixtures import vendor
 from tests.fixtures.synthetic_reports import quarterly_report
+from tests.fixtures.vendor import reported
 from tests.integration.conftest import ACTOR, Pipeline
 
 pytestmark = pytest.mark.integration
 
 # A quarter the report does not cover, so the brief shows a third-party figure.
-VENDOR_PAGE = ta_page(
-    incomeStatements=[
-        {"company_id": "SYNTH", "fiscal_year": 2025, "fiscal_period": "Q3", "revenue": 40_000_000},
-        {"company_id": "SYNTH", "fiscal_year": 2025, "fiscal_period": "Q2", "revenue": 38_000_000},
-    ]
-)
+VENDOR_VALUES = [
+    reported("revenue", 40_000_000),
+    reported("revenue", 38_000_000, fiscal_period="Q2"),
+]
 
 
 @pytest.fixture
@@ -51,14 +48,7 @@ def reviewed(pipeline: Pipeline) -> Pipeline:
             review.approve_candidate(
                 pipeline.session, candidate.id, actor=ACTOR, note="test", acknowledge_warnings=True
             )
-    observations.refresh_observations(
-        pipeline.session,
-        "SYNTH",
-        "tickeranalysts",
-        settings=pipeline.settings,
-        actor=ACTOR,
-        transport=httpx.MockTransport(lambda _: httpx.Response(200, text=VENDOR_PAGE)),
-    )
+    vendor.refresh(pipeline.session, pipeline.settings, VENDOR_VALUES, actor=ACTOR)
     return pipeline
 
 
@@ -100,7 +90,7 @@ def test_brief_cites_facts_and_third_party_figures(reviewed: Pipeline) -> None:
     assert (q2.basis, q2.value, q2.source) == (
         ValueBasis.THIRD_PARTY,
         Decimal(38_000_000),
-        "tickeranalysts",
+        vendor.SOURCE_CODE,
     )
     # A fertilizer company does not show exploration and production lines.
     assert "royalty" not in {line.key for line in income.lines}

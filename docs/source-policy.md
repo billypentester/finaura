@@ -86,13 +86,16 @@ observations** (`external_observations`), never as facts: they corroborate or
 contradict values read from company documents, and stand in for them only where
 no official figure exists, labelled as third-party data.
 
-#### `tickeranalysts` (permitted)
+#### `tickeranalysts` (retired 2026-12-05, prohibited)
+- **Retired at the owner's direction (2026-12-05)** with psxterminal: rounded figures, as originally reported, and vendor groupings misled the AI analyst. Its 9,112 stored figures were deleted and the adapter removed; the full-precision sources (scstrade, stockanalysis, pyPSX) cover the same items. The notes below are kept as the record.
 - `robots.txt` allows `/stocks/` pages and **disallows `/api/`**. Finura fetches only `https://tickeranalysts.com/stocks/{SYMBOL}` and reads the statements embedded in that page.
 - Contents (FFC): consolidated income statements and balance sheets from 2003 to Q2 2026 (quarterly and annual), annual cash flows 2013–2025, broker target prices.
 - Precision: rupees rounded to the nearest million (cash flows are given in millions). Quarters are discrete. Figures are **as originally reported**: FFC's Q2 2025 EPS is 14.28 there and 13.83 as restated in FFC's H1 2026 report.
 - Definitions: total equity includes non-controlling interest and the revaluation reserve FFC prints outside its equity subtotal; profit before tax and tax are grouped differently around levies (profit after tax agrees). Only items that matched FFC's statement are mapped to concepts; "inventory" (FFC: stores and spares) and "long-term debt" (includes leases) are kept unmapped.
+- 2026-12-05: reachable again without a cookie; stored for EFERT (1,187 values from 2014), OGDC (2,097 from 2004), MARI (2,083 from 2003) and PPL (1,750 from 2003). The oil and gas companies' "cost of sales" is a small figure (OGDC FY2025 −2.2bn against revenue 401bn), not the statements' operating expenses, and trade receivables appear twice with different values for FY2022 to FY2025 (not stored).
 
-#### `psxterminal` (permitted)
+#### `psxterminal` (retired 2026-12-05, prohibited)
+- **Retired at the owner's direction (2026-12-05):** figures printed to two decimals of a billion or trillion (OGDC's total equity and liabilities "1.85T", about PKR 5bn either way) reached the AI analyst's fact sheet as if exact. Its 722 stored figures were deleted and the adapter removed. The notes below are kept as the record.
 - `robots.txt` **disallows** `/api/financials`, `/api/fundamentals`, `/api/dividends`, `/api/companies` and other `/api/` paths. Finura fetches only the HTML page `https://psxterminal.com/financials/{SYMBOL}`.
 - Contents: the last two fiscal years of income statement, balance sheet and cash flows, plus ratios, valuation, dividends and TTM panels (not yet read).
 - Precision: two decimals of the printed scale ("483.81B" is ±PKR 5m, "1.85T" ±PKR 5bn). Vendor groupings differ from company statements (FFC FY2025 "Cash & Equivalents" 2.18B against 13.97B cash and bank balances), so only clearly defined totals are mapped. Its FY2025 figures for FFC also differ from tickeranalysts' (gross profit 141.6bn against 148.9bn).
@@ -126,6 +129,56 @@ no official figure exists, labelled as third-party data.
 - `/company/{X}/fundamentals` holds per-share figures and ratios only (EPS annual, quarterly and YTD; DPS; book value per share; P/E; P/B; margins; ROE and ROA; liquidity and leverage; payout). There is no statement page.
 - Its FFC figures equal scstrade's snapshot (EPS 58.44, P/E 9.74, ROE 31.41%, latest dividend 41.5), so the two likely share a data feed and are not independent of each other.
 - Use: at most a cross-check for calculated ratios. It cannot check extracted line items.
+- 2026-12-05: `/company/{X}/quote` adds price, volume, free float and shares outstanding (FFC 1,439,023,262), still no statements. `/tools/pib-calculator` prints the latest fixed-rate PIB cut-off yields (auction of 4 Nov 2026: 2 years 12.79%, 3 years 12.638%, 5 years 12.8%, **10 years 12.85%**), a reachable source for the risk-free rate in the valuation defaults.
+
+#### `stockanalysis` (stockanalysis.com, permitted at the owner's direction, 2026-12-05)
+- Offered by the owner on 2026-12-05 (`/quote/psx/{X}/`). `robots.txt` disallows only `/e/` and `/p/` for all agents, so the quote and financials pages are allowed.
+- Data source named on the page: **S&P Global Market Intelligence**, updated quarterly (FFC last updated 2026-10-30).
+- The financials pages (`/quote/psx/{X}/financials/`, `.../balance-sheet/`, `.../cash-flow-statement/`, `?p=quarterly`) are server-rendered with the full figures embedded in the page data (`financialData`): five fiscal years plus TTM, or 20 quarters (back to Q4 2021 for FFC).
+- Contents: income statement with segment revenue; a detailed balance sheet (cash, investments, receivables, inventory, net PP&E, current and long-term **debt**, leases, share capital, retained earnings, minority interest, **shares outstanding**); a full cash flow statement (**operating cash flow, capital expenditure, depreciation and amortisation**, dividends paid, debt issued and repaid, free cash flow); dividends per share.
+- Precision: **whole rupees** (for example operating cash flow 53,550,844,000), i.e. full precision. The tables round to millions for display only.
+- Scope: consolidated where the company has subsidiaries (FFC's includes the power and food segments). Not labelled; to confirm per company.
+- Checked against Finura (2026-12-05): FFC's consolidated operating cash flow for Q1 + Q2 + Q3 2025 sums to 19,625,823,000 and capital expenditure to −13,819,064,000, both equal to the verified 9M 2025 facts to the rupee.
+- Covers all five companies (EFERT January to December; OGDC, MARI and PPL July to June, annual through FY2026).
+- Use: the first source of annual operating cash flow and capital expenditure for every company, and debt lines for MARI and PPL. Like scstrade, its figures are transcribed from the same reports.
+- **Integrated 2026-12-05** (`sources/stockanalysis.py`, owner: "do all the 3 as you recommend"). Finura reads the income statement, balance sheet and cash flow pages, annual and quarterly (six requests per company), from the page's embedded `financialData`. Nulls, zeros and the trailing-twelve-months column are skipped; cost of revenue is negated; figures are whole rupees, precision 1. The scope is not stated, so it is left to the evidence (it reports consolidated figures).
+- Mapped only where its figures equalled verified facts for every company (2026-12-05, 1,000+ comparisons, quarters summed for year-to-date facts): gross profit, cost of sales, share of profit of associates, profit after tax ("earnings from continuing operations"); cash and bank balances, total current assets, total assets, short-term, long-term and current-portion borrowings, leases, total current liabilities, deferred tax, total liabilities, non-controlling interest; operating, investing and financing cash flow, capital expenditure, dividends paid.
+- Kept but not mapped, because they differ from the statements: revenue (MARI's 141bn against 177bn), profit before tax and tax (grouped differently around FFC's levies), finance cost (MARI FY2025), EPS, share capital (PPL's leaves out its preference shares), equity, net PP&E and receivables (grouped differently), and depreciation and amortisation (OGDC's 42.4bn against 37.0bn depreciation plus amortisation in scstrade). Also kept: EBITDA and shares outstanding.
+- Stored 2026-12-05: FFC 761, EFERT 664, OGDC 596, MARI 663, PPL 600 values (FY2021 or FY2022 onwards; quarters from late 2021).
+- The host's DNS resolver fails on stockanalysis.com on the development machine; the CLI was run there through a resolver workaround outside the product.
+
+#### `pypsx` (permitted at the owner's direction, 2026-12-05)
+- A broker-style trading API (`docs.pypsx.com`). Market data needs an API key pair sent in two headers (`PYPSX-API-KEY-ID`, `PYPSX-API-SECRET-KEY`); a free paper-trading key (`PK_...`, `https://paper-api.pypsx.com`) is enough. The owner created the key; it is in `.env` only (`FINURA_PYPSX_KEY_ID`, `FINURA_PYPSX_SECRET_KEY`). `docs.pypsx.com/robots.txt` does not restrict AI agents.
+- Terms (from the docs): no reselling or redistributing bulk market data; pyPSX sells no PSX data licence.
+- `GET /v1/fundamentals/{symbol}`: yearly balance sheet, income statement, cash flow, equity and ratios, one row per item and fiscal year, from 2003 for FFC. Amounts in rupees, all whole thousands (3,418 of 3,419 checked), so precision PKR 1,000. Costs positive.
+- Scope: the companies' own (**unconsolidated**) statements, not stated. FFC's total assets at 31 Dec 2025 (437,485,133,000) and cash (8,343,408,000) equal the verified unconsolidated facts. It complements stockanalysis (consolidated).
+- Checked against verified facts, annual-results candidates and scstrade (2026-12-05). Mapped, every comparison equal: revenue, profit after tax, finance cost; cash and bank balances, total assets, total equity, trade debts, trade payables, stock in trade, stores and spares; operating and financing cash flow. Kept unmapped: capital expenditure (MARI FY2025 16.6bn against 48.2bn), profit before tax and tax (OGDC FY2026 differs by 21.6m), current and total liabilities (MARI FY2022 differs from scstrade by 23.6bn), share capital (PPL's leaves out its preference shares), gross profit, cost of sales, EPS, dividends per share, share count.
+- **Integrated 2026-12-05** (`sources/pypsx.py`): FFC 598, EFERT 362, OGDC 494, MARI 375, PPL 450 values stored. Its exact matches can corroborate standalone values under `corroboration-v5`.
+- Also offered but not used yet: daily prices from 1998, corporate actions, and index history with members (the KSE-100, for a beta per company).
+
+#### `bsl.com.pk` (assessed 2026-12-05, not integrated)
+- Offered by the owner on 2026-12-05 (`/stocks/{X}/#financials`). `robots.txt` explicitly allows `/stocks/`, `/rates/` and the rest of the site to `ClaudeBot` and other AI agents; it disallows `/api/`.
+- The stock page is server-rendered (Next.js) with its data embedded: annual income FY2020 to FY2025 or FY2021 to FY2026 (net sales, cost of sales, gross profit, operating profit, **EBITDA**, finance charges, other income, profit before tax, taxation, net profit, EPS), eight quarters of income and balance sheet (cash, short-term investments, trade debts, current assets, long-term investments, total assets, short- and long-term debt, liabilities, paid-up capital, reserves, equity), **total shares**, dividend history and per-share trend. No cash flow statement, and the annual balance sheet is empty for FFC.
+- Precision: **millions of rupees**, so it cannot corroborate a value exactly under `corroboration-v2`.
+- Its FFC Q2 2025 EPS is 14.28 against 13.83 in the report, the same as tickeranalysts, so the two may share a feed.
+- `/rates/` redirects to KIBOR only; there is no PIB yield for the valuation defaults.
+- Use: at most a rounded cross-check, and a share count. stockanalysis.com covers the same lines at full precision.
+
+#### Macro sources for the valuation defaults (assessed 2026-12-05, none integrated)
+The defaults need the 10-year PIB yield (`valuation/defaults.py`), entered by hand today.
+- **EODHD** (owner's free-plan key): macro indicators and government bond yields (`PK10Y.GBOND`) are refused ("Only EOD data allowed for free users"). The free plan gives end-of-day prices, the KSE-100 index and USD/PKR for one year, at 20 requests a day. The macro indicators are yearly World Bank series even on a paid plan.
+- **IMF DataMapper** (`imf.org/external/datamapper`, JSON API `api/v1`): yearly World Economic Outlook series (GDP growth, inflation, debt) with forecasts, but no market interest rates. Every request from this machine, `robots.txt` included, gets the CDN's "Access Denied" (403).
+- **State Bank of Pakistan** (`sbp.org.pk/economic-data`, EasyData): has the policy rate, PIB auction cut-offs and yields, which the defaults need. Every request from this machine gets "Access Denied" (403), `robots.txt` included.
+
+#### PSX Data Portal pages, PSX data licensing, margin.pk (assessed 2026-12-05)
+- **Owner decision (2026-12-05):** no PSX licence is needed for now; Finura may use the PSX websites' data freely. Revisit before any commercial launch (PSX's notice covers commercial and internal use).
+- **`dps.psx.com.pk/company/{X}`** (no `robots.txt`): the server-rendered page holds a quote, an Equity profile (shares in issue, e.g. FFC 1,439,023,262; free float 791,462,794, 55%; face value), summary financials "powered by Capital Stake" (sales, profit after tax and EPS for four years and four quarters, in thousands; FFC's equal pyPSX's standalone figures, so likely the same feed) and links to the results PDFs Finura already fetches. Payouts and price history load from the portal's internal endpoints (`POST /company/payouts`, `/timeseries/...`); those are not used. Finura already reads the PDFs and face value; the share count could replace share capital ÷ face value.
+- **`psx.com.pk` Data Services & Vending:** a legal notice that dissemination and commercial use of PSX market data, live or delayed (prices, volumes, index levels, PUCARS announcements), "whether in the form of internal consumption or third-party sale", needs a PSX licence (marketdatarequest@psx.com.pk). It lists the licensed local vendors, among them **Sarmaaya Financials** (Finura's price source; authorized to redistribute with PSX's approval), Recube Technologies (investify.pk), Mettis Global, Capital Stake and Margin AI.
+- **`margin.pk`:** a PSX-licensed vendor, but `robots.txt` disallows `ClaudeBot` and `anthropic-ai`. Not used.
+
+#### Capital Stake API and PUCARS (assessed 2026-12-05)
+- **Capital Stake** (`capitalstake.com/docs`, API host `csapis.com`): a PSX-licensed commercial REST and WebSocket API (Bearer token, access by consultation; no public pricing). Annual and quarterly balance sheet, income statement and cash flow, ratios, shareholding pattern, payouts, announcements, analyst estimates, economic indicators. It powers the PSX Data Portal's summary financials, whose FFC figures equal pyPSX's, so it is probably not independent of pyPSX. `robots.txt` does not restrict AI agents. Not used: no key, and no free tier found.
+- **PUCARS** (`pucars.psx.com.pk`): the login portal listed companies use to file announcements; there is no public data. The filings appear on the PSX Data Portal, which Finura already reads.
 
 #### `askanalyst.com.pk` (not used)
 - `robots.txt` explicitly disallows `ClaudeBot` and `anthropic-ai`, among other AI agents (content signal `ai-train=no`). Not fetched and not integrated, like finhisaab.
@@ -226,5 +279,7 @@ companies' own reports, so they are official evidence, registered as
 | Fauji Fertilizer Company investor relations (`www.ffc.com.pk`) | Official FFC financial statements (fixture and live) | Not yet reviewed. Until it is, FFC reports are used only through manual upload by the user, and none are committed to the repository |
 | Engro Fertilizers investor relations (`www.engrofertilizers.com`) | EFERT comparison | Not yet reviewed |
 | PSX announcements (financial results PDFs) | Primary disclosures | Covered by the PSX terms above. Restricted |
-| State Bank of Pakistan publications | Policy rate, macro context | Not yet reviewed |
-| Pakistan Bureau of Statistics | Macro and industry statistics | Not yet reviewed |
+| State Bank of Pakistan publications | Policy rate, macro context | 2026-12-05: every request from the development machine gets "Access Denied" (403); see the macro sources above |
+| Pakistan Bureau of Statistics (`www.pbs.gov.pk`) | CPI, macro and industry statistics | 2026-12-05: reachable, `robots.txt` does not restrict AI agents. Not needed by any calculation yet |
+| Mettis Global, Business Recorder, Topline, AKD, PACRA, VIS | News, broker research and target prices, credit ratings | 2026-12-05: `robots.txt` does not restrict AI agents (AKD and PACRA have none). Research PDFs are written for clients; not needed by any calculation yet |
+| MUFAP, NCCPL, Ministry of Finance (`finance.gov.pk`) | Fund NAVs, clearing statistics, Economic Survey | 2026-12-05: `robots.txt` disallows Claude's agents. Not used |

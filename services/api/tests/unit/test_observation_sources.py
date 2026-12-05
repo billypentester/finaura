@@ -11,8 +11,8 @@ from finura.financials.enums import FactUnit, PeriodType, StatementScope
 from finura.observations import periods
 from finura.observations.service import reported_precision
 from finura.observations.types import ExternalDataError, PeriodKind, ReportedValue
-from finura.sources import psxterminal, scstrade, tickeranalysts
-from tests.fixtures.external_pages import psxt_page, sc_grid, sc_page, ta_page, table
+from finura.sources import pypsx, scstrade, stockanalysis
+from tests.fixtures.external_pages import sa_page, sc_grid, sc_page
 
 # --- fiscal periods -----------------------------------------------------------
 
@@ -46,150 +46,6 @@ def test_reported_precision() -> None:
     assert reported_precision("613,298,162", Decimal(1000)) == Decimal(1000)
     assert reported_precision("13.62", Decimal(1)) == Decimal("0.01")
     assert reported_precision("(1,234.5)", None) == Decimal("0.1")
-
-
-# --- tickeranalysts -----------------------------------------------------------
-
-
-INCOME = {
-    "company_id": "SYNTH",
-    "fiscal_year": 2025,
-    "fiscal_period": "Q3",
-    "revenue": 40000000,
-    "taxation": -4000000,
-    "eps_basic": 5.5,
-    "operating_profit": 12500000,
-    "dps": None,
-}
-
-
-def _by_field(values: list[ReportedValue]) -> dict[str, ReportedValue]:
-    return {v.field: v for v in values}
-
-
-def test_tickeranalysts_maps_statements_with_their_scale_and_precision() -> None:
-    page = ta_page(
-        incomeStatements=[INCOME],
-        balanceSheets=[
-            {
-                "company_id": "SYNTH",
-                "fiscal_year": 2025,
-                "fiscal_period": "Q3",
-                "total_assets": 250000000,
-            }
-        ],
-        cashFlows=[
-            {
-                "company_id": "SYNTH",
-                "fiscal_year": 2024,
-                "fiscal_period": "FY",
-                "cash_from_operations": 30,
-            }
-        ],
-    )
-    values = _by_field(tickeranalysts.parse_page(page, "SYNTH"))
-
-    revenue = values["incomeStatements.revenue"]
-    assert (revenue.concept, revenue.value, revenue.precision) == (
-        "revenue",
-        Decimal(40000000),
-        Decimal(10**6),
-    )
-    assert (revenue.kind, revenue.fiscal_year, revenue.fiscal_period) == (
-        PeriodKind.DURATION,
-        2025,
-        "Q3",
-    )
-    assert values["incomeStatements.taxation"].concept == "income_tax_expense"
-    eps = values["incomeStatements.eps_basic"]
-    assert (eps.value, eps.unit, eps.precision) == (
-        Decimal("5.5"),
-        FactUnit.MONETARY_PER_SHARE,
-        Decimal("0.01"),
-    )
-    assert values["incomeStatements.operating_profit"].concept is None  # kept, not mapped
-    assert "incomeStatements.dps" not in values  # no figure, no value
-    assert values["balanceSheets.total_assets"].kind is PeriodKind.INSTANT
-    # Cash flows are reported in millions.
-    assert values["cashFlows.cash_from_operations"].value == Decimal(30_000_000)
-
-
-@pytest.mark.parametrize(
-    ("page", "message"),
-    [
-        ("<html>no data</html>", "no embedded data"),
-        (ta_page(other=[{"a": 1}]), "no financial statements"),
-        (ta_page(incomeStatements=[{**INCOME, "company_id": "OTHER"}]), "another company"),
-        (ta_page(incomeStatements=[{**INCOME, "fiscal_period": "H1"}]), "unknown period"),
-        (ta_page(incomeStatements=[{**INCOME, "revenue": "40m"}]), "not a number"),
-    ],
-)
-def test_tickeranalysts_rejects_unexpected_pages(page: str, message: str) -> None:
-    with pytest.raises(ExternalDataError, match=message):
-        tickeranalysts.parse_page(page, "SYNTH")
-
-
-# --- psxterminal ----------------------------------------------------------------
-
-
-INCOME_TABLE = table(
-    ("", "FY2025", "FY2024", ""),
-    ("Total Revenue", "483.81B", "411.25B", ""),
-    ("Net Income", "83.17B", "-", ""),
-    ("EPS (Basic)", "58.44", "60.10", ""),
-    ("Gross Margin", "29.27%", "33.41%", ""),
-)
-BALANCE_TABLE = table(
-    ("", "FY2025", "FY2024", ""),
-    ("Current Assets",),
-    ("Total Assets", "1.85T", "613.30B", ""),
-    ("Additional Paid-In Capital", "40.00M", "40.00M", ""),
-)
-CASH_TABLE = table(
-    ("", "FY2025", "FY2024", ""),
-    ("Capital Expenditures", "-26.08B", "-13.76B", ""),
-    ("Operating CF Per Share", "49.03", "94.32", ""),
-)
-
-
-def test_psxterminal_reads_amounts_with_their_suffix_precision() -> None:
-    values = {
-        (v.field, v.fiscal_year): v
-        for v in psxterminal.parse_page(psxt_page(INCOME_TABLE, BALANCE_TABLE, CASH_TABLE))
-    }
-
-    revenue = values[("Total Revenue", 2025)]
-    assert (revenue.concept, revenue.value, revenue.precision) == (
-        "revenue",
-        Decimal("483810000000"),
-        Decimal(10**7),
-    )
-    assert values[("Total Assets", 2025)].precision == Decimal(10**10)  # "1.85T"
-    assert values[("Total Assets", 2024)].kind is PeriodKind.INSTANT
-    assert values[("Additional Paid-In Capital", 2025)].value == Decimal(40_000_000)
-    assert values[("Capital Expenditures", 2025)].value == Decimal("-26080000000")
-    assert values[("EPS (Basic)", 2025)].unit is FactUnit.MONETARY_PER_SHARE
-    assert values[("Operating CF Per Share", 2025)].unit is FactUnit.MONETARY_PER_SHARE
-    assert values[("Net Income", 2025)].concept is None  # after minority interest: not mapped
-    assert ("Net Income", 2024) not in values  # "-" is not a figure
-    assert ("Gross Margin", 2025) not in values  # percentages are not amounts
-    assert all(v.fiscal_year != 2099 for v in values.values())  # other panels are ignored
-
-
-@pytest.mark.parametrize(
-    ("page", "message"),
-    [
-        ("<div>nothing</div>", "no financials panel"),
-        (psxt_page(INCOME_TABLE), "expected 3 statement tables"),
-        (
-            psxt_page(table(("", "2025"), ("Total Revenue", "1B")), BALANCE_TABLE, CASH_TABLE),
-            "no fiscal-year columns",
-        ),
-    ],
-)
-def test_psxterminal_rejects_unexpected_pages(page: str, message: str) -> None:
-    with pytest.raises(ExternalDataError, match=message):
-        psxterminal.parse_page(page)
 
 
 # --- scstrade -----------------------------------------------------------------
@@ -396,3 +252,261 @@ def test_scstrade_rejects_a_grid_that_is_not_json() -> None:
             retries=0,
             transport=httpx.MockTransport(handler),
         )
+
+
+# --- stockanalysis.com ------------------------------------------------------------
+
+SA_ANNUAL_LABELS: dict[str, list[object]] = {
+    "datekey": ["TTM", "2025-12-31", "2024-12-31"],
+    "fiscalYear": ["2026", "2025", "2024"],
+    "fiscalQuarter": ["Q3", "Q4", "Q4"],
+}
+
+
+def _sa_values(
+    page: str, *, quarterly: bool = False, **arrays: list[object]
+) -> dict[tuple[str, int, str], ReportedValue]:
+    html = sa_page(**(arrays if "datekey" in arrays else {**SA_ANNUAL_LABELS, **arrays}))
+    return {
+        (v.field, v.fiscal_year, v.fiscal_period): v
+        for v in stockanalysis.parse_page(html, page, quarterly=quarterly)
+    }
+
+
+def test_stockanalysis_reads_whole_rupees_and_skips_the_trailing_year() -> None:
+    values = _sa_values(
+        "cash-flow-statement",
+        ncfo=[93299565000, 53550844000, 128432720000],
+        capex=[-41997000000, None, -17139988000.000002],
+        totalDepAmorCF=[11409000000, 10103108000, 7462378000],
+    )
+
+    operating = values[("cash_flow.ncfo", 2025, "FY")]
+    assert (operating.concept, operating.value, operating.precision) == (
+        "net_cash_from_operating_activities",
+        Decimal(53_550_844_000),
+        Decimal(1),
+    )
+    assert operating.kind is PeriodKind.DURATION
+    assert operating.scope is None  # the page does not say; left to the evidence
+    assert ("cash_flow.ncfo", 2026, "FY") not in values  # trailing twelve months
+    assert ("cash_flow.capex", 2025, "FY") not in values  # null: not reported
+    assert values[("cash_flow.capex", 2024, "FY")].value == Decimal(-17_139_988_000)
+    assert values[("cash_flow.totalDepAmorCF", 2025, "FY")].concept is None  # kept, unmapped
+
+
+def test_stockanalysis_negates_cost_of_revenue_and_leaves_revenue_unmapped() -> None:
+    values = _sa_values(
+        "income-statement",
+        revenue=[1, 483807560000, 411254410000],
+        cor=[1, 335002892000, 267559553000],
+        earningContinuing=[1, 83170819000, 0],
+    )
+
+    assert values[("income.cor", 2025, "FY")].value == Decimal(-335_002_892_000)
+    assert values[("income.cor", 2025, "FY")].concept == "cost_of_sales"
+    assert values[("income.revenue", 2025, "FY")].concept is None
+    assert values[("income.earningContinuing", 2025, "FY")].concept == "profit_after_tax"
+    assert ("income.earningContinuing", 2024, "FY") not in values  # zero: skipped
+
+
+def test_stockanalysis_reads_quarter_end_balances() -> None:
+    values = _sa_values(
+        "balance-sheet",
+        quarterly=True,
+        datekey=["2026-09-30", "2026-06-30"],
+        fiscalYear=["2027", "2026"],
+        fiscalQuarter=["Q1", "Q4"],
+        liabilities=[350000000000, 333279290000],
+        sharesOutTotalCommon=[4300928400, 4300928400],
+    )
+
+    liabilities = values[("balance.liabilities", 2027, "Q1")]
+    assert (liabilities.concept, liabilities.kind) == ("total_liabilities", PeriodKind.INSTANT)
+    shares = values[("balance.sharesOutTotalCommon", 2026, "Q4")]
+    assert (shares.concept, shares.unit) == (None, FactUnit.SHARES)
+
+
+@pytest.mark.parametrize(
+    ("html", "message"),
+    [
+        ("<html>no data</html>", "has no financial data"),
+        ("<script>financialData:{datekey:[1]", "not complete"),
+        (sa_page(datekey=["2025-12-31"], fiscalYear=["2025"]), "no 'fiscalQuarter' labels"),
+        (
+            sa_page(**SA_ANNUAL_LABELS, ncfo=[1, 2]),
+            "'ncfo' does not line up",
+        ),
+        (
+            sa_page(
+                datekey=["TTM", "Dec 2025"],
+                fiscalYear=["2026", "2025"],
+                fiscalQuarter=["Q3", "Q4"],
+                ncfo=[1, 2],
+            ),
+            "unexpected column",
+        ),
+        (sa_page(**SA_ANNUAL_LABELS, ncfo=[1, "x", 3]), "unexpected column"),
+    ],
+)
+def test_stockanalysis_rejects_unexpected_pages(html: str, message: str) -> None:
+    with pytest.raises(ExternalDataError, match=message):
+        stockanalysis.parse_page(html, "cash-flow-statement", quarterly=False)
+
+
+def test_stockanalysis_fetch_reads_every_statement_annual_and_quarterly() -> None:
+    requested: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requested.append(f"{request.url.path}?{request.url.query.decode()}")
+        return httpx.Response(200, text=sa_page(**SA_ANNUAL_LABELS, ncfo=[3, 2, 1]))
+
+    page = stockanalysis.fetch_page(
+        "synth",
+        base_url="https://stockanalysis.test/",
+        timeout_seconds=5,
+        retries=0,
+        transport=httpx.MockTransport(handler),
+    )
+
+    base = "/quote/psx/SYNTH/financials"
+    assert requested == [
+        f"{base}/income-statement/?",
+        f"{base}/income-statement/?p=quarterly",
+        f"{base}/balance-sheet/?",
+        f"{base}/balance-sheet/?p=quarterly",
+        f"{base}/cash-flow-statement/?",
+        f"{base}/cash-flow-statement/?p=quarterly",
+    ]
+    assert page.url == "https://stockanalysis.test/quote/psx/SYNTH/financials/"
+    # Only the cash flow pages have ncfo: two years each, annual and quarterly.
+    assert len(page.values) == 4
+
+
+def test_stockanalysis_reads_numbers_as_the_page_prints_them() -> None:
+    arrays = stockanalysis.parse_arrays(
+        '<script>financialData:{datekey:["2025-12-31","2024-12-31"],'
+        'fcfps:[.928,-.5],ncfo:[1.2e3,null],note:[void 0,"x"]}</script>'
+    )
+
+    assert arrays["fcfps"] == [Decimal(".928"), Decimal("-0.5")]
+    assert arrays["ncfo"] == [Decimal(1200), None]
+    assert arrays["note"] == [None, "x"]
+
+
+# --- pyPSX -----------------------------------------------------------------------
+
+PYPSX_ROWS: list[dict[str, object]] = [
+    {"statement": "income_statement", "item": "Sales", "year": "2025", "value": 432410443000.0},
+    {
+        "statement": "income_statement",
+        "item": "Financial Charges",
+        "year": "2025",
+        "value": 6517974000.0,
+    },
+    {"statement": "income_statement", "item": "Tax", "year": "2025", "value": 47299818000.0},
+    {"statement": "income_statement", "item": "EPS", "year": "2025", "value": 51.69},
+    {"statement": "balance_sheet", "item": "Total Assets", "year": "2025", "value": 437485133000.0},
+    {"statement": "balance_sheet", "item": "Preferred Equity", "year": "2025", "value": 0.0},
+    {"statement": "balance_sheet", "item": "Trade Debts", "year": "2024", "value": 0.0},
+    {
+        "statement": "cash_flow",
+        "item": "Operating Cash Flow",
+        "year": "2025",
+        "value": 36971083000.0,
+    },
+    {"statement": "ratio", "item": "ROE", "year": "2025", "value": 0.54},
+]
+
+
+def test_pypsx_maps_whole_thousands_and_negates_costs() -> None:
+    values = {(v.field, v.fiscal_year): v for v in pypsx.parse_rows(PYPSX_ROWS)}
+
+    sales = values[("income_statement.Sales", 2025)]
+    assert (sales.concept, sales.value, sales.precision, sales.fiscal_period) == (
+        "revenue",
+        Decimal(432_410_443_000),
+        Decimal(1000),
+        "FY",
+    )
+    assert sales.scope is None  # not stated; left to the evidence
+    assert values[("income_statement.Financial Charges", 2025)].value == Decimal(-6_517_974_000)
+    tax = values[("income_statement.Tax", 2025)]
+    assert (tax.concept, tax.value) == (None, Decimal(-47_299_818_000))  # kept, unmapped
+    eps = values[("income_statement.EPS", 2025)]
+    assert (eps.unit, eps.precision) == (FactUnit.MONETARY_PER_SHARE, Decimal("0.01"))
+    assert values[("balance_sheet.Total Assets", 2025)].kind is PeriodKind.INSTANT
+    assert values[("cash_flow.Operating Cash Flow", 2025)].concept == (
+        "net_cash_from_operating_activities"
+    )
+    # Unknown items, zeros and ratios are not read.
+    assert len(values) == 6
+
+
+@pytest.mark.parametrize(
+    ("rows", "message"),
+    [
+        ([{"item": "Sales", "year": "2025", "value": 1.0}], "no statement or item"),
+        (
+            [{"statement": "income_statement", "item": "Sales", "year": "FY25", "value": 1.0}],
+            "not a year",
+        ),
+        (
+            [{"statement": "income_statement", "item": "Sales", "year": "2025", "value": "n/a"}],
+            "not a number",
+        ),
+    ],
+)
+def test_pypsx_rejects_unexpected_rows(rows: list[dict[str, object]], message: str) -> None:
+    with pytest.raises(ExternalDataError, match=message):
+        pypsx.parse_rows(rows)
+
+
+def test_pypsx_fetch_sends_the_key_and_follows_the_cursor() -> None:
+    seen: list[tuple[str | None, str | None, str | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(
+            (
+                request.headers.get("PYPSX-API-KEY-ID"),
+                request.headers.get("PYPSX-API-SECRET-KEY"),
+                request.url.params.get("cursor"),
+            )
+        )
+        if request.url.params.get("cursor") is None:
+            return httpx.Response(200, json={"data": PYPSX_ROWS[:4], "next_cursor": "page2"})
+        return httpx.Response(200, json={"data": PYPSX_ROWS[4:], "next_cursor": None})
+
+    page = pypsx.fetch_page(
+        "synth",
+        base_url="https://pypsx.test/",
+        key_id="PK_TEST",
+        secret_key="not-a-real-secret",
+        timeout_seconds=5,
+        retries=0,
+        transport=httpx.MockTransport(handler),
+    )
+
+    assert seen == [
+        ("PK_TEST", "not-a-real-secret", None),
+        ("PK_TEST", "not-a-real-secret", "page2"),
+    ]
+    assert page.url == "https://pypsx.test/v1/fundamentals/SYNTH"
+    assert len(page.values) == 6
+
+
+def test_pypsx_wrong_key_is_reported_without_the_key() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, json={"detail": "Invalid paper API secret."})
+
+    with pytest.raises(ExternalDataError, match="pyPSX answered HTTP 401") as raised:
+        pypsx.fetch_page(
+            "SYNTH",
+            base_url="https://pypsx.test",
+            key_id="PK_TEST",
+            secret_key="not-a-real-secret",
+            timeout_seconds=5,
+            retries=0,
+            transport=httpx.MockTransport(handler),
+        )
+    assert "not-a-real-secret" not in str(raised.value)

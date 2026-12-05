@@ -52,8 +52,8 @@ def test_the_defaults_and_their_note() -> None:
     assert bear is not None
     assert bull is not None
     assert request.forecast_years == 5
-    assert base.cost_of_equity == RISK_FREE_RATE + EQUITY_RISK_PREMIUM == Decimal("0.1863")
-    assert (bear.cost_of_equity, bull.cost_of_equity) == (Decimal("0.2063"), Decimal("0.1663"))
+    assert base.cost_of_equity == RISK_FREE_RATE + EQUITY_RISK_PREMIUM == Decimal("0.1885")
+    assert (bear.cost_of_equity, bull.cost_of_equity) == (Decimal("0.2085"), Decimal("0.1685"))
     assert [s.growth_rate for s in (bear, base, bull)] == [
         Decimal("0.04"),
         Decimal("0.08"),

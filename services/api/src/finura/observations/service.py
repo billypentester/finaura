@@ -22,37 +22,19 @@ from finura.financials.models import FinancialFact
 from finura.ingestion.models import CandidateFact, CandidateStatus
 from finura.observations import periods
 from finura.observations.models import ExternalObservation
-from finura.observations.types import CheckStatus, PeriodKind, ReportedValue, SourcePage
-from finura.sources import psxterminal, scstrade, tickeranalysts
+from finura.observations.types import (
+    CheckStatus,
+    ExternalDataError,
+    PeriodKind,
+    ReportedValue,
+    SourcePage,
+)
+from finura.sources import pypsx, scstrade, stockanalysis
 from finura.sources.models import AccessPolicy, Source
 
 logger = logging.getLogger(__name__)
 
 Fetcher = Callable[[str, Settings, httpx.BaseTransport | None], SourcePage]
-
-
-def _tickeranalysts(
-    symbol: str, settings: Settings, transport: httpx.BaseTransport | None
-) -> SourcePage:
-    return tickeranalysts.fetch_page(
-        symbol,
-        base_url=settings.tickeranalysts_base_url,
-        timeout_seconds=settings.external_data_timeout_seconds,
-        retries=settings.external_data_retries,
-        transport=transport,
-    )
-
-
-def _psxterminal(
-    symbol: str, settings: Settings, transport: httpx.BaseTransport | None
-) -> SourcePage:
-    return psxterminal.fetch_page(
-        symbol,
-        base_url=settings.psxterminal_base_url,
-        timeout_seconds=settings.external_data_timeout_seconds,
-        retries=settings.external_data_retries,
-        transport=transport,
-    )
 
 
 def _scstrade(symbol: str, settings: Settings, transport: httpx.BaseTransport | None) -> SourcePage:
@@ -65,10 +47,39 @@ def _scstrade(symbol: str, settings: Settings, transport: httpx.BaseTransport | 
     )
 
 
+def _stockanalysis(
+    symbol: str, settings: Settings, transport: httpx.BaseTransport | None
+) -> SourcePage:
+    return stockanalysis.fetch_page(
+        symbol,
+        base_url=settings.stockanalysis_base_url,
+        timeout_seconds=settings.external_data_timeout_seconds,
+        retries=settings.external_data_retries,
+        transport=transport,
+    )
+
+
+def _pypsx(symbol: str, settings: Settings, transport: httpx.BaseTransport | None) -> SourcePage:
+    secret = settings.pypsx_secret_key.get_secret_value() if settings.pypsx_secret_key else ""
+    if not settings.pypsx_key_id or not secret:
+        raise ExternalDataError(
+            "pyPSX needs an API key pair (FINURA_PYPSX_KEY_ID and FINURA_PYPSX_SECRET_KEY)"
+        )
+    return pypsx.fetch_page(
+        symbol,
+        base_url=settings.pypsx_base_url,
+        key_id=settings.pypsx_key_id,
+        secret_key=secret,
+        timeout_seconds=settings.external_data_timeout_seconds,
+        retries=settings.external_data_retries,
+        transport=transport,
+    )
+
+
 FETCHERS: dict[str, Fetcher] = {
-    tickeranalysts.SOURCE_CODE: _tickeranalysts,
-    psxterminal.SOURCE_CODE: _psxterminal,
     scstrade.SOURCE_CODE: _scstrade,
+    stockanalysis.SOURCE_CODE: _stockanalysis,
+    pypsx.SOURCE_CODE: _pypsx,
 }
 
 

@@ -1,8 +1,19 @@
 # Pending work
 
-Last updated: 2026-11-29. What is done is in [progress.md](progress.md); this
+Last updated: 2026-12-05. What is done is in [progress.md](progress.md); this
 file lists what is left, in the recommended order. Each item says what it
 needs, what it unlocks and when it counts as done.
+
+**Direction (owner, 2026-12-05).** The long-term aim is an AI market-intelligence
+platform for Pakistani investors along the lines of walltrade.markets. For now:
+
+- a personal research tool (no accounts, billing or multi-user work);
+- the same two sectors and five companies (FFC, EFERT, OGDC, MARI, PPL) until
+  their figures are deeply validated, back-tested and highly accurate; then the
+  KMI-30, then the KSE-100;
+- PSX stocks only (no mutual funds, commodities or crypto).
+
+Accuracy and validation come before breadth.
 
 Phase 3 (financial engine) is complete as of 2026-11-29: metrics, valuation
 multiples, discounted cash flow and dividend discount models with scenarios
@@ -36,7 +47,7 @@ models and payout ratios are blocked or provisional:
 - **Share capital (EFERT and PPL standalone):** not verified, so their
   standalone market capitalisation, price to book, discounted cash flow and EV
   / EBITDA block. The candidates are in the review backlog.
-- **FFC FY2025 and FY2024:** tickeranalysts and psxterminal disagree on profit
+- **FFC FY2025 and FY2024:** tickeranalysts and psxterminal (both retired 2026-12-05) disagreed on profit
   before tax, operating cash flow and EPS, so FFC's EV / EBITDA, consolidated
   discounted cash flow and FY2022 to FY2024 payout are blocked. The FY2024 and
   FY2025 annual reports would settle them.
@@ -192,10 +203,9 @@ From [implementation-plan.md](implementation-plan.md):
   Push, then confirm it passes.
 - **Browser tests:** none yet. The web app is covered by unit tests and manual
   checks only.
-- **tickeranalysts observations:** stored for FFC (1,995 values, 2026-11-14)
-  but not for EFERT, OGDC, MARI or PPL, because the site couldn't be reached
-  from the development sandbox. Refresh them from each company page's
-  Evidence tab; metrics then recalculate with them as provisional inputs.
+- **Third-party figures:** refresh scstrade, stockanalysis and pyPSX from each
+  company page's Evidence tab after each results season. tickeranalysts and
+  psxterminal were retired on 2026-12-05 (rounded and misleading figures).
 - **Docker image builds** on this machine sometimes fail on DNS lookups in
   Docker Desktop. Retry `docker compose up -d --build api web`.
 

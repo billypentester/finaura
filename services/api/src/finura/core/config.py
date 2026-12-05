@@ -86,9 +86,12 @@ class Settings(BaseSettings):
     market_data_timeout_seconds: float = Field(default=15.0, gt=0, le=120)
     market_data_retries: int = Field(default=2, ge=0, le=5)
     # Third-party fundamentals (corroboration, and a labelled fallback).
-    tickeranalysts_base_url: str = "https://tickeranalysts.com"
-    psxterminal_base_url: str = "https://psxterminal.com"
     scstrade_base_url: str = "https://www.scstrade.com"
+    stockanalysis_base_url: str = "https://stockanalysis.com"
+    # pyPSX market data needs a key pair; a free paper-trading key (PK_...) is enough.
+    pypsx_base_url: str = "https://paper-api.pypsx.com"
+    pypsx_key_id: str | None = None
+    pypsx_secret_key: SecretStr | None = None
     external_data_timeout_seconds: float = Field(default=30.0, gt=0, le=120)
     external_data_retries: int = Field(default=2, ge=0, le=5)
 

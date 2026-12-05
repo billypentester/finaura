@@ -112,7 +112,7 @@ def test_apply_approves_corroborated_values_through_the_review_path(
     )
     assert candidate.reviewed_by == POLICY_ACTOR
     assert candidate.review_note is not None
-    assert "policy corroboration-v4 (run by test:reviewer)" in candidate.review_note
+    assert "policy corroboration-v5 (run by test:reviewer)" in candidate.review_note
     assert "the same value in 'SYNTHETIC " in candidate.review_note
     (event,) = candidate.review_events
     assert (event.actor, event.batch_id) == (POLICY_ACTOR, None)
@@ -184,7 +184,7 @@ def test_a_disagreeing_document_keeps_the_value_for_a_person(pipeline: Pipeline)
 def test_a_disagreeing_vendor_keeps_the_value_for_a_person(
     pipeline: Pipeline, reports: tuple[IngestionJob, IngestionJob]
 ) -> None:
-    source = pipeline.session.scalar(select(Source).where(Source.code == "psxterminal"))
+    source = pipeline.session.scalar(select(Source).where(Source.code == "test_fixture"))
     assert source is not None
     pipeline.session.add(
         ExternalObservation(
@@ -310,7 +310,7 @@ def test_api_shows_the_assessment_and_the_policy_as_verifier(
     ).json()["items"]
     by_concept = {(c["concept"], c["period_type"], c["period_end"]): c for c in pending}
     assets = by_concept[("total_assets", "instant", "2025-09-30")]["auto_approval"]
-    assert assets["policy"] == "corroboration-v4"
+    assert assets["policy"] == "corroboration-v5"
     assert assets["eligible"] is True
     assert [f["code"] for f in assets["corroborations"]] == ["same_value"]
     assert assets["reasons"] == []
@@ -388,7 +388,7 @@ def test_an_exact_full_precision_source_corroborates_a_value_one_report_states(
 
 def test_the_same_figure_rounded_to_millions_does_not_corroborate(pipeline: Pipeline) -> None:
     pipeline.ingest(quarterly_report())
-    _observe_total_assets(pipeline, "psxterminal", precision=1_000_000)
+    _observe_total_assets(pipeline, "test_fixture", precision=1_000_000)
 
     evaluation = _total_assets_at_september(_run(pipeline, apply=False))
     assert [f.code for f in evaluation.reasons] == [FindingCode.NO_CORROBORATION]

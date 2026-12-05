@@ -1,7 +1,8 @@
 """Automatic approval of candidates that another official document corroborates.
 
-Policy ``corroboration-v4`` (owner decisions of 2026-10-30, 2026-11-15 and
-2026-11-29; see docs/review.md). A pending candidate is approved only when all of these hold:
+Policy ``corroboration-v5`` (owner decisions of 2026-10-30, 2026-11-15,
+2026-11-29 and 2026-12-05; see docs/review.md). A pending candidate is approved
+only when all of these hold:
 
 1. it has no errors;
 2. its only warnings are in ``ALLOWED_WARNINGS``, or are inferences the owner
@@ -52,17 +53,23 @@ from finura.observations.types import CheckStatus as ExternalCheckStatus
 from finura.validation.issues import Severity
 from finura.validation.reconciliation import CHECK_STATEMENTS, CheckStatus
 
-POLICY_VERSION = "corroboration-v4"
+POLICY_VERSION = "corroboration-v5"
 POLICY_ACTOR = f"policy:{POLICY_VERSION}"
-ALLOWED_WARNINGS = frozenset({"ocr_value", "nil_value"})
-"""Warnings the policy accepts for every company; any other warning needs a person."""
+ALLOWED_WARNINGS = frozenset({"ocr_value", "nil_value", "unit_inferred"})
+"""Warnings the policy accepts for every company; any other warning needs a person.
+
+``unit_inferred`` (v5): the scale borrowed from the document's other statements
+is confirmed by the exact match rule 4 requires, since a wrong scale would be a
+thousandfold off."""
 OWNER_ACCEPTED_WARNINGS: dict[str, frozenset[str]] = {
     # Owner decision of 2026-11-15: an unlabelled statement in a document that also
     # presents labelled consolidated ones is the standalone statement, and EFERT's
     # "Amounts in thousand" are PKR.
     "EFERT": frozenset({"scope_inferred", "currency_inferred"}),
-    "OGDC": frozenset({"scope_inferred"}),
-    "MARI": frozenset({"scope_inferred"}),
+    # Owner decision of 2026-12-05: a report that labels no statement consolidated
+    # presents the company's own statements (OGDC's and MARI's 2019 to 2024 quarterlies).
+    "OGDC": frozenset({"scope_inferred", "scope_single_set"}),
+    "MARI": frozenset({"scope_inferred", "scope_single_set"}),
     # Owner decision of 2026-11-29: the same standalone inference for FFC.
     "FFC": frozenset({"scope_inferred"}),
 }

@@ -3,7 +3,6 @@
 from datetime import date
 from decimal import Decimal
 
-import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -16,9 +15,9 @@ from finura.financials.fiscal import Frequency
 from finura.financials.statements import Cell, StatementKind, StatementTable, build_statement
 from finura.ingestion import review
 from finura.ingestion.models import CandidateStatus, IngestionJob
-from finura.observations import service as observations
-from tests.fixtures.external_pages import ta_page
+from tests.fixtures import vendor as fake_vendor
 from tests.fixtures.synthetic_reports import quarterly_report
+from tests.fixtures.vendor import reported
 from tests.integration.conftest import ACTOR, Pipeline
 
 pytestmark = pytest.mark.integration
@@ -26,31 +25,16 @@ pytestmark = pytest.mark.integration
 UNCONSOLIDATED = StatementScope.UNCONSOLIDATED
 
 
-def _period(fiscal_year: int, fiscal_period: str, **amounts: object) -> dict[str, object]:
-    return {
-        "company_id": "SYNTH",
-        "fiscal_year": fiscal_year,
-        "fiscal_period": fiscal_period,
-        **amounts,
-    }
-
-
 # Agrees with the report's Q3 2025 figures (so the source is evidently unconsolidated)
 # and adds a quarter and a year the report does not cover.
-VENDOR_PAGE = ta_page(
-    incomeStatements=[
-        _period(
-            2025,
-            "Q3",
-            revenue=40_000_000,
-            gross_profit=15_000_000,
-            profit_after_tax=8_000_000,
-            taxation=-4_000_000,
-        ),
-        _period(2025, "Q2", revenue=38_000_000),
-        _period(2024, "FY", revenue=140_000_000),
-    ]
-)
+VENDOR_VALUES = [
+    reported("revenue", 40_000_000),
+    reported("gross_profit", 15_000_000),
+    reported("profit_after_tax", 8_000_000),
+    reported("income_tax_expense", -4_000_000),
+    reported("revenue", 38_000_000, fiscal_period="Q2"),
+    reported("revenue", 140_000_000, fiscal_year=2024, fiscal_period="FY"),
+]
 
 
 @pytest.fixture
@@ -67,14 +51,7 @@ def report(pipeline: Pipeline) -> IngestionJob:
             review.approve_candidate(
                 pipeline.session, candidate.id, actor=ACTOR, note="test", acknowledge_warnings=True
             )
-    observations.refresh_observations(
-        pipeline.session,
-        "SYNTH",
-        "tickeranalysts",
-        settings=pipeline.settings,
-        actor=ACTOR,
-        transport=httpx.MockTransport(lambda _: httpx.Response(200, text=VENDOR_PAGE)),
-    )
+    fake_vendor.refresh(pipeline.session, pipeline.settings, VENDOR_VALUES, actor=ACTOR)
     return job
 
 
@@ -114,7 +91,10 @@ def test_quarterly_income_statement_prefers_facts_and_falls_back_to_third_party(
     vendor = _present(q2).third_party
     assert _present(q2).fact is None
     assert vendor is not None
-    assert (_present(q2).value, vendor.source.code) == (Decimal(38_000_000), "tickeranalysts")
+    assert (_present(q2).value, vendor.source.code) == (
+        Decimal(38_000_000),
+        fake_vendor.SOURCE_CODE,
+    )
     assert vendor.scope_confirmed
     assert _present(prior).fact is not None  # the comparative column
 
@@ -141,7 +121,7 @@ def test_metrics_use_the_same_third_party_figures_and_are_provisional(
     )
     current, base = growth.inputs
     assert (current["fact_ids"] != [], current["observation_ids"]) == (True, [])
-    assert (base["fact_ids"], base["third_party_sources"]) == ([], ["tickeranalysts"])
+    assert (base["fact_ids"], base["third_party_sources"]) == ([], [fake_vendor.SOURCE_CODE])
 
     margin = by_key[("gross_margin", PeriodType.QUARTER, date(2025, 9, 30))]
     assert (margin.status.value, margin.provisional) == ("computed", False)
@@ -200,7 +180,7 @@ def test_statement_and_metric_table_api(client: TestClient, report: IngestionJob
     verified, vendor, _ = revenue["cells"]
     assert verified["fact"]["external_checks"][0]["status"] == "agrees"
     assert verified["third_party"] is None
-    assert (vendor["fact"], vendor["third_party"]["source"]) == (None, "tickeranalysts")
+    assert (vendor["fact"], vendor["third_party"]["source"]) == (None, fake_vendor.SOURCE_CODE)
 
     runs = "/api/v1/companies/SYNTH/calculation-runs"
     run = client.post(runs, params={"scope": "unconsolidated"})

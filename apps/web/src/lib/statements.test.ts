@@ -33,7 +33,7 @@ describe("keyFigures", () => {
     expect(rows.map((r) => r.key)).toEqual(["revenue", "total_assets"]); // unknown lines are left out
     const [revenue, assets] = rows;
     expect(revenue?.cells.map((c) => c?.value)).toEqual(["483810000000", "411250000000"]);
-    expect(revenue?.cells[1]?.third_party?.source).toBe("psxterminal");
+    expect(revenue?.cells[1]?.third_party?.source).toBe("scstrade");
     // The balance sheet has no FY2024 column: that cell is empty, not shifted.
     expect(assets?.cells.map((c) => c?.value ?? null)).toEqual(["613298162000", null]);
   });

@@ -101,16 +101,15 @@ SOURCES: tuple[SourceSeed, ...] = (
         provider="Ticker Analysts",
         category=SourceCategory.MARKET_DATA,
         access_method=AccessMethod.HTTP_HTML,
-        access_policy=AccessPolicy.PERMITTED,
+        access_policy=AccessPolicy.PROHIBITED,
         base_url="https://tickeranalysts.com",
         terms_url=None,
         terms_summary=(
-            "Used at the project owner's direction (2026-10-30) without a terms review. "
-            "robots.txt allows /stocks/ pages and disallows /api/; only the company page is "
-            "fetched, and its statements are read from the data embedded in that page. "
-            "Third-party figures, rounded to PKR million and as originally reported: used to "
-            "corroborate facts from company documents, and only where no official figure "
-            "exists as clearly labelled third-party data."
+            "Retired 2026-12-05 at the project owner's direction: figures rounded to PKR "
+            "million, as originally reported (not restated), with vendor groupings (oil and "
+            "gas cost of sales) that misled the AI analyst. Full-precision sources (scstrade, "
+            "stockanalysis, pyPSX) cover the same items. Used from 2026-10-30; its stored "
+            "figures were deleted."
         ),
         attribution="Financial data: Ticker Analysts (tickeranalysts.com)",
         supported_data_types=("financial_statements",),
@@ -121,15 +120,14 @@ SOURCES: tuple[SourceSeed, ...] = (
         provider="PSX Terminal",
         category=SourceCategory.MARKET_DATA,
         access_method=AccessMethod.HTTP_HTML,
-        access_policy=AccessPolicy.PERMITTED,
+        access_policy=AccessPolicy.PROHIBITED,
         base_url="https://psxterminal.com",
         terms_url=None,
         terms_summary=(
-            "Used at the project owner's direction (2026-10-30) without a terms review. "
-            "robots.txt allows /financials/ pages and disallows /api/financials and other "
-            "/api/ paths; only the HTML page is fetched. Annual figures printed to two "
-            "decimals of a billion or million, with the vendor's own line-item groupings: "
-            "used for corroboration of clearly defined totals."
+            "Retired 2026-12-05 at the project owner's direction: figures printed to two "
+            "decimals of a billion or trillion (OGDC total equity and liabilities '1.85T', "
+            "about PKR 5bn either way) with the vendor's own groupings, shown to the AI "
+            "analyst as if exact. Used from 2026-10-30; its stored figures were deleted."
         ),
         attribution="Financial data: PSX Terminal (psxterminal.com)",
         supported_data_types=("financial_statements",),
@@ -152,6 +150,48 @@ SOURCES: tuple[SourceSeed, ...] = (
             "clearly labelled third-party data."
         ),
         attribution="Financial data: SCS Trade (scstrade.com), Standard Capital Securities",
+        supported_data_types=("financial_statements",),
+    ),
+    SourceSeed(
+        code="stockanalysis",
+        name="Stock Analysis PSX financial statements",
+        provider="Stock Analysis (data: S&P Global Market Intelligence)",
+        category=SourceCategory.MARKET_DATA,
+        access_method=AccessMethod.HTTP_HTML,
+        access_policy=AccessPolicy.PERMITTED,
+        base_url="https://stockanalysis.com",
+        terms_url=None,
+        terms_summary=(
+            "Used at the project owner's direction (2026-12-05) without a terms review. "
+            "robots.txt disallows only /e/ and /p/; the income statement, balance sheet and "
+            "cash flow pages under /quote/psx/ are fetched, annual and quarterly. Third-party "
+            "figures in whole rupees (full precision), transcribed from company reports by "
+            "S&P Global: used to corroborate facts from company documents, and only where no "
+            "official figure exists as clearly labelled third-party data."
+        ),
+        attribution=(
+            "Financial data: Stock Analysis (stockanalysis.com), S&P Global Market Intelligence"
+        ),
+        supported_data_types=("financial_statements",),
+    ),
+    SourceSeed(
+        code="pypsx",
+        name="pyPSX yearly financial statements",
+        provider="pyPSX",
+        category=SourceCategory.MARKET_DATA,
+        access_method=AccessMethod.PUBLIC_API,
+        access_policy=AccessPolicy.PERMITTED,
+        base_url="https://paper-api.pypsx.com",
+        terms_url="https://docs.pypsx.com",
+        terms_summary=(
+            "Used at the project owner's direction (2026-12-05) with the owner's free "
+            "paper-trading API key. The terms forbid reselling or redistributing bulk market "
+            "data. GET /v1/fundamentals/{symbol}: yearly statements of the companies' own "
+            "(unconsolidated) accounts in rupees, whole thousands: used to corroborate facts "
+            "from company documents, and only where no official figure exists as clearly "
+            "labelled third-party data."
+        ),
+        attribution="Financial data: pyPSX (pypsx.com)",
         supported_data_types=("financial_statements",),
     ),
     SourceSeed(

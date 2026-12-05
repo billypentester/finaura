@@ -71,18 +71,40 @@ class NormalizedCandidate:
         return parts if all(p is not None for p in required) else None
 
 
+@dataclass(frozen=True)
+class ScopeFallback:
+    """The scope to assume for a heading that states none, and the document's evidence."""
+
+    scope: StatementScope
+    code: str
+    """The warning recorded on each candidate it is applied to."""
+    evidence: str
+
+
+@dataclass(frozen=True)
+class UnitFallback:
+    """The unit line to assume for a statement whose own could not be read."""
+
+    unit_text: str
+    pages: tuple[int, ...]
+    """Where the document's other statements declare it."""
+
+
 def normalize_cell(
     cell: ExtractedCell,
     table: StatementTable,
     *,
     method: ExtractionMethod,
-    scope_fallback: StatementScope | None = None,
+    scope_fallback: ScopeFallback | None = None,
+    unit_fallback: UnitFallback | None = None,
     reporting_currency: str | None = None,
 ) -> NormalizedCandidate:
     """Normalize one cell.
 
     ``scope_fallback`` is the scope to assume for a heading that states none,
     when the document itself supplies the evidence (see ``document_scope_fallback``).
+    ``unit_fallback`` is the unit line to assume for a statement whose own unit
+    line could not be read (see ``document_unit_fallback``).
     ``reporting_currency`` (the company's) is assumed for a unit line that states
     only a scale ("Amounts in thousand"). Each assumption is recorded as a
     warning the reviewer must acknowledge.
@@ -113,19 +135,19 @@ def normalize_cell(
             )
         )
     if table.statement_scope is None and table.scope_evidence is None and scope_fallback:
-        candidate.statement_scope = scope_fallback
+        candidate.statement_scope = scope_fallback.scope
         issues.append(
             warning(
-                "scope_inferred",
-                f"the heading states no scope; read as {scope_fallback.value} because the "
-                "same document presents separately labelled consolidated statements",
+                scope_fallback.code,
+                f"the heading states no scope; read as {scope_fallback.scope.value} because "
+                f"{scope_fallback.evidence}",
             )
         )
         candidate.transformation.append(
             TransformationStep(
                 operation="infer_scope",
-                description=f"scope {scope_fallback.value}: heading '{table.title}' has none, "
-                "and the document labels its consolidated statements",
+                description=f"scope {scope_fallback.scope.value}: heading '{table.title}' has "
+                f"none, and {scope_fallback.evidence}",
             )
         )
     elif table.statement_scope is None:
@@ -153,7 +175,14 @@ def normalize_cell(
         candidate.mapping_method = MAPPING_METHOD
         candidate.unit = concept.unit
 
-    _normalize_value(candidate, cell, table, concept.unit if concept else None, reporting_currency)
+    _normalize_value(
+        candidate,
+        cell,
+        table,
+        concept.unit if concept else None,
+        unit_fallback=unit_fallback,
+        reporting_currency=reporting_currency,
+    )
     if (
         concept is not None
         and candidate.normalized_value is not None
@@ -189,6 +218,8 @@ def _normalize_value(
     cell: ExtractedCell,
     table: StatementTable,
     unit: FactUnit | None,
+    *,
+    unit_fallback: UnitFallback | None,
     reporting_currency: str | None,
 ) -> None:
     try:
@@ -202,7 +233,24 @@ def _normalize_value(
             warning("nil_value", f"'{cell.value_text}' was read as 0 (nil); confirm on the page")
         )
 
-    declared = _declared_unit(cell, table, unit, reporting_currency)
+    unit_text = table.unit_text
+    if unit_text is None and unit_fallback is not None and unit is not FactUnit.MONETARY_PER_SHARE:
+        unit_text = unit_fallback.unit_text
+        candidate.issues.append(
+            warning(
+                "unit_inferred",
+                f"no unit line could be read for this statement; read as '{unit_text}', the "
+                f"unit every other statement in the document declares (pages "
+                f"{', '.join(str(p) for p in unit_fallback.pages)}). Check the unit on the page",
+            )
+        )
+        candidate.transformation.append(
+            TransformationStep(
+                operation="infer_unit",
+                description=f"unit '{unit_text}' from the document's other statements",
+            )
+        )
+    declared = _declared_unit(cell, unit_text, unit, reporting_currency)
     if declared is None:
         if unit in MONETARY_UNITS or unit is None:
             candidate.issues.append(
@@ -222,7 +270,7 @@ def _normalize_value(
         candidate.issues.append(
             warning(
                 "currency_inferred",
-                f"'{table.unit_text}' states no currency; read as {declared.currency}, the "
+                f"'{unit_text}' states no currency; read as {declared.currency}, the "
                 "company's reporting currency. Check the statement's currency on the page",
             )
         )
@@ -233,21 +281,21 @@ def _normalize_value(
         candidate.transformation.append(
             TransformationStep(
                 operation="apply_scale",
-                description=f"multiplied by {declared.scale:,} for '{table.unit_text}'",
+                description=f"multiplied by {declared.scale:,} for '{unit_text}'",
             )
         )
 
 
 def _declared_unit(
     cell: ExtractedCell,
-    table: StatementTable,
+    unit_text: str | None,
     unit: FactUnit | None,
     reporting_currency: str | None,
 ) -> Unit | None:
     if unit is FactUnit.MONETARY_PER_SHARE:
         # Per-share rows are not in the table's thousands; they must say so themselves.
         return row_currency_marker(cell.label)
-    return parse_unit_declaration(table.unit_text, assumed_currency=reporting_currency)
+    return parse_unit_declaration(unit_text, assumed_currency=reporting_currency)
 
 
 def _normalize_period(
@@ -322,14 +370,52 @@ def _normalize_period(
     )
 
 
-def document_scope_fallback(tables: Iterable[StatementTable]) -> StatementScope | None:
-    """Unconsolidated, if the document labels some statements consolidated.
+def document_scope_fallback(tables: Iterable[StatementTable]) -> ScopeFallback | None:
+    """Unconsolidated, for the unlabelled statements of a document.
 
     A report that presents both sets and labels only the consolidated ones
     (as FFC's interim reports do) identifies the unlabelled set as the
-    company's own (unconsolidated) statements. Without labelled consolidated
-    statements nothing is assumed.
+    company's own statements (``scope_inferred``). A report that labels no
+    statement consolidated presents one set, the company's own: a company
+    without subsidiaries to consolidate (OGDC's and MARI's 2019 to 2024
+    quarterlies) titles its statements without a scope (``scope_single_set``).
+    Each inference needs the owner's acceptance or a reviewer.
     """
+    tables = list(tables)
+    if not tables:
+        return None
     if any(table.statement_scope is StatementScope.CONSOLIDATED for table in tables):
-        return StatementScope.UNCONSOLIDATED
-    return None
+        return ScopeFallback(
+            StatementScope.UNCONSOLIDATED,
+            "scope_inferred",
+            "the same document presents separately labelled consolidated statements",
+        )
+    return ScopeFallback(
+        StatementScope.UNCONSOLIDATED,
+        "scope_single_set",
+        "the document labels no statement consolidated, so its one set of statements is "
+        "the company's own",
+    )
+
+
+def document_unit_fallback(
+    tables: Iterable[StatementTable], reporting_currency: str | None
+) -> UnitFallback | None:
+    """The unit line every statement that has one declares, if they all agree.
+
+    Some reports print a statement's unit line in a way the text layer loses
+    (OGDC's 2019 balance sheet: "(Rupees '000)" is on the page but not in its
+    text). When the document's other statements all declare the same currency
+    and scale, that is the document's unit. Disagreeing or unreadable unit lines
+    give nothing.
+    """
+    declared = [(table.page_number, text) for table in tables if (text := table.unit_text)]
+    units = {
+        parse_unit_declaration(text, assumed_currency=reporting_currency) for _, text in declared
+    }
+    if len(units) != 1 or None in units:
+        return None
+    return UnitFallback(
+        unit_text=declared[0][1],
+        pages=tuple(sorted({page for page, _ in declared})),
+    )

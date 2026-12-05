@@ -14,12 +14,12 @@ describe("StatementTable", () => {
     expect(screen.getByRole("button", { name: "483,810.0m" }).getAttribute("title")).toBe("Verified fact");
 
     const vendor = screen.getByRole("button", { name: /411,250\.0m/ });
-    expect(vendor.getAttribute("title")).toBe("PSX Terminal figure, not verified");
+    expect(vendor.getAttribute("title")).toBe("SCS Trade figure, not verified");
     fireEvent.click(vendor);
     const details = screen.getByRole("region", { name: "Third-party figure" });
     expect(details.textContent).toContain("Not verified");
     expect(details.textContent).toContain("not confirmed yet"); // the vendor's scope is unknown
-    expect(screen.getByRole("link", { name: "PSX Terminal" }).getAttribute("href")).toBe("https://vendor.example/FFC");
+    expect(screen.getByRole("link", { name: "SCS Trade" }).getAttribute("href")).toBe("https://vendor.example/FFC");
 
     fireEvent.click(vendor); // a second click closes it
     expect(screen.queryByRole("region", { name: "Third-party figure" })).toBeNull();

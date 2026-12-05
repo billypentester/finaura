@@ -75,7 +75,7 @@ export const PRICES: PriceList = {
 };
 
 export const VENDOR_REVENUE: ThirdPartyValue = {
-  source: "psxterminal",
+  source: "scstrade",
   source_field: "Total Revenue",
   source_label: "Total Revenue",
   concept: "revenue",

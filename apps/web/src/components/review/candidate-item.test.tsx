@@ -82,13 +82,13 @@ describe("CandidateItem", () => {
 
   it("shows what third-party sources report for the same item", () => {
     const check = {
-      source: "tickeranalysts",
-      attribution: "Financial data: Ticker Analysts",
+      source: "stockanalysis",
+      attribution: "Financial data: Stock Analysis",
       label: "Total equity",
       fiscal_label: "FY2026 Q1",
       precision: "1000000",
       retrieved_at: "2026-10-30T10:00:00Z",
-      source_url: "https://tickeranalysts.com/stocks/FFC",
+      source_url: "https://stockanalysis.com/quote/psx/FFC/financials/",
     };
     renderWithQueryClient(
       <CandidateItem
@@ -97,7 +97,7 @@ describe("CandidateItem", () => {
             { ...check, value: "613298000000", status: "agrees", difference: "162000", note: null },
             {
               ...check,
-              source: "psxterminal",
+              source: "scstrade",
               value: "613300000000",
               status: "differs",
               difference: "-1838000",
@@ -107,8 +107,8 @@ describe("CandidateItem", () => {
         })}
       />,
     );
-    expect(screen.getByTitle("Ticker Analysts agrees")).toBeDefined();
-    expect(screen.getByTitle("PSX Terminal differs")).toBeDefined();
+    expect(screen.getByTitle("Stock Analysis agrees")).toBeDefined();
+    expect(screen.getByTitle("SCS Trade differs")).toBeDefined();
     expect(screen.getByText("Vendor definition differs.")).toBeDefined();
     expect(screen.getByText("(ours − theirs: PKR -1.8m)")).toBeDefined();
   });

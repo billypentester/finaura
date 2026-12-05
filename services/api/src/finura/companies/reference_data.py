@@ -90,7 +90,13 @@ COMPANIES: tuple[CompanySeed, ...] = (
         face_value=Decimal("10"),
         identity_source_url="https://dps.psx.com.pk/company/MARI",
         verified_at=_VERIFIED_2026_10_30,
-        aliases=("mari energies", "mari energies limited"),
+        # The former name (Mari Petroleum Company Limited), used in its older reports.
+        aliases=(
+            "mari energies",
+            "mari energies limited",
+            "mari petroleum",
+            "mari petroleum company limited",
+        ),
     ),
     CompanySeed(
         symbol="PPL",
