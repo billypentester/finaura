@@ -108,7 +108,7 @@ interface Analysis {
 type Resolved = { resolution: CompanyResolution; analysis: Analysis | null };
 
 /**
- * Resolve the company, choose the scope with more verified facts, and make
+ * Resolve the company, choose its scope (`preferredScope`), and make
  * sure its calculation reflects the current facts (the API returns the stored
  * run when nothing changed, so this is safe to repeat).
  */
@@ -127,7 +127,7 @@ async function analyze(company: string, signal: AbortSignal): Promise<Resolved> 
   };
 }
 
-/** The scope with more verified facts, and its calculation status. */
+/** The scope to analyse (`preferredScope`), and its calculation status. */
 async function chooseScope(
   symbol: string,
   signal: AbortSignal,
@@ -139,10 +139,7 @@ async function chooseScope(
     statusOf("consolidated"),
     statusOf("unconsolidated"),
   ]);
-  const scope = preferredScope({
-    consolidated: consolidated.fact_count,
-    unconsolidated: unconsolidated.fact_count,
-  });
+  const scope = preferredScope({ consolidated, unconsolidated });
   return { scope, status: scope === "consolidated" ? consolidated : unconsolidated };
 }
 

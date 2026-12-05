@@ -1,4 +1,4 @@
-import type { MetricValue, PeriodType, Price, StatementScope } from "@finura/shared-types";
+import type { CalculationStatus, MetricValue, PeriodType, Price, StatementScope } from "@finura/shared-types";
 
 /** Prices come newest first. The latest final close, never an intraday row. */
 export function latestFinalPrice(prices: Price[]): Price | undefined {
@@ -41,7 +41,21 @@ export function headlineMetrics(values: MetricValue[]): MetricValue[] {
   return [...best.values()];
 }
 
-/** The scope with more verified facts; consolidated when equal. */
-export function preferredScope(factCounts: Record<StatementScope, number>): StatementScope {
-  return factCounts.unconsolidated > factCounts.consolidated ? "unconsolidated" : "consolidated";
+type ScopeCoverage = Pick<CalculationStatus, "fact_count" | "latest_period_end">;
+
+/**
+ * The scope whose verified facts reach the latest period, then the one with
+ * more of them; consolidated when equal (the API's company brief chooses alike).
+ */
+export function preferredScope(coverage: Partial<Record<StatementScope, ScopeCoverage>>): StatementScope {
+  const rank = (scope: StatementScope) => {
+    const found = coverage[scope];
+    return { end: found?.latest_period_end ?? "", count: found?.fact_count ?? 0 };
+  };
+  const consolidated = rank("consolidated");
+  const unconsolidated = rank("unconsolidated");
+  const later =
+    unconsolidated.end > consolidated.end ||
+    (unconsolidated.end === consolidated.end && unconsolidated.count > consolidated.count);
+  return later ? "unconsolidated" : "consolidated";
 }

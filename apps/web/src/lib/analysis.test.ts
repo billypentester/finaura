@@ -63,9 +63,25 @@ describe("headlineMetrics", () => {
 });
 
 describe("preferredScope", () => {
-  it("chooses the scope with more verified facts", () => {
-    expect(preferredScope({ consolidated: 40, unconsolidated: 0 })).toBe("consolidated");
-    expect(preferredScope({ consolidated: 0, unconsolidated: 3 })).toBe("unconsolidated");
-    expect(preferredScope({ consolidated: 0, unconsolidated: 0 })).toBe("consolidated");
+  const coverage = (fact_count: number, latest_period_end: string | null = "2026-09-30") => ({
+    fact_count,
+    latest_period_end,
+  });
+
+  it("chooses the scope whose verified facts reach the latest period", () => {
+    // FFC on 2026-12-05: more standalone facts, but they stop at Dec 2025.
+    expect(
+      preferredScope({ consolidated: coverage(998), unconsolidated: coverage(1243, "2025-12-31") }),
+    ).toBe("consolidated");
+    expect(
+      preferredScope({ consolidated: coverage(40, "2026-06-30"), unconsolidated: coverage(3) }),
+    ).toBe("unconsolidated");
+  });
+
+  it("then chooses the scope with more verified facts, consolidated when equal", () => {
+    expect(preferredScope({ consolidated: coverage(40), unconsolidated: coverage(0, null) })).toBe("consolidated");
+    expect(preferredScope({ consolidated: coverage(140), unconsolidated: coverage(679) })).toBe("unconsolidated");
+    expect(preferredScope({ consolidated: coverage(5), unconsolidated: coverage(5) })).toBe("consolidated");
+    expect(preferredScope({})).toBe("consolidated");
   });
 });

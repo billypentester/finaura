@@ -216,8 +216,9 @@ Nothing is stored.
   holidays) as that day's price. So P/E uses that year's own EPS, price to book
   the balance sheet at its end, and the dividend yield the year's dividends.
   Prices are stored back to 2020 (`finura.cli prices --days 2200 --save`).
-- **Peers:** the other companies of the same sector, each in its scope with
-  more verified facts, from their latest stored valuation runs (marked when a
+- **Peers:** the other companies of the same sector, each in its default scope
+  (the one whose verified facts reach the latest period, then the one with more
+  of them; brief-0.4.0), from their latest stored valuation runs (marked when a
   run is out of date).
 - **Comparison (`chat/facts.py`):** for P/E (trailing), price to book and
   dividend yield, today's value against its own year-end range ("now above 3

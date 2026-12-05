@@ -1,4 +1,4 @@
-"""The fact sheet's valuation context, on a SYNTHETIC brief."""
+"""The fact sheet, on a SYNTHETIC brief."""
 
 import uuid
 from datetime import UTC, date, datetime
@@ -7,17 +7,26 @@ from decimal import Decimal
 from finura.briefs.schemas import (
     BriefCompany,
     BriefCoverage,
+    BriefLine,
+    BriefMetric,
+    BriefMetrics,
     BriefPeer,
+    BriefStatement,
     BriefValuation,
     BriefValuationItem,
     BriefValuationYear,
+    BriefValue,
     CompanyBriefRead,
     ScopeBasis,
+    ValueBasis,
 )
-from finura.calculations.definitions import MetricUnit
+from finura.calculations.definitions import Category, MetricUnit
 from finura.calculations.engine import MetricStatus
-from finura.chat.facts import NO_INTRINSIC_VALUE, fact_sheet
-from finura.financials.enums import StatementScope
+from finura.chat.facts import NO_INTRINSIC_VALUE, PERIOD_LABELS, fact_sheet, plain_reason
+from finura.financials.enums import FactUnit, PeriodType, StatementScope
+from finura.financials.fiscal import Frequency
+from finura.financials.schemas import ColumnRead
+from finura.financials.statements import Emphasis, StatementKind
 
 
 def item(key: str, value: str | None, *, unit: MetricUnit = MetricUnit.TIMES) -> BriefValuationItem:
@@ -59,7 +68,7 @@ def year(label: str, pe: str | None, pb: str | None) -> BriefValuationYear:
 def brief() -> CompanyBriefRead:
     return CompanyBriefRead(
         brief_version="brief-0.3.1",
-        scope_basis=ScopeBasis.MORE_VERIFIED_FACTS,
+        scope_basis=ScopeBasis.LATEST_VERIFIED,
         coverage=BriefCoverage(
             verified_facts=0, latest_period_end=None, pending_review=0, blocked=0, documents=0
         ),
@@ -126,3 +135,141 @@ def test_peers_history_and_the_comparison_finura_worked_out() -> None:
         "- Price to book: 0.88x now; own past fiscal year ends (FY2026) 0.95x, "
         "now above 0 of those 1"
     )
+
+
+def test_reasons_name_lines_and_spell_out_periods() -> None:
+    assert plain_reason(
+        "trailing EPS to 2025-03-31 needs the year to date: no verified eps_basic annual "
+        "2024-01-01..2024-12-31"
+    ) == (
+        "trailing EPS to 2025-03-31 needs the year to date: no verified earnings per share, "
+        "basic for the year to 2024-12-31"
+    )
+    assert plain_reason("no verified long_term_borrowings at 2026-09-30") == (
+        "no verified long-term borrowings at 2026-09-30"
+    )
+    assert plain_reason("no verified capital_expenditure year_to_date 2025-07-01..2026-03-31") == (
+        "no verified capital expenditure for 2025-07-01 to 2026-03-31"
+    )
+    # A key no statement line names is still made readable.
+    assert plain_reason("no verified some_new_concept") == "no verified some new concept"
+
+
+def metric(name: str, end: date, value: str = "0.25") -> BriefMetric:
+    return BriefMetric(
+        key=name,
+        name=name,
+        category=Category.PROFITABILITY,
+        unit=MetricUnit.RATIO,
+        period_type=PeriodType.QUARTER,
+        period_start=None,
+        period_end=end,
+        period_label=f"to {end}",
+        value=Decimal(value),
+        provisional=False,
+    )
+
+
+def test_metrics_last_calculable_long_ago_are_listed_apart() -> None:
+    synthetic = brief().model_copy(
+        update={
+            "metrics": BriefMetrics(
+                run_id=uuid.uuid4(),
+                calculation_version="calc-0.2.0",
+                created_at=datetime(2026, 11, 30, tzinfo=UTC),
+                latest_is_current=True,
+                items=[
+                    metric("Gross margin", date(2026, 9, 30)),
+                    metric("Free cash flow margin", date(2025, 9, 30)),
+                    metric("Operating margin", date(2019, 3, 31), "0.52"),
+                ],
+            )
+        }
+    )
+    sheet = fact_sheet(synthetic)
+
+    latest, older = sheet.split("Metrics with no value for a recent period")
+    assert "- Gross margin (to 2026-09-30): 25.00%" in latest
+    assert "- Free cash flow margin (to 2025-09-30): 25.00%" in latest  # a year old: still recent
+    assert "Operating margin" not in latest
+    assert "- Operating margin (to 2019-03-31): 52.00%" in older
+
+
+def column(label: str, end: date, period_type: PeriodType) -> ColumnRead:
+    return ColumnRead(label=label, period_type=period_type, period_start=None, period_end=end)
+
+
+def cash_flow(frequency: Frequency, columns: list[ColumnRead], values: list[str]) -> BriefStatement:
+    return BriefStatement(
+        statement=StatementKind.CASH_FLOW,
+        title="Cash flow",
+        frequency=frequency,
+        columns=columns,
+        lines=[
+            BriefLine(
+                key="net_cash_from_operating_activities",
+                label="Net cash from operating activities",
+                section=None,
+                emphasis=Emphasis.TOTAL,
+                values=[
+                    BriefValue(
+                        value=Decimal(value) * 1_000_000,
+                        unit=FactUnit.MONETARY,
+                        basis=ValueBasis.VERIFIED,
+                        fact_id=None,
+                        document_id=None,
+                        page_number=None,
+                        source=None,
+                        scope_confirmed=None,
+                    )
+                    for value in values
+                ],
+            )
+        ],
+    )
+
+
+def test_quarterly_columns_repeating_a_fiscal_year_are_left_to_the_annual_view() -> None:
+    year_end, last_year_end = date(2026, 6, 30), date(2025, 6, 30)
+    synthetic = brief().model_copy(
+        update={
+            "coverage": BriefCoverage(
+                verified_facts=2,
+                latest_period_end=date(2026, 9, 30),
+                pending_review=0,
+                blocked=0,
+                documents=1,
+            ),
+            "statements": [
+                cash_flow(
+                    Frequency.ANNUAL,
+                    [
+                        column("FY2026", year_end, PeriodType.ANNUAL),
+                        column("FY2025", last_year_end, PeriodType.ANNUAL),
+                    ],
+                    ["160", "40"],
+                ),
+                # The cumulative view: the fiscal year, then the quarter after it.
+                cash_flow(
+                    Frequency.QUARTERLY,
+                    [
+                        column("FY2026", year_end, PeriodType.ANNUAL),
+                        column("FY2027 Q1", date(2026, 9, 30), PeriodType.QUARTER),
+                    ],
+                    ["160", "25"],
+                ),
+            ],
+        }
+    )
+    sheet = fact_sheet(synthetic)
+
+    assert PERIOD_LABELS in sheet
+    assert "Latest verified figures: to 2026-09-30." in sheet
+    assert (
+        "Cash flow, annual (PKR m unless stated)\n"
+        "Net cash from operating activities: FY2026 160.0; FY2025 40.0"
+    ) in sheet
+    assert (
+        "Cash flow, quarterly (PKR m unless stated)\n"
+        "Net cash from operating activities: FY2027 Q1 25.0"
+    ) in sheet

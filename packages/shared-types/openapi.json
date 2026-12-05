@@ -1564,6 +1564,18 @@
             "title": "Latest Is Current",
             "type": "boolean"
           },
+          "latest_period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Period End"
+          },
           "latest_run": {
             "anyOf": [
               {
@@ -1577,6 +1589,7 @@
         },
         "required": [
           "fact_count",
+          "latest_period_end",
           "latest_run",
           "latest_is_current"
         ],
@@ -5464,7 +5477,7 @@
       "ScopeBasis": {
         "enum": [
           "requested",
-          "more_verified_facts"
+          "latest_verified"
         ],
         "title": "ScopeBasis",
         "type": "string"

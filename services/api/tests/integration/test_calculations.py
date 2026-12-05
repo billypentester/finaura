@@ -188,7 +188,12 @@ def test_latest_run_reports_whether_it_is_current(
     url = "/api/v1/companies/SYNTH/calculation-runs/latest"
     params = {"scope": "unconsolidated"}
     empty = client.get(url, params=params).json()
-    assert empty == {"fact_count": 0, "latest_run": None, "latest_is_current": False}
+    assert empty == {
+        "fact_count": 0,
+        "latest_period_end": None,
+        "latest_run": None,
+        "latest_is_current": False,
+    }
 
     _approve(pipeline, report, StatementType.FINANCIAL_POSITION)
     run, _ = _run(pipeline)
@@ -196,6 +201,7 @@ def test_latest_run_reports_whether_it_is_current(
     assert current["latest_run"]["id"] == str(run.id)
     assert current["latest_is_current"]
     assert current["fact_count"] == run.fact_count
+    assert current["latest_period_end"] == "2025-09-30"  # the report's balance-sheet date
 
     _approve(pipeline, report, StatementType.PROFIT_OR_LOSS)
     outdated = client.get(url, params=params).json()

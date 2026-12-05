@@ -60,7 +60,13 @@ export function run(overrides: Partial<CalculationRun> = {}): CalculationRun {
 }
 
 export function status(overrides: Partial<CalculationStatus> = {}): CalculationStatus {
-  return { fact_count: 40, latest_run: run(), latest_is_current: true, ...overrides };
+  return {
+    fact_count: 40,
+    latest_period_end: "2026-09-30",
+    latest_run: run(),
+    latest_is_current: true,
+    ...overrides,
+  };
 }
 
 export const PRICES: PriceList = {

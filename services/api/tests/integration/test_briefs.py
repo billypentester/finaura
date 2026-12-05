@@ -74,7 +74,7 @@ def test_brief_cites_facts_and_third_party_figures(reviewed: Pipeline) -> None:
     assert brief.brief_version == BRIEF_VERSION
     assert (brief.statement_scope, brief.scope_basis) == (
         StatementScope.UNCONSOLIDATED,
-        ScopeBasis.MORE_VERIFIED_FACTS,
+        ScopeBasis.LATEST_VERIFIED,
     )
     assert brief.coverage.verified_facts > 0
     assert len(brief.statements) == 6  # three statements, annual and quarterly

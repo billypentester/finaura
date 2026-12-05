@@ -68,6 +68,7 @@ class CalculationStatusRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     fact_count: int
+    latest_period_end: date | None
     latest_run: CalculationRunRead | None
     latest_is_current: bool
 

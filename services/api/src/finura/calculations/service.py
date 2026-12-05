@@ -2,6 +2,7 @@
 
 import uuid
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 from sqlalchemy import desc, select
@@ -184,6 +185,8 @@ def get_run(session: Session, run_id: uuid.UUID) -> CalculationRun:
 class CalculationStatus:
     fact_count: int
     """Verified facts in the scope now."""
+    latest_period_end: date | None
+    """The latest period end of those facts."""
     latest_run: CalculationRun | None
     latest_is_current: bool
     """The latest run used exactly the current inputs (verified facts and third-party
@@ -204,6 +207,7 @@ def calculation_status(
     )
     return CalculationStatus(
         fact_count=len(facts.facts),
+        latest_period_end=max((fact.period_end for fact in facts.facts), default=None),
         latest_run=latest,
         latest_is_current=latest is not None
         and latest.calculation_version == CALCULATION_VERSION

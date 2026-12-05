@@ -8,6 +8,8 @@ second, and much slower when the machine is busy, so the sheet stays near
 2,000 tokens.
 """
 
+import re
+from datetime import timedelta
 from decimal import Decimal
 
 from finura.briefs.schemas import (
@@ -25,7 +27,7 @@ from finura.dividends.analysis import Attribution
 from finura.dividends.schemas import DividendAnalysisRead
 from finura.financials.enums import FactUnit
 from finura.financials.fiscal import Frequency
-from finura.financials.statements import Emphasis, StatementKind
+from finura.financials.statements import TEMPLATES, Emphasis, StatementKind
 
 NO_INTRINSIC_VALUE = (
     "Intrinsic value per share: none yet. Finura calculates it with a discounted cash flow "
@@ -69,6 +71,42 @@ KEY_ITEMS = frozenset(
 )
 
 
+STALE_AFTER = timedelta(days=366)
+"""A metric whose latest value is older than this, before the newest one, is listed apart."""
+PERIOD_LABELS = (
+    "Period labels: FY2026 is the fiscal year ending in 2026; Q1 to Q4 is that quarter alone; "
+    "6M and 9M are the six or nine months to the quarter's end (cumulative). A balance-sheet "
+    "column is the date the period ends."
+)
+
+
+def _concept_labels() -> dict[str, str]:
+    """Each concept's statement line name; the first line that reports it."""
+    labels: dict[str, str] = {}
+    for template in TEMPLATES.values():
+        for section in template.sections:
+            for line in section.lines:
+                for concept in line.concepts:
+                    labels.setdefault(concept, line.label[0].lower() + line.label[1:])
+    return labels
+
+
+_LABELS = _concept_labels()
+_CONCEPT = re.compile(r"\b[a-z]+(?:_[a-z0-9]+)+\b")
+_PERIOD = re.compile(r"\b(annual|quarter|year_to_date) (\S+)\.\.(\d{4}-\d{2}-\d{2})")
+_PERIOD_WORDING = {
+    "annual": "for the year to {end}",
+    "quarter": "for the quarter to {end}",
+    "year_to_date": "for {start} to {end}",
+}
+
+
+def plain_reason(reason: str) -> str:
+    """A calculation's reason in words: line names for concept keys, periods spelled out."""
+    text = _PERIOD.sub(lambda m: _PERIOD_WORDING[m[1]].format(start=m[2], end=m[3]), reason)
+    return _CONCEPT.sub(lambda m: _LABELS.get(m[0], m[0].replace("_", " ")), text)
+
+
 def _fixed(value: Decimal, places: int) -> str:
     return f"{value:,.{places}f}"
 
@@ -97,21 +135,26 @@ def _cell(column: str, value: BriefValue) -> str:
     return f"{column} {amount(value.value, value.unit)}{mark}"
 
 
-def _line(line: BriefLine, columns: list[str], count: int) -> str | None:
+def _line(line: BriefLine, columns: list[tuple[int, str]]) -> str | None:
     if line.emphasis is Emphasis.ITEM and line.key not in KEY_ITEMS:
         return None
     cells = [
-        _cell(column, value)
-        for column, value in zip(columns[:count], line.values[:count], strict=False)
-        if value is not None
+        _cell(label, value)
+        for index, label in columns
+        if index < len(line.values) and (value := line.values[index]) is not None
     ]
     return f"{line.label}: {'; '.join(cells)}" if cells else None
 
 
-def _statement(statement: BriefStatement) -> list[str]:
+def _statement(statement: BriefStatement, shown: frozenset[str] = frozenset()) -> list[str]:
+    """The statement's most recent columns, leaving out those already ``shown``."""
     count = COLUMNS.get((statement.statement, statement.frequency), 2)
-    columns = [column.label for column in statement.columns]
-    lines = [text for line in statement.lines if (text := _line(line, columns, count))]
+    columns = [
+        (index, column.label)
+        for index, column in enumerate(statement.columns)
+        if column.label not in shown
+    ][:count]
+    lines = [text for line in statement.lines if (text := _line(line, columns))]
     if not lines:
         return []
     return [f"{statement.title}, {statement.frequency.value} (PKR m unless stated)", *lines]
@@ -120,6 +163,24 @@ def _statement(statement: BriefStatement) -> list[str]:
 def _metric(item: BriefMetric) -> str:
     mark = f" {PROVISIONAL}" if item.provisional else ""
     return f"- {item.name} ({item.period_label}): {metric(item.value, item.unit)}{mark}"
+
+
+def _metrics(items: list[BriefMetric]) -> list[str]:
+    """Each metric's latest value; those last calculable long before the newest apart."""
+    if not items:
+        return []
+    newest = max(item.period_end for item in items)
+    recent = [item for item in items if newest - item.period_end <= STALE_AFTER]
+    older = [item for item in items if newest - item.period_end > STALE_AFTER]
+    lines = ["", "Latest metrics", *(_metric(item) for item in recent)]
+    if older:
+        lines += [
+            "",
+            "Metrics with no value for a recent period (the last one shown; do not present "
+            "them as current)",
+            *(_metric(item) for item in older),
+        ]
+    return lines
 
 
 def _dividends(analysis: DividendAnalysisRead) -> list[str]:
@@ -162,7 +223,8 @@ def _valuation(brief: CompanyBriefRead) -> list[str]:
                 mark = f" {PROVISIONAL}" if item.provisional else ""
                 lines.append(f"- {item.name}: {metric(item.value, item.unit)}{mark}")
             else:
-                lines.append(f"- {item.name}: not available ({item.reason or item.status.value})")
+                why = plain_reason(item.reason) if item.reason else item.status.value
+                lines.append(f"- {item.name}: not available ({why})")
     models = brief.valuation_models
     if models is None:
         lines.append(NO_INTRINSIC_VALUE)
@@ -175,7 +237,8 @@ def _valuation(brief: CompanyBriefRead) -> list[str]:
         for value in models.items:
             label = f"{value.name}, {value.scenario.value} case"
             if value.value_per_share is None:
-                lines.append(f"- {label}: not available ({value.reason or value.status.value})")
+                why = plain_reason(value.reason) if value.reason else value.status.value
+                lines.append(f"- {label}: not available ({why})")
                 continue
             mark = f" {PROVISIONAL}" if value.provisional else ""
             versus = ""
@@ -292,8 +355,11 @@ def fact_sheet(brief: CompanyBriefRead) -> str:
         f"Statements: {brief.statement_scope.value}. Currency: {brief.currency}.",
         f"{THIRD_PARTY} = a third-party (vendor) figure, not verified from the company's reports. "
         f"{PROVISIONAL} = calculated with third-party figures.",
-        "",
+        PERIOD_LABELS,
     ]
+    if brief.coverage.latest_period_end is not None:
+        lines.append(f"Latest verified figures: to {brief.coverage.latest_period_end}.")
+    lines.append("")
     if brief.price is not None:
         lines.append(
             f"Share price: PKR {_fixed(brief.price.price, 2)} (close of {brief.price.trade_date})"
@@ -304,9 +370,18 @@ def fact_sheet(brief: CompanyBriefRead) -> str:
         if section:
             lines += ["", *section]
     if brief.metrics is not None:
-        lines += ["", "Latest metrics", *(_metric(item) for item in brief.metrics.items)]
+        lines += _metrics(brief.metrics.items)
+    annual = {
+        statement.statement: frozenset(column.label for column in statement.columns)
+        for statement in brief.statements
+        if statement.frequency is Frequency.ANNUAL
+    }
     for statement in brief.statements:
-        if rendered := _statement(statement):
+        # A cumulative quarterly view repeats the fiscal year; the annual view shows it.
+        shown = annual.get(statement.statement, frozenset())
+        if statement.frequency is Frequency.ANNUAL:
+            shown = frozenset()
+        if rendered := _statement(statement, shown):
             lines += ["", *rendered]
     if brief.dividend_analysis is not None:
         lines += ["", *_dividends(brief.dividend_analysis)]

@@ -1417,6 +1417,8 @@ export interface components {
             fact_count: number;
             /** Latest Is Current */
             latest_is_current: boolean;
+            /** Latest Period End */
+            latest_period_end: string | null;
             latest_run: components["schemas"]["CalculationRunRead"] | null;
         };
         /** CandidateCounts */
@@ -2678,7 +2680,7 @@ export interface components {
          * ScopeBasis
          * @enum {string}
          */
-        ScopeBasis: "requested" | "more_verified_facts";
+        ScopeBasis: "requested" | "latest_verified";
         /** SectorRead */
         SectorRead: {
             /** Code */

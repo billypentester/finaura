@@ -49,10 +49,7 @@ function useScopes(symbol: string) {
     consolidated: consolidated.data,
     unconsolidated: unconsolidated.data,
   };
-  const preferred = preferredScope({
-    consolidated: consolidated.data?.fact_count ?? 0,
-    unconsolidated: unconsolidated.data?.fact_count ?? 0,
-  });
+  const preferred = preferredScope(statuses);
   return { statuses, preferred, query: consolidated.isError ? consolidated : unconsolidated };
 }
 

@@ -20,8 +20,9 @@ from finura.valuation.schemas import ModelAssumptions
 
 class ScopeBasis(StrEnum):
     REQUESTED = "requested"
-    MORE_VERIFIED_FACTS = "more_verified_facts"
-    """No scope was asked for: the one with more verified facts (consolidated when equal)."""
+    LATEST_VERIFIED = "latest_verified"
+    """No scope was asked for: the one whose verified facts reach the latest period, then the
+    one with more of them (consolidated when equal)."""
 
 
 class ValueBasis(StrEnum):

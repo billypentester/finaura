@@ -73,6 +73,10 @@ def test_the_answer_streams_from_the_fact_sheet_and_unchecked_figures_are_listed
     # No model run: the sheet says how Finura would calculate intrinsic value.
     assert "Intrinsic value per share: none yet." in system
     assert "Never make up a value" in system
+    # SYNTH is a fertilizer company: that sector's focus and data gaps, no other sector's.
+    assert "Sector focus (fertilizer)" in system
+    assert "Sector focus (oil and gas" not in system
+    assert 'End with one line "Confidence: High"' in system
     assert [turn.content for turn in turns] == ["How is revenue trending?"]
 
     assert [(e["type"], e.get("text")) for e in events[:3]] == [

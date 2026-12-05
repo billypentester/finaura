@@ -9,6 +9,7 @@ of a sector has the same lines, and each figure names the document page or
 source it came from.
 """
 
+from dataclasses import dataclass
 from datetime import date
 
 from sqlalchemy import func, select
@@ -64,7 +65,7 @@ from finura.valuation.service import (
     year_end_valuations,
 )
 
-BRIEF_VERSION = "brief-0.3.1"
+BRIEF_VERSION = "brief-0.4.0"
 DIVIDEND_EVENTS = 8
 DISCLAIMER = (
     "Research data, not investment advice. Finura does not issue buy, hold or sell recommendations."
@@ -79,37 +80,45 @@ _PERIOD_PREFERENCE = {
 }
 
 
-def _verified_counts(session: Session, company: Company) -> dict[StatementScope, int]:
+@dataclass(frozen=True)
+class VerifiedScope:
+    count: int
+    latest_period_end: date | None
+
+
+def _verified(session: Session, company: Company) -> dict[StatementScope, VerifiedScope]:
     rows = session.execute(
-        select(FinancialFact.statement_scope, func.count())
+        select(FinancialFact.statement_scope, func.count(), func.max(FinancialFact.period_end))
         .where(
             FinancialFact.company_id == company.id,
             FinancialFact.validation_status == EvidenceStatus.VERIFIED,
         )
         .group_by(FinancialFact.statement_scope)
     )
-    counts = dict.fromkeys(StatementScope, 0)
-    counts.update({StatementScope(scope): count for scope, count in rows})
-    return counts
+    found = dict.fromkeys(StatementScope, VerifiedScope(0, None))
+    found.update(
+        {StatementScope(scope): VerifiedScope(count, latest) for scope, count, latest in rows}
+    )
+    return found
 
 
-def preferred_scope(counts: dict[StatementScope, int]) -> StatementScope:
-    """The scope with more verified facts; consolidated when equal."""
-    if counts[StatementScope.UNCONSOLIDATED] > counts[StatementScope.CONSOLIDATED]:
+def preferred_scope(verified: dict[StatementScope, VerifiedScope]) -> StatementScope:
+    """The scope whose verified facts reach the latest period, then the one with more of
+    them; consolidated when equal. A scope that stopped being verified a year ago must
+    not hide the current results."""
+
+    def rank(scope: StatementScope) -> tuple[date, int]:
+        found = verified[scope]
+        return (found.latest_period_end or date.min, found.count)
+
+    if rank(StatementScope.UNCONSOLIDATED) > rank(StatementScope.CONSOLIDATED):
         return StatementScope.UNCONSOLIDATED
     return StatementScope.CONSOLIDATED
 
 
 def _coverage(
-    session: Session, company: Company, scope: StatementScope, verified: int
+    session: Session, company: Company, scope: StatementScope, verified: VerifiedScope
 ) -> BriefCoverage:
-    latest = session.scalar(
-        select(func.max(FinancialFact.period_end)).where(
-            FinancialFact.company_id == company.id,
-            FinancialFact.statement_scope == scope,
-            FinancialFact.validation_status == EvidenceStatus.VERIFIED,
-        )
-    )
     undecided = dict(
         session.execute(
             select(CandidateFact.status, func.count())
@@ -127,8 +136,8 @@ def _coverage(
         .where(SourceDocument.company_id == company.id)
     )
     return BriefCoverage(
-        verified_facts=verified,
-        latest_period_end=latest,
+        verified_facts=verified.count,
+        latest_period_end=verified.latest_period_end,
         pending_review=undecided.get(CandidateStatus.PENDING_REVIEW, 0),
         blocked=undecided.get(CandidateStatus.BLOCKED, 0),
         documents=documents or 0,
@@ -305,7 +314,7 @@ def _peers(session: Session, company: Company) -> list[BriefPeer]:
     )
     found: list[BriefPeer] = []
     for peer in peers:
-        scope = preferred_scope(_verified_counts(session, peer))
+        scope = preferred_scope(_verified(session, peer))
         found.append(
             BriefPeer(
                 symbol=peer.symbol,
@@ -510,11 +519,11 @@ def _caveat(code: CaveatCode, message: str) -> BriefCaveat:
 def company_brief(
     session: Session, *, company_symbol: str, scope: StatementScope | None
 ) -> CompanyBriefRead:
-    """The company's record in one scope (the one with more verified facts when not given)."""
+    """The company's record in one scope (``preferred_scope`` when not given)."""
     company = get_company_by_symbol(session, company_symbol)
-    counts = _verified_counts(session, company)
-    chosen = scope or preferred_scope(counts)
-    coverage = _coverage(session, company, chosen, counts[chosen])
+    verified = _verified(session, company)
+    chosen = scope or preferred_scope(verified)
+    coverage = _coverage(session, company, chosen, verified[chosen])
     statements = [
         _statement(session, company, kind, chosen, frequency)
         for kind in StatementKind
@@ -543,7 +552,7 @@ def company_brief(
             face_value=company.face_value,
         ),
         statement_scope=chosen,
-        scope_basis=ScopeBasis.REQUESTED if scope else ScopeBasis.MORE_VERIFIED_FACTS,
+        scope_basis=ScopeBasis.REQUESTED if scope else ScopeBasis.LATEST_VERIFIED,
         currency=company.reporting_currency,
         coverage=coverage,
         price=price,
