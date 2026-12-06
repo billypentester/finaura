@@ -38,8 +38,11 @@ from finura.financials.enums import FactUnit, PeriodType, StatementScope
 from finura.financials.fiscal import Frequency
 from finura.financials.schemas import ColumnRead
 from finura.financials.statements import Emphasis, StatementKind
+from finura.valuation.fcf import BaseMethod, FcfBase, Severity
 from finura.valuation.intrinsic import Model, Scenario
 from finura.valuation.schemas import (
+    FcfBaseRead,
+    FcfFlagRead,
     ModelBreakdownRead,
     ModelRunAssumptionsRead,
     ModelStalenessRead,
@@ -708,3 +711,134 @@ def test_a_payout_change_marks_only_the_dividend_discount_out_of_date() -> None:
         "\nDividend discount (out of date: the dividends or EPS behind its 60.00% payout "
         "changed (now 55.00%)). Method:"
     ) in sheet
+
+
+def fcf_base(
+    method: BaseMethod,
+    label: str,
+    amount: str | None,
+    *,
+    primary: bool = False,
+    reason: str | None = None,
+    flags: list[FcfFlagRead] | None = None,
+) -> FcfBaseRead:
+    base = FcfBase(
+        method,
+        MetricStatus.BLOCKED if reason else MetricStatus.COMPUTED,
+        label,
+        None,
+        primary=primary,
+    )
+    return FcfBaseRead(
+        method=method,
+        name=base.name,
+        formula=base.formula,
+        label=label,
+        primary=primary,
+        selection=base.selection,
+        status=base.status,
+        amount=Decimal(amount) if amount else None,
+        reason_code="structural_break" if reason else None,
+        reason=reason,
+        periods=[],
+        trailing_revenue=None,
+        normalized_margin=None,
+        flags=flags or [],
+        boundaries=[],
+        provisional=amount is not None,
+        policy_version="dcf-base-0.1.0",
+        checks_version="fcf-checks-0.1.0",
+    )
+
+
+BREAK = FcfFlagRead(
+    code="structural_break",
+    severity=Severity.BLOCKING,
+    subject="FY2023 to FY2024",
+    period_end=date(2024, 12, 31),
+    message="possible structural break from FY2023 to FY2024: revenue +126.7% (flagged at "
+    "+50% / -33%), and total assets are not available for both years",
+)
+DIVERGENCE = FcfFlagRead(
+    code="fcf_profit_divergence",
+    severity=Severity.WARNING,
+    subject="FY2025",
+    period_end=date(2025, 12, 31),
+    message="FY2025 free cash flow PKR 1,000.0m is 0.32x profit after tax",
+)
+
+
+def with_bases() -> CompanyBriefRead:
+    """The model run with its free cash flow bases: the primary and two alternatives."""
+    run = models()
+    primary = fcf_base(
+        BaseMethod.LAST_FISCAL_YEAR, "FY2025", "1000000000", primary=True, flags=[DIVERGENCE]
+    )
+    trailing = fcf_base(BaseMethod.TRAILING_TWELVE_MONTHS, "12 months to 2026-03-31", "1100000000")
+    three = fcf_base(
+        BaseMethod.THREE_YEAR_AVERAGE,
+        "FY2023 to FY2025",
+        None,
+        reason=BREAK.message + "; a base is never averaged across years not shown comparable",
+        flags=[BREAK, DIVERGENCE],
+    )
+    items = [
+        item.model_copy(update={"fcf_base": primary}) if item.model is Model.DCF else item
+        for item in run.items
+    ]
+    for scenario, value in ((Scenario.BEAR, "101.50"), (Scenario.BASE, "111.25")):
+        items.append(
+            model_value(Model.DCF, scenario, value).model_copy(
+                update={
+                    "base_method": BaseMethod.TRAILING_TWELVE_MONTHS,
+                    "primary": False,
+                    "fcf_base": trailing,
+                    "period_label": trailing.label,
+                }
+            )
+        )
+    for scenario in (Scenario.BEAR, Scenario.BASE):
+        items.append(
+            model_value(Model.DCF, scenario, None).model_copy(
+                update={
+                    "base_method": BaseMethod.THREE_YEAR_AVERAGE,
+                    "primary": False,
+                    "fcf_base": three,
+                    "reason": three.reason,
+                }
+            )
+        )
+    return with_models(valuation_models=run.model_copy(update={"items": items}))
+
+
+def test_alternative_bases_are_listed_apart_as_comparison_with_the_checks() -> None:
+    sheet = grounded_fact_sheet(with_bases())
+
+    assert (
+        "- Base: last fiscal year, FY2025. Primary (policy dcf-base-0.1.0): the discounted "
+        "cash flow's value is the one on this base" in sheet.text
+    )
+    assert "- Free cash flow checks (Finura's fixed rules, fcf-checks-0.1.0;" in sheet.text
+    assert (
+        "  - [no average spans this] possible structural break from FY2023 to FY2024: "
+        "revenue +126.7%" in sheet.text
+    )
+    assert sheet.text.count("is 0.32x profit after tax") == 1  # once, not per base
+    assert "Present them as alternatives, all of them, never one alone as the value:" in sheet.text
+    assert (
+        "  - Trailing twelve months, 12 months to 2026-03-31: free cash flow PKR 1,100.0m; "
+        "bear PKR 101.50, base PKR 111.25 per share [prov]" in sheet.text
+    )
+    assert "  - Three-year average, FY2023 to FY2025: not available (possible structural" in (
+        sheet.text
+    )
+    # The primary's cases are the model's; the alternatives' are indexed as such.
+    alternative = next(f for f in sheet.figures if f.written == "PKR 111.25")
+    assert (alternative.model, alternative.scenario, alternative.dcf_base) == (
+        Model.DCF,
+        Scenario.BASE,
+        BaseMethod.TRAILING_TWELVE_MONTHS,
+    )
+    assert alternative.alternative
+    primary = next(f for f in sheet.figures if f.written == "PKR 150.00")
+    assert (primary.dcf_base, primary.alternative) == (BaseMethod.LAST_FISCAL_YEAR, False)

@@ -142,7 +142,31 @@ What remains is optional or routine:
   names `market-2026-11-30` used the older 12.63%; rerun it with
   `valuation-models --defaults`.
 - A one-year free cash flow base is sensitive to lumpy capital expenditure
-  (MARI FY2026: PKR 8.4bn after 96.5bn of capital expenditure).
+  (MARI FY2026: PKR 8.4bn after 96.5bn of capital expenditure). Since
+  2026-12-06 four other bases and cash flow checks are shown beside it
+  ([calculations.md](calculations.md#free-cash-flow-bases-and-checks-2026-12-06));
+  the last fiscal year stays the value. Owner decisions open:
+  - **A rule for the primary base.** The proposal in calculations.md (the
+    three-year average when the last year is flagged unusual and the average
+    is complete, comparable and no more provisional) would change nothing on
+    2026-12-06; adopting it means `dcf-base-0.2.0`.
+  - **Check thresholds** (`fcf-checks-0.1.0`): 2× / 0.5× the median for an
+    unusual year, +40% total assets or +50% revenue (without total assets) for
+    a break, 0.5× to 2× profit, capital expenditure intensity doubling. They
+    are a first setting, not calibrated on history.
+  - **Trailing twelve months from discrete quarters.** FFC's and EFERT's
+    cash flow to 2026-09-30 exists only as stockanalysis's quarters (the 9M
+    2026 consolidated cash flow is not verified), so the trailing twelve months
+    stop at 2026-03-31. Summing four quarters (third-party) would reach
+    September; not done without a decision.
+  - **Revenue-only structural breaks.** FFC consolidated FY2023 total assets do
+    not resolve (stockanalysis and scstrade disagree), so its FY2023 to FY2024
+    break rests on revenue alone. Resolving that conflict would let total
+    assets decide.
+- EFERT's discounted cash flow cannot be valued on any base: no share capital
+  in either scope, and no verified cash flow since 2024 (stockanalysis only;
+  no candidate either). Its consolidated statements have no annual revenue, so
+  no normalised margin.
 
 ## 5. Review backlog decisions (owner)
 

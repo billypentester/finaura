@@ -177,7 +177,7 @@ latest run.
 
 | Model | Base, grown and discounted |
 |---|---|
-| Discounted cash flow (equity) | The **last fiscal year's** free cash flow: operating cash flow + capital expenditure, as the metric engine defines it. Pakistani statements report operating cash flow after interest and tax paid, so this is cash to shareholders before net borrowing; it is discounted at the cost of equity and divided by shares in issue. Owner decision, 2026-11-29 |
+| Discounted cash flow (equity) | The **last fiscal year's** free cash flow: operating cash flow + capital expenditure, as the metric engine defines it. Pakistani statements report operating cash flow after interest and tax paid, so this is cash to shareholders before net borrowing; it is discounted at the cost of equity and divided by shares in issue. Owner decision, 2026-11-29. Since 2026-12-06 it is also valued on four other free cash flow bases, for comparison only ([free cash flow bases](#free-cash-flow-bases-and-checks-2026-12-06)) |
 | Dividend discount | Trailing-twelve-month EPS (as the P/E uses) × the scenario's payout ratio. Next year's dividend is EPS × payout × (1 + growth). Owner decision, 2026-11-29 |
 
 | Rule | Detail |
@@ -201,10 +201,13 @@ cash flow is PKR 8.4bn (operating cash flow 104.9bn, capital expenditure
 Both models are simple by design. Read their values with the assumptions and
 the sensitivity table.
 
-- **One year of free cash flow.** The discounted cash flow grows a single
-  base: the last fiscal year's free cash flow (operating cash flow + capital
-  expenditure). There is no average over years and no normalisation, so one
-  unusual year, such as MARI's FY2026 above, moves the value a lot.
+- **One year of free cash flow.** The discounted cash flow's value grows a
+  single base: the last fiscal year's free cash flow (operating cash flow +
+  capital expenditure), so one unusual year, such as MARI's FY2026 above,
+  moves the value a lot. Since 2026-12-06 the averages, the trailing twelve
+  months and a normalised margin are shown beside it with checks that flag
+  unusual years, but they are alternatives, not the value
+  ([free cash flow bases](#free-cash-flow-bases-and-checks-2026-12-06)).
 - **Payout, not the dividend paid.** The dividend discount base is
   trailing-twelve-month EPS × the scenario's payout ratio. With the market
   defaults, that ratio is the average payout of the last three matched fiscal
@@ -310,16 +313,160 @@ stores a new one.
 |---|---|---|
 | `model_version` | both | Made with another model version |
 | `no_price` | both | No final price is stored any more |
-| `inputs_changed` | both | The price, a calculation input or the face value changed (the fingerprint differs) |
+| `inputs_changed` | both, or one model | The price, a calculation input or the face value changed (the fingerprint differs). For a run made since 2026-12-06, only the models whose own fingerprint changed ([below](#free-cash-flow-bases-and-checks-2026-12-06)) |
 | `defaults_version` | both, or the dividend discount alone | Its rates are older defaults (both); or only its worked-out payout is (dividend discount) |
 | `payout_changed` | dividend discount | The dividends, distributions or EPS behind its worked-out payout changed, or no payout can be worked out any more |
 | `payout_not_recorded` | dividend discount | Made with the market defaults before payouts were recorded: its note names the defaults (`Market defaults market-…:`), which is how their version is read |
+| `dcf_bases_not_recorded` | discounted cash flow | Made before the free cash flow bases (2026-12-06): its last-fiscal-year value is worked out as now, but the other bases and the checks are missing |
+| `dcf_base_policy` | discounted cash flow | Made with another base policy or checks version |
 
 A change to dividends alone leaves the discounted cash flow current. Runs made
 with the owner's own assumptions before 2026-12-06 are current as long as
 their inputs are. The 16 dev runs stored before then were all made with the
 defaults, so their dividend discount shows `payout_not_recorded` until run
 again.
+
+## Free cash flow bases and checks (2026-12-06)
+
+From the valuation roadmap's P3.1 (`valuation/fcf.py`, `dcf-base-0.1.0` and
+`fcf-checks-0.1.0`). The discounted cash flow's value is still the one on the
+last fiscal year's free cash flow, worked out exactly as before. Four more
+bases are worked out beside it, each on its own, with deterministic checks on
+the years they use. Nothing changed for the dividend discount.
+
+### The five bases
+
+Free cash flow is operating cash flow + capital expenditure (printed negative)
+throughout, for each period, as the metric engine defines it.
+
+| Base | How | Blocked when |
+|---|---|---|
+| `last_fiscal_year` (**primary**) | The latest fiscal year with cash flow by the price date | Its operating cash flow or capital expenditure is missing or disagrees; zero or negative. Unchanged from model-0.1.0, reasons included |
+| `trailing_twelve_months` | For operating cash flow and capital expenditure alike: the latest period from a fiscal year start (Q1, 6M, 9M or a full year) + the last fiscal year − the same months a year earlier, as the trailing P/E does for EPS. When the latest such period is a full year, it is that year | Any of the three periods is missing (none stands in for another); zero or negative. Later periods that are not a year to date (discrete quarters) are flagged `later_periods_not_used`, not used |
+| `three_year_average`, `five_year_average` | The mean of the latest three or five consecutive fiscal years' free cash flow, ending with the last fiscal year. A negative year counts as it is | A year is missing (`missing_period`: an older year never stands in); a period in the window is not a standard fiscal year (`incompatible_period`); two consecutive years are a possible structural break (`structural_break`) or cannot be compared (`comparability_unknown`); the mean is zero or negative |
+| `normalized_fcf` | The mean of the latest five fiscal years' free cash flow margins (free cash flow / revenue, each year weighted the same) × trailing-twelve-month revenue (worked out as above, for revenue) | As the five-year average, and: a year's revenue is missing or not positive; trailing revenue cannot be worked out, or ends before the last fiscal year |
+
+A base blocked for being zero or negative keeps its amount, so the bases can
+be compared. Each base is valued with the run's assumptions (every case) and
+gets its own sensitivity table. When shares in issue cannot be worked out,
+every base is still worked out but none is valued.
+
+### Checks (`fcf-checks-0.1.0`)
+
+The checks look at the latest five fiscal years. They flag, never correct. No
+AI model takes part in deciding whether years are comparable.
+
+| Flag | Severity | Rule |
+|---|---|---|
+| `unusually_high_fcf`, `unusually_low_fcf` | warning | A year's free cash flow is 2× or more, or 0.5× or less, the median of the other years checked (needs 3 other years and a positive median) |
+| `negative_fcf` | warning | A year's free cash flow is zero or negative |
+| `capex_intensity_change` | warning | Capital expenditure / revenue doubles or halves from the year before and moves by 2 points of revenue or more |
+| `fcf_profit_divergence` | warning | Free cash flow below 0.5× or above 2× profit after tax, or positive against a loss |
+| `structural_break` | blocking | Total assets change by +40% / −29% or more year on year; or revenue by +50% / −33% or more when total assets are not available for both years to tell a price or volume change from a structural one |
+| `revenue_step` | warning | Revenue changed by +50% / −33% or more while total assets did not: taken as prices or volumes, so the years stay comparable |
+| `comparability_unknown` | blocking | Neither revenue nor total assets is available (and positive) for both of two consecutive years that both have free cash flow (only those pairs are compared) |
+| `irregular_period` | blocking | Annual cash flow in the window for a period that is not a fiscal year ending in the company's year-end month (a changed year end, a short or long year) |
+| `later_periods_not_used` | warning | The trailing twelve months: cash flow exists for later periods that are not a year to date |
+
+"Blocking" means no average or normalised margin spans it; the last fiscal
+year and the trailing twelve months are single periods and are not blocked by
+a break. Thresholds are constants in `valuation/fcf.py`; changing one means a
+new `CHECKS_VERSION`.
+
+### Which base is the value (`dcf-base-0.1.0`)
+
+The primary base is fixed by policy, never by which value is higher or lower,
+and never chosen to bring a value nearer the price: it is the last fiscal year,
+as since model-0.1.0. When it is blocked the discounted cash flow is blocked;
+no other base stands in. The others are labelled alternatives "for comparison
+only" in the API, the web app and the analyst's fact sheet, and the analyst is
+told to give every one of them, blocked ones with why, when it mentions any.
+
+A rule for choosing another base needs the owner's approval (see
+[pending.md](pending.md#4-first-model-runs-owner)). The proposal, using only
+what each base already records:
+
+1. Use the last fiscal year unless it is flagged `unusually_high_fcf`,
+   `unusually_low_fcf` or `negative_fcf`.
+2. Then use the three-year average, if it is computed (complete, every
+   boundary comparable, positive) and no more provisional than the last fiscal
+   year; else the five-year average on the same terms.
+3. Otherwise keep the last fiscal year, with its flags shown.
+
+On 2026-12-06 that rule would change nothing for FFC (its FY2025 is flagged
+only for cash below profit, and its averages are blocked by the FY2024 break)
+and nothing for EFERT (no base can be valued: no share capital).
+
+### Storage, fingerprints and out-of-date runs
+
+No migration: everything is in the run's JSON columns.
+
+- `assumptions.dcf_base`: the policy version, checks version and primary base.
+  Part of the assumptions' canonical JSON, so part of the run's fingerprint;
+  absent for runs made before, which keep their fingerprint.
+- `results`: the primary discounted cash flow cases first, then the dividend
+  discount, then the alternatives. Discounted cash flow entries add
+  `base_method`, `primary` and `fcf_base` (label, amount, periods with their
+  weights and figures, normalised margin, flags, comparability of each pair of
+  years, why it is or is not primary). Every entry adds `model_fingerprint`.
+  `computed_count`, `blocked_count` and `provisional_count` count the primary
+  values only, as before.
+- `sensitivities`: one per valued base, with `base_method`.
+- **Per-model fingerprints** (`intrinsic.model_fingerprints`): both engine
+  versions, the price, the face value, the forecast years and every case's
+  rates, plus the model's own results' inputs (ids, values, periods, sources),
+  statuses and reasons. The discounted cash flow adds its base policy and each
+  base's periods, flags and boundaries; the dividend discount adds every case's
+  payout and its provenance. When a run's fingerprint no longer matches,
+  `/latest` values the models again with the run's assumptions and reports
+  `inputs_changed` only for the models whose fingerprint changed: a new
+  historical cash flow or revenue figure leaves the dividend discount current,
+  a new EPS leaves the discounted cash flow current, a new price affects both.
+  Runs made before have no per-model fingerprint, so both models go out of
+  date together, as before.
+- Stored runs are never rewritten. `MODEL_VERSION` stays `model-0.1.0`: the
+  formulas did not change, and the new rules carry their own versions.
+
+### FFC and EFERT on 2026-12-06 (market defaults, not stored)
+
+Worked out with the market defaults `market-2026-12-05` at the 2026-12-04
+close; no run was stored. FFC consolidated (price PKR 579.46):
+
+| Base | Periods | Free cash flow | Bear | Base | Bull |
+|---|---|---|---|---|---|
+| Last fiscal year (primary) | FY2025 | PKR 27,474.0m | 117.84 | 161.97 | 235.11 |
+| Trailing twelve months | 12 months to 2026-03-31 | PKR 65,303.1m | 280.09 | 384.99 | 558.83 |
+| Three-year average | FY2023 to FY2025 | blocked: structural break FY2023 to FY2024 | | | |
+| Five-year average | FY2021 to FY2025 | blocked: same break | | | |
+| Normalised margin | FY2021 to FY2025 | blocked: same break | | | |
+
+All FFC values are provisional (annual cash flow is stockanalysis's). The
+primary's base case is the stored run's PKR 161.97, unchanged. The trailing
+twelve months are Q1 2026 (−1,476.0m) + FY2025 (27,474.0m) − Q1 2025
+(−39,305.1m); later quarters to 2026-09-30 exist only as stockanalysis's
+discrete quarters, so they are flagged and not used. Revenue rose 126.7% into
+FY2024 (standalone share capital also rose 11.9% at that year end) and FY2023
+total assets do not resolve (the sources disagree), so the averages stop there. Flags: FY2021 and FY2022
+unusually low and below half of profit; FY2023 and FY2024 unusually high;
+FY2024 capital expenditure 3.3% of revenue against 8.7%; FY2025 free cash flow
+0.32× profit.
+
+Reconciled with the source statements: the FFC Q1 2026 report (page 10,
+Rupees '000) prints operating cash flow 15,663,952 and (34,265,446), and fixed
+capital expenditure (17,139,988) and (5,039,668), for Q1 2026 and Q1 2025: the
+verified facts used. stockanalysis's quarters add up to the verified 9M 2025
+(operating cash flow 19,625,823, capital expenditure (13,819,064), FFC
+September 2025 report, page 11) to the thousand, and with its Q4 2025 to its
+FY2025 figures.
+
+EFERT consolidated: last fiscal year PKR 13,417.9m (FY2025), trailing twelve
+months PKR 9,641.9m (to 2026-03-31), three-year average PKR 18,208.0m and
+five-year average PKR 16,738.9m (both include FY2024's −13,174.3m), all
+stockanalysis's; the normalised margin is blocked (no consolidated annual
+revenue). None is valued: EFERT has no share capital in either scope, and no
+market defaults in consolidated (no payout). Its years are comparable on total
+assets alone. EFERT's standalone bases are all blocked (no annual capital
+expenditure). EFERT has no verified cash flow since 2024 to reconcile with.
 
 ## Valuation at past fiscal year ends and against peers (2026-11-30)
 

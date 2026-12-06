@@ -259,15 +259,26 @@ def _valuation_models(args: argparse.Namespace, settings: Settings) -> int:
         )
         for result in run.results:
             name = f"{result['name']}, {result['scenario']}"
+            if base := result.get("fcf_base"):
+                name += f", {base['name'].lower()}"
+                name += "" if base["primary"] else " (alternative)"
             name += " (provisional)" if result["provisional"] else ""
             if result["value_per_share"] is None:
-                print(f"  {name[:56]:<56} blocked: {result['reason']}")
+                print(f"  {name[:72]:<72} blocked: {result['reason']}")
                 continue
             per_share = Decimal(result["value_per_share"])
             print(
-                f"  {name[:56]:<56} {run.currency} {per_share:>12,.2f} a share  "
+                f"  {name[:72]:<72} {run.currency} {per_share:>12,.2f} a share  "
                 f"({per_share / run.price - 1:+.1%} against the price)"
             )
+        flags = {
+            f["message"]: f["severity"]
+            for result in run.results
+            if (base := result.get("fcf_base"))
+            for f in base["flags"]
+        }
+        for message, severity in flags.items():
+            print(f"  check ({severity}): {message}")
     return 0
 
 

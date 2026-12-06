@@ -87,11 +87,16 @@ class ValuationModelRun(Base, UUIDPrimaryKeyMixin, CreatedAtMixin):
     computed_count: Mapped[int]
     blocked_count: Mapped[int]
     provisional_count: Mapped[int]
+    """The counts are of the models' values: alternative free cash flow bases are left out."""
     created_by: Mapped[str] = mapped_column(String(128))
     results: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
-    """One entry per model and scenario: value per share or blocked reason, and inputs."""
+    """One entry per model and scenario: value per share or blocked reason, and inputs.
+    Since dcf-base-0.1.0 the discounted cash flow has one per free cash flow base too,
+    with the base's workings (``base_method``, ``primary``, ``fcf_base``), and every entry
+    its model's fingerprint (``model_fingerprint``)."""
     sensitivities: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
-    """Per model: base-case value per share by cost of equity and terminal growth."""
+    """Per model (and free cash flow base): base-case value per share by cost of equity and
+    terminal growth."""
 
     __table_args__ = (
         UniqueConstraint(

@@ -19,7 +19,7 @@ from finura.financials.enums import FactUnit, PeriodType
 from finura.observations.models import ExternalObservation
 from finura.sources import scstrade
 from finura.sources.models import Source
-from finura.valuation import defaults, intrinsic, service
+from finura.valuation import defaults, fcf, intrinsic, service
 from finura.valuation.models import ValuationModelRun
 from finura.valuation.schemas import (
     ModelAssumptions,
@@ -66,14 +66,24 @@ def test_a_model_run_stores_the_assumptions_and_blocks_without_a_fiscal_year(
         "scenarios": {"bear": None, "base": BASE, "bull": None},
         "defaults_version": None,  # the owner's own rates
         "payout_provenance": {"method": "entered"},  # no payout can be worked out for SYNTH
+        "dcf_base": {
+            "policy_version": "dcf-base-0.1.0",
+            "checks_version": "fcf-checks-0.1.0",
+            "primary": "last_fiscal_year",
+        },
     }
     assert run.note == "first try"
-    assert {(r["model"], r["scenario"], r["status"]) for r in run.results} == {
-        ("dcf", "base", "blocked"),
-        ("ddm", "base", "blocked"),
-    }
+    # Every free cash flow base is valued (and blocked here); the last fiscal year's is primary.
+    assert [(r["model"], r["base_method"], r["primary"], r["status"]) for r in run.results] == [
+        ("dcf", "last_fiscal_year", True, "blocked"),
+        ("ddm", None, True, "blocked"),
+        ("dcf", "trailing_twelve_months", False, "blocked"),
+        ("dcf", "three_year_average", False, "blocked"),
+        ("dcf", "five_year_average", False, "blocked"),
+        ("dcf", "normalized_fcf", False, "blocked"),
+    ]
     assert run.sensitivities == []
-    assert (run.computed_count, run.blocked_count) == (0, 2)
+    assert (run.computed_count, run.blocked_count) == (0, 2)  # the models' values only
 
     # The same assumptions (written differently, with another note) return the stored run.
     same = ValuationModelRunCreate.model_validate(_request(note="again", cost_of_equity="0.180"))
@@ -442,13 +452,17 @@ def test_runs_stored_before_provenance_still_read_and_keep_their_fingerprint(
 
     read = ValuationModelRunRead.model_validate(run)
     assert (read.assumptions.defaults_version, read.assumptions.payout_provenance) == (None, None)
-    assert _status(pipeline).latest_is_current  # the owner's own: unchanged inputs, current
-    # The same assumptions posted now return that run: its fingerprint still matches.
+    assert read.assumptions.dcf_base is None
+    # Its fingerprint still matches its inputs; only its discounted cash flow lacks the bases.
+    assert _reasons(pipeline) == [("dcf_bases_not_recorded", ["dcf"])]
+    # The same assumptions posted now store a new run with the bases; the old one is kept.
     request = ValuationModelRunCreate.model_validate(_request())
     again, created = service.run_valuation_models(
         pipeline.session, company_symbol="SYNTH", scope=SCOPE, request=request, actor=ACTOR
     )
-    assert (again.id, created) == (run.id, False)
+    assert created
+    assert again.id != run.id
+    assert _status(pipeline).latest_is_current
     pipeline.session.refresh(run)
     assert (run.assumptions, run.input_fingerprint) == stored
 
@@ -458,7 +472,10 @@ def test_defaults_runs_stored_before_provenance_say_what_is_unknown(
     payout: tuple[DividendEvent, ...],
 ) -> None:
     _legacy_run(pipeline, note=f"Market defaults {defaults.DEFAULTS_VERSION}: cost of equity")
-    assert _reasons(pipeline) == [("payout_not_recorded", ["ddm"])]
+    assert _reasons(pipeline) == [
+        ("dcf_bases_not_recorded", ["dcf"]),
+        ("payout_not_recorded", ["ddm"]),
+    ]
 
     _legacy_run(
         pipeline,
@@ -466,6 +483,129 @@ def test_defaults_runs_stored_before_provenance_say_what_is_unknown(
         cost_of_equity="0.1863",
     )
     assert _reasons(pipeline) == [
+        ("dcf_bases_not_recorded", ["dcf"]),
         ("defaults_version", ["dcf", "ddm"]),
         ("payout_not_recorded", ["ddm"]),
     ]
+
+
+# Five fiscal years of third-party cash flow and revenue for SYNTH (PKR millions), so the
+# discounted cash flow has every free cash flow base to work out and its years can be compared.
+CASH_FLOW_YEARS = {
+    2020: (700, -200, 5000),
+    2021: (800, -250, 5500),
+    2022: (900, -300, 6000),
+    2023: (950, -320, 6500),
+    2024: (1000, -400, 7000),
+}
+
+
+def _cash_flow(ocf_2021: int = 800, eps_2024: int = 40) -> list[Any]:
+    years = {**CASH_FLOW_YEARS, 2021: (ocf_2021, *CASH_FLOW_YEARS[2021][1:])}
+    return [
+        *(v for v in VENDOR_VALUES if v.concept != "eps_basic"),
+        fake_vendor.reported(
+            "eps_basic", eps_2024, fiscal_year=2024, fiscal_period="FY", precision=Decimal("0.01")
+        ),
+        *(
+            fake_vendor.reported(concept, value * 1_000_000, fiscal_year=year, fiscal_period="FY")
+            for year, (ocf, capex, revenue) in years.items()
+            for concept, value in (
+                ("net_cash_from_operating_activities", ocf),
+                ("capital_expenditure", capex),
+                ("revenue", revenue),
+            )
+        ),
+    ]
+
+
+@pytest.fixture
+def cash_flow(request: pytest.FixtureRequest, pipeline: Pipeline) -> None:
+    request.getfixturevalue("report")
+    fake_vendor.refresh(pipeline.session, pipeline.settings, _cash_flow(), actor=ACTOR)
+    _price(pipeline, date(2025, 11, 14), "260")
+
+
+def _owners_run(pipeline: Pipeline) -> ValuationModelRun:
+    request = ValuationModelRunCreate.model_validate(_request())
+    run, _ = service.run_valuation_models(
+        pipeline.session, company_symbol="SYNTH", scope=SCOPE, request=request, actor=ACTOR
+    )
+    return run
+
+
+@pytest.mark.usefixtures("cash_flow")
+def test_a_run_values_every_free_cash_flow_base_with_the_last_fiscal_year_primary(
+    pipeline: Pipeline,
+) -> None:
+    run = _owners_run(pipeline)
+    read = ValuationModelRunRead.model_validate(run)
+    dcf = {r.base_method: r for r in read.results if r.model is intrinsic.Model.DCF}
+    primary = [m for m, r in dcf.items() if r.primary]
+    assert primary == [fcf.BaseMethod.LAST_FISCAL_YEAR]
+    last = dcf[fcf.BaseMethod.LAST_FISCAL_YEAR]
+    assert last.fcf_base is not None
+    assert (last.fcf_base.label, last.fcf_base.amount) == ("FY2024", Decimal(600_000_000))
+    assert last.provisional  # third-party cash flow
+    five = dcf[fcf.BaseMethod.FIVE_YEAR_AVERAGE]
+    assert five.fcf_base is not None
+    # (500 + 550 + 600 + 630 + 600) / 5 million
+    assert five.fcf_base.amount == Decimal("576000000.0000000000")
+    assert [p.label for p in five.fcf_base.periods] == [f"FY{y}" for y in range(2020, 2025)]
+    assert five.value_per_share is not None
+    # One sensitivity table per valued base, the primary's first.
+    assert [(s.model, s.base_method) for s in read.sensitivities][:2] == [
+        (intrinsic.Model.DCF, fcf.BaseMethod.LAST_FISCAL_YEAR),
+        (intrinsic.Model.DDM, None),
+    ]
+    assert (run.computed_count + run.blocked_count) == 2  # the models' values only
+    assert _status(pipeline).latest_is_current
+
+
+@pytest.mark.usefixtures("cash_flow")
+def test_a_historical_cash_flow_change_makes_only_the_discounted_cash_flow_out_of_date(
+    pipeline: Pipeline,
+) -> None:
+    run = _owners_run(pipeline)
+    stored = copy.deepcopy((run.assumptions, run.results, run.input_fingerprint))
+
+    # FY2021 is not the last fiscal year, but the averages and the checks use it.
+    fake_vendor.refresh(pipeline.session, pipeline.settings, _cash_flow(ocf_2021=820), actor=ACTOR)
+    assert _reasons(pipeline) == [("inputs_changed", ["dcf"])]
+    pipeline.session.refresh(run)
+    assert (run.assumptions, run.results, run.input_fingerprint) == stored  # never rewritten
+
+    again = _owners_run(pipeline)
+    assert again.id != run.id
+    assert _status(pipeline).latest_is_current
+
+
+@pytest.mark.usefixtures("cash_flow")
+def test_an_eps_change_makes_only_the_dividend_discount_out_of_date(pipeline: Pipeline) -> None:
+    _owners_run(pipeline)
+    fake_vendor.refresh(pipeline.session, pipeline.settings, _cash_flow(eps_2024=44), actor=ACTOR)
+    assert _reasons(pipeline) == [("inputs_changed", ["ddm"])]
+
+
+@pytest.mark.usefixtures("cash_flow")
+def test_a_price_change_makes_both_models_out_of_date(pipeline: Pipeline) -> None:
+    _owners_run(pipeline)
+    _price(pipeline, date(2025, 11, 17), "270")
+    assert _reasons(pipeline) == [("inputs_changed", ["dcf", "ddm"])]
+
+
+@pytest.mark.usefixtures("cash_flow")
+def test_the_api_shows_every_base_its_checks_and_why_it_is_primary(client: TestClient) -> None:
+    params = {"scope": SCOPE.value}
+    created = client.post(URL, params=params, json=_request())
+    assert created.status_code == 201
+    results = created.json()["results"]
+    bases = [r for r in results if r["model"] == "dcf" and r["scenario"] == "base"]
+    assert [r["base_method"] for r in bases] == [m.value for m in fcf.BaseMethod]
+    primary = bases[0]["fcf_base"]
+    assert (primary["primary"], primary["policy_version"]) == (True, fcf.BASE_POLICY_VERSION)
+    assert primary["selection"].startswith("Primary (policy dcf-base-0.1.0)")
+    assert bases[1]["fcf_base"]["selection"].startswith("Alternative")
+    assert all(r["model_fingerprint"] for r in results)
+    latest = client.get(f"{URL}/latest", params=params).json()
+    assert (latest["latest_is_current"], latest["stale_reasons"]) == (True, [])

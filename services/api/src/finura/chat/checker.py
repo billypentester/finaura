@@ -36,6 +36,7 @@ from finura.chat.figures import (
     SheetUnit,
     period_tokens,
 )
+from finura.valuation.fcf import BASE_NAMES, BaseMethod
 
 SMALL_COUNT = 12
 """Bare whole numbers up to this are taken as counts ("5 years") and not checked."""
@@ -148,6 +149,20 @@ _SENSITIVITY_CUE = re.compile(
     r"|\bmoves?\b|\bat a (?:cost|terminal|discount)",
     re.I,
 )
+# How an answer names a discounted cash flow's free cash flow base (group names are methods).
+_DCF_BASE = re.compile(
+    r"(?P<trailing_twelve_months>trailing[- ]twelve[- ]months?|\bttm\b)"
+    r"|(?P<three_year_average>\b(?:three|3)[- ]year(?:s'?)?\s+average|average of (?:the )?"
+    r"(?:last |latest )?(?:three|3)\b)"
+    r"|(?P<five_year_average>\b(?:five|5)[- ]year(?:s'?)?\s+average|average of (?:the )?"
+    r"(?:last |latest )?(?:five|5)\b)"
+    r"|(?P<normalized_fcf>\bnormali[sz]ed\b)"
+    r"|(?P<last_fiscal_year>\b(?:last|latest) fiscal year)",
+    re.I,
+)
+_ALTERNATIVE_CUE = re.compile(
+    r"\balternative|\bother (?:free cash flow )?bases?\b|\bfor comparison\b", re.I
+)
 _CALCULATION_CUE = re.compile(
     r"\baverag|\bimpl(?:y|ies|ied)\b|\bdifference\b|\bcombined\b|\bgap\b|\bblended\b"
     r"|\bmidpoint\b|\bsum\b|\btotal of\b|\bwould be\b",
@@ -250,6 +265,10 @@ class _Context:
     direction: Direction | None
     sensitivity: bool
     """The sentence speaks of a sensitivity ("if", "would", "range")."""
+    dcf_base: BaseMethod | None
+    dcf_base_named: bool
+    alternative: bool
+    """The sentence speaks of an alternative free cash flow base ("alternative", or one named)."""
     worked_out: bool
     """The sentence speaks of a calculation ("average", "implies", "difference")."""
 
@@ -300,6 +319,13 @@ def _nearest(pattern: re.Pattern[str], before: str, after: str) -> str | None:
     return next((g for g in match.groups() if g), match[0])
 
 
+def _nearest_base(before: str, after: str) -> BaseMethod | None:
+    """The free cash flow base named last before the claim, else first after it."""
+    found = list(_DCF_BASE.finditer(before))
+    match = found[-1] if found else _DCF_BASE.search(after)
+    return BaseMethod(match.lastgroup) if match is not None and match.lastgroup else None
+
+
 def _direction(span: str) -> Direction | None:
     above, below = bool(_ABOVE.search(span)), bool(_BELOW.search(span))
     if above == below:
@@ -322,6 +348,11 @@ def _contexts(text: str, claims: list[_Claim], entities: Sequence[str]) -> dict[
         last_subject: str | None = None
         last_entity: str | None = None
         last_scenario: str | None = None
+        last_base: BaseMethod | None = None
+        bases_named = {BaseMethod(m.lastgroup) for m in _DCF_BASE.finditer(sentence) if m.lastgroup}
+        alternative = _ALTERNATIVE_CUE.search(sentence) is not None or bool(
+            bases_named - {BaseMethod.LAST_FISCAL_YEAR}
+        )
         for position, claim in enumerate(inside):
             start = inside[position - 1].end if position else sentence_start
             end = inside[position + 1].start if position + 1 < len(inside) else sentence_end
@@ -338,6 +369,7 @@ def _contexts(text: str, claims: list[_Claim], entities: Sequence[str]) -> dict[
             entity = _nearest(entity_pattern, before, after) if entity_pattern is not None else None
             found_scenario = _nearest(_SCENARIO, before, after)
             scenario = found_scenario.lower() if found_scenario else None
+            base = _nearest_base(before, after)
             contexts[claim.start] = _Context(
                 subject=subject or inherited,
                 subject_named=subject is not None,
@@ -348,10 +380,14 @@ def _contexts(text: str, claims: list[_Claim], entities: Sequence[str]) -> dict[
                 periods=period_tokens(before + " " + after),
                 direction=_direction(before + " " + after),
                 sensitivity=_SENSITIVITY_CUE.search(sentence) is not None,
+                dcf_base=base or last_base,
+                dcf_base_named=base is not None,
+                alternative=alternative,
                 worked_out=_CALCULATION_CUE.search(sentence) is not None,
             )
             last_entity = entity or last_entity
             last_scenario = scenario or last_scenario
+            last_base = base or last_base
     return contexts
 
 
@@ -407,6 +443,23 @@ def _attribution(claim: _Claim, context: _Context, found: list[SheetFigure]) -> 
             lambda f: not f.sensitivity,
             FigureIssue.WRONG_METRIC,
             "is a cell of a sensitivity table, not a value of the model",
+        ),
+        (
+            not context.alternative,
+            True,
+            lambda f: not f.alternative,
+            FigureIssue.WRONG_MODEL,
+            "is the discounted cash flow on an alternative free cash flow base, shown for "
+            "comparison only, not its value",
+        ),
+        (
+            context.dcf_base is not None,
+            context.dcf_base_named,
+            lambda f: f.dcf_base is None or f.dcf_base is context.dcf_base,
+            FigureIssue.WRONG_MODEL,
+            f"is not on the {BASE_NAMES[context.dcf_base].lower()} free cash flow base"
+            if context.dcf_base is not None
+            else "",
         ),
         (
             context.entity is not None,

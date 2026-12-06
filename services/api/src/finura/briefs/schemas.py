@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 
-from pydantic import AwareDatetime, BaseModel
+from pydantic import AwareDatetime, BaseModel, model_validator
 
 from finura.calculations.definitions import Category, MetricUnit
 from finura.calculations.engine import MetricStatus
@@ -14,8 +14,10 @@ from finura.financials.enums import FactUnit, PeriodType, StatementScope
 from finura.financials.fiscal import Frequency
 from finura.financials.schemas import ColumnRead
 from finura.financials.statements import Emphasis, StatementKind
+from finura.valuation.fcf import BaseMethod
 from finura.valuation.intrinsic import Model, Scenario
 from finura.valuation.schemas import (
+    FcfBaseRead,
     ModelBreakdownRead,
     ModelRunAssumptionsRead,
     ModelStalenessRead,
@@ -191,9 +193,23 @@ class BriefModelValue(BaseModel):
     period_end: date | None
     """The period of the free cash flow or EPS the model grows."""
     period_label: str | None
+    """For a free cash flow base, the periods it covers ("FY2023 to FY2025")."""
     breakdown: ModelBreakdownRead | None
     """The base and the present values of the forecast years and of the terminal value."""
     inputs: list[BriefModelInput]
+    base_method: BaseMethod | None = None
+    """Discounted cash flow only: the free cash flow base valued."""
+    primary: bool = True
+    """The model's value; ``False`` for an alternative free cash flow base (comparison only)."""
+    fcf_base: FcfBaseRead | None = None
+    """How the free cash flow base was worked out, its checks and why it is (not) primary;
+    ``None`` for a run made before dcf-base-0.1.0."""
+
+    @model_validator(mode="after")
+    def _dcf_base_before_variants(self) -> "BriefModelValue":
+        if self.model is Model.DCF and self.base_method is None:
+            self.base_method = BaseMethod.LAST_FISCAL_YEAR
+        return self
 
 
 class BriefValuationModels(BaseModel):

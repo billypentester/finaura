@@ -50,6 +50,13 @@ export type ValuationModelStatus = Schemas["ValuationModelStatusRead"];
 export type ScenarioAssumptions = Schemas["ScenarioAssumptionsInput-Input"];
 export type ValuationScenario = ValuationModelValue["scenario"];
 export type Sensitivity = Schemas["SensitivityRead"];
+/** A free cash flow base of the discounted cash flow: the primary one, or an alternative
+ * shown for comparison only, with its periods, checks and why it is (not) primary. */
+export type FcfBase = Schemas["FcfBaseRead"];
+export type FcfBaseMethod = Schemas["BaseMethod"];
+export type FcfFlag = Schemas["FcfFlagRead"];
+export type FcfBoundary = Schemas["FcfBoundaryRead"];
+export type FcfBasePeriod = Schemas["FcfBasePeriodRead"];
 
 export type SourceDocument = Schemas["DocumentRead"];
 export type DocumentList = Schemas["DocumentList"];

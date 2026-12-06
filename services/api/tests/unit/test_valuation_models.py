@@ -57,7 +57,7 @@ def run(
         fiscal_year_end_month=12,
         assumptions=assumptions,
     )
-    return {(r.model, r.scenario): r for r in found.results}
+    return {(r.model, r.scenario): r for r in found.results if r.primary}
 
 
 def test_two_stage_present_values() -> None:
@@ -124,7 +124,7 @@ def test_every_scenario_is_valued_in_order() -> None:
         fiscal_year_end_month=12,
         assumptions=assumptions,
     )
-    dcf = [r for r in found.results if r.model is Model.DCF]
+    dcf = [r for r in found.results if r.model is Model.DCF and r.primary]
     assert [r.scenario for r in dcf] == [Scenario.BEAR, Scenario.BASE, Scenario.BULL]
     bear_value, base_value, bull_value = (r.value_per_share or Decimal(0) for r in dcf)
     assert 0 < bear_value < base_value < bull_value

@@ -19,7 +19,7 @@ from finura.financials.enums import StatementScope
 from finura.market.models import MarketPrice
 from finura.market.service import latest_final_price
 from finura.sources.models import Source
-from finura.valuation import defaults, intrinsic
+from finura.valuation import defaults, fcf, intrinsic
 from finura.valuation.engine import (
     VALUATION_VERSION,
     DividendInput,
@@ -29,10 +29,18 @@ from finura.valuation.engine import (
     value,
 )
 from finura.valuation.history import YearEndValuation, valuation_history
-from finura.valuation.intrinsic import Model, ModelResult, PayoutProvenance, Sensitivity
+from finura.valuation.intrinsic import (
+    Assumptions,
+    Model,
+    ModelResult,
+    ModelValuation,
+    PayoutProvenance,
+    Sensitivity,
+)
 from finura.valuation.models import ValuationModelRun, ValuationRun
 from finura.valuation.schemas import (
     EnteredPayoutRead,
+    FcfBaseRead,
     ModelRunAssumptionsRead,
     PayoutProvenanceRead,
     StaleReason,
@@ -240,10 +248,12 @@ def valuation_status(
     return ValuationStatus(latest, latest.input_fingerprint == current)
 
 
-def _model_result_json(result: ModelResult) -> dict[str, Any]:
-    period = intrinsic.period_of(result.inputs)
-    period_type, start, end = period if period else (None, None, None)
+def _model_result_json(
+    result: ModelResult, fingerprint: str, policy: fcf.BasePolicy
+) -> dict[str, Any]:
+    period_type, start, end = result.period if result.period else (None, None, None)
     breakdown = result.breakdown
+    base = result.fcf_base
     return {
         "model": result.model.value,
         "scenario": result.scenario.value,
@@ -267,6 +277,10 @@ def _model_result_json(result: ModelResult) -> dict[str, Any]:
         "reason": result.reason,
         "provisional": result.provisional,
         "inputs": [input_json(i) for i in result.inputs],
+        "base_method": base.method.value if base else None,
+        "primary": result.primary,
+        "fcf_base": FcfBaseRead.from_domain(base, policy).model_dump(mode="json") if base else None,
+        "model_fingerprint": fingerprint,
     }
 
 
@@ -280,6 +294,7 @@ def _sensitivity_json(table: Sensitivity) -> dict[str, Any]:
         "cost_of_equity": [str(r) for r in table.cost_of_equity],
         "terminal_growth_rate": [str(g) for g in table.terminal_growth_rate],
         "values": [[_text(v) for v in row] for row in table.values],
+        "base_method": table.base_method.value if table.base_method else None,
     }
 
 
@@ -335,8 +350,11 @@ def run_valuation_models(
     """
     company = get_company_by_symbol(session, company_symbol)
     inputs = valuation_inputs(session, company, scope)
-    assumptions = defaults.attribute(
-        request.to_assumptions(), _current_payout(session, company, inputs.facts)
+    assumptions = replace(
+        defaults.attribute(
+            request.to_assumptions(), _current_payout(session, company, inputs.facts)
+        ),
+        dcf_base=fcf.CURRENT_POLICY,
     )
     fingerprint = intrinsic.model_fingerprint(
         inputs.facts, price=inputs.price, face_value=inputs.face_value, assumptions=assumptions
@@ -351,14 +369,10 @@ def run_valuation_models(
     if existing is not None:
         return existing, False
 
-    valuation = intrinsic.value_models(
-        inputs.facts,
-        price=inputs.price,
-        face_value=inputs.face_value,
-        fiscal_year_end_month=company.fiscal_year_end_month,
-        assumptions=assumptions,
-    )
+    valuation = _value_models(company, inputs, assumptions)
+    fingerprints = _model_fingerprints(inputs, valuation, assumptions)
     results = valuation.results
+    values = [r for r in results if r.primary]
     run = ValuationModelRun(
         company_id=company.id,
         statement_scope=scope,
@@ -371,11 +385,12 @@ def run_valuation_models(
         price_source=inputs.price.source,
         assumptions=ModelRunAssumptionsRead.from_domain(assumptions).model_dump(mode="json"),
         note=request.note,
-        computed_count=sum(r.status is MetricStatus.COMPUTED for r in results),
-        blocked_count=sum(r.status is MetricStatus.BLOCKED for r in results),
-        provisional_count=sum(r.provisional for r in results),
+        # The models' values: the alternative free cash flow bases are not counted.
+        computed_count=sum(r.status is MetricStatus.COMPUTED for r in values),
+        blocked_count=sum(r.status is MetricStatus.BLOCKED for r in values),
+        provisional_count=sum(r.provisional for r in values),
         created_by=actor,
-        results=[_model_result_json(r) for r in results],
+        results=[_model_result_json(r, fingerprints[r.model], fcf.CURRENT_POLICY) for r in results],
         sensitivities=[_sensitivity_json(s) for s in valuation.sensitivities],
     )
     try:
@@ -389,6 +404,26 @@ def run_valuation_models(
             raise
         return concurrent, False
     return run, True
+
+
+def _value_models(
+    company: Company, inputs: ValuationInputs, assumptions: Assumptions
+) -> ModelValuation:
+    return intrinsic.value_models(
+        inputs.facts,
+        price=inputs.price,
+        face_value=inputs.face_value,
+        fiscal_year_end_month=company.fiscal_year_end_month,
+        assumptions=assumptions,
+    )
+
+
+def _model_fingerprints(
+    inputs: ValuationInputs, valuation: ModelValuation, assumptions: Assumptions
+) -> dict[Model, str]:
+    return intrinsic.model_fingerprints(
+        valuation, price=inputs.price, face_value=inputs.face_value, assumptions=assumptions
+    )
 
 
 _BOTH = tuple(Model)
@@ -452,23 +487,72 @@ def _staleness(
         return (Staleness(StaleReason.NO_PRICE, _BOTH, "no final share price is stored"),)
     recorded = ModelRunAssumptionsRead.model_validate(run.assumptions)
     found: list[Staleness] = []
+    assumptions = recorded.to_assumptions()
     current = intrinsic.model_fingerprint(
-        inputs.facts,
-        price=inputs.price,
-        face_value=inputs.face_value,
-        assumptions=recorded.to_assumptions(),
+        inputs.facts, price=inputs.price, face_value=inputs.face_value, assumptions=assumptions
     )
     if current != run.input_fingerprint:
-        found.append(
-            Staleness(
-                StaleReason.INPUTS_CHANGED,
-                _BOTH,
-                "the price or inputs changed after this run",
+        changed = _changed_models(company, inputs, assumptions, run.results)
+        if changed:
+            found.append(
+                Staleness(
+                    StaleReason.INPUTS_CHANGED,
+                    changed,
+                    "the price or inputs changed after this run",
+                )
             )
-        )
+    found += _dcf_base_staleness(recorded)
     found += _defaults_staleness(recorded, run.note)
     found += _payout_staleness(session, company, inputs.facts, recorded, run.note)
     return tuple(found)
+
+
+def _changed_models(
+    company: Company,
+    inputs: ValuationInputs,
+    assumptions: Assumptions,
+    stored: list[dict[str, Any]],
+) -> tuple[Model, ...]:
+    """The models whose own inputs changed, once the run's fingerprint no longer matches.
+
+    A run made since dcf-base-0.1.0 records each model's fingerprint: the models
+    are valued again with the current inputs and the run's assumptions, and only
+    those whose fingerprint differs are out of date (a new historical cash flow
+    leaves the dividend discount current). An older run has none, so both are.
+    """
+    recorded = {row["model"]: row.get("model_fingerprint") for row in stored}
+    if any(f is None for f in recorded.values()):
+        return _BOTH
+    now = _model_fingerprints(inputs, _value_models(company, inputs, assumptions), assumptions)
+    return tuple(m for m in Model if recorded.get(m.value) != now[m])
+
+
+def _dcf_base_staleness(recorded: ModelRunAssumptionsRead) -> list[Staleness]:
+    """The discounted cash flow was valued before, or under other, free cash flow base rules."""
+    policy = recorded.dcf_base
+    if policy is None:
+        return [
+            Staleness(
+                StaleReason.DCF_BASES_NOT_RECORDED,
+                (Model.DCF,),
+                "made before the free cash flow bases and checks "
+                f"({fcf.BASE_POLICY_VERSION}); its last-fiscal-year value is worked out as "
+                "before, but run again to see the other bases and the checks",
+            )
+        ]
+    if (policy.policy_version, policy.checks_version) == (
+        fcf.BASE_POLICY_VERSION,
+        fcf.CHECKS_VERSION,
+    ):
+        return []
+    return [
+        Staleness(
+            StaleReason.DCF_BASE_POLICY,
+            (Model.DCF,),
+            f"made with {policy.policy_version} and {policy.checks_version}; they are now "
+            f"{fcf.BASE_POLICY_VERSION} and {fcf.CHECKS_VERSION}",
+        )
+    ]
 
 
 def _defaults_staleness(recorded: ModelRunAssumptionsRead, note: str | None) -> list[Staleness]:

@@ -19,6 +19,7 @@ from decimal import Decimal
 from enum import StrEnum
 
 from finura.financials.fiscal import fiscal_year
+from finura.valuation.fcf import BASE_NAMES, BaseMethod
 from finura.valuation.intrinsic import Model, Scenario
 
 
@@ -113,10 +114,16 @@ class SheetFigure:
     """For a value set against the price: whether it is above or below."""
     sensitivity: bool = False
     """A cell of a sensitivity table: how a value moves, not a value of the model."""
+    dcf_base: BaseMethod | None = None
+    """A discounted cash flow figure's free cash flow base."""
+    alternative: bool = False
+    """A figure of an alternative free cash flow base: for comparison, not the model's value."""
 
     @property
     def description(self) -> str:
         parts = [self.label]
+        if self.alternative and self.dcf_base is not None:
+            parts.append(f"{BASE_NAMES[self.dcf_base].lower()} base, for comparison only")
         if self.scenario is not None:
             parts.append(f"{self.scenario.value} case")
         if self.period:

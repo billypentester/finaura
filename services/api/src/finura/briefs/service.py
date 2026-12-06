@@ -76,7 +76,7 @@ from finura.valuation.service import (
     year_end_valuations,
 )
 
-BRIEF_VERSION = "brief-0.6.0"
+BRIEF_VERSION = "brief-0.7.0"
 DIVIDEND_EVENTS = 8
 DISCLAIMER = (
     "Research data, not investment advice. Finura does not issue buy, hold or sell recommendations."
@@ -398,12 +398,17 @@ def _valuation_models(
                 period_start=r.period_start,
                 period_end=r.period_end,
                 period_label=(
-                    _period_label(r.period_type, r.period_start, r.period_end, year_end)
+                    r.fcf_base.label
+                    if r.fcf_base is not None
+                    else _period_label(r.period_type, r.period_start, r.period_end, year_end)
                     if r.period_type is not None and r.period_end is not None
                     else None
                 ),
                 breakdown=r.breakdown,
                 inputs=[_model_input(i, year_end) for i in r.inputs],
+                base_method=r.base_method,
+                primary=r.primary,
+                fcf_base=r.fcf_base,
             )
             for r in (ModelValueRead.model_validate(v) for v in run.results)
         ],

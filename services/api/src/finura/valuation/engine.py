@@ -184,7 +184,7 @@ def resolve_eps(facts: FactSet, period: PeriodKey) -> InputUsed:
     raise conflict or problems[0]
 
 
-def _fiscal_year_start(end: date, year_end_month: int) -> date:
+def fiscal_year_start(end: date, year_end_month: int) -> date:
     """The first day of the fiscal year that contains ``end``."""
     year = end.year if end.month > year_end_month else end.year - 1
     last = calendar.monthrange(year, year_end_month)[1]
@@ -229,35 +229,56 @@ def _pe_annual(facts: FactSet, price: PriceInput) -> ValuationResult:
 def _cumulative(period: PeriodKey, year_end_month: int) -> bool:
     """A period that runs from the start of its fiscal year (Q1, 6M, 9M or a full year)."""
     _, start, end = period
-    return start == _fiscal_year_start(end, year_end_month)
+    return start == fiscal_year_start(end, year_end_month)
+
+
+def trailing_parts(latest: PeriodKey) -> tuple[PeriodKey, PeriodKey, PeriodKey]:
+    """(The year to date, the last fiscal year, the same months a year earlier): what the
+    twelve months to ``latest``'s end add up from. ``latest`` runs from a fiscal year start."""
+    period_type, start, end = latest
+    if start is None:
+        raise UnresolvedInput("missing_input", "the year-to-date period has no start date")
+    prior_year = (PeriodType.ANNUAL, _year_earlier(start), start - timedelta(days=1))
+    return latest, prior_year, (period_type, _year_earlier(start), _year_earlier(end))
+
+
+def trailing_period(end: date) -> PeriodKey:
+    """The twelve months to ``end``."""
+    return (PeriodType.ANNUAL, _year_earlier(end) + timedelta(days=1), end)
+
+
+def combine(
+    concept: str, parts: tuple[InputUsed, ...], signs: tuple[int, ...], period: PeriodKey, how: str
+) -> InputUsed:
+    """One input worked out as the signed sum of ``parts``, keeping where each came from."""
+    return InputUsed(
+        concept=concept,
+        value=sum((s * p.value for s, p in zip(signs, parts, strict=True)), Decimal(0)),
+        period=period,
+        fact_ids=tuple(sorted(i for p in parts for i in p.fact_ids)),
+        document_ids=tuple(sorted({i for p in parts for i in p.document_ids})),
+        pages=tuple(sorted({n for p in parts for n in p.pages})),
+        derived_from=how,
+        observation_ids=tuple(sorted(i for p in parts for i in p.observation_ids)),
+        third_party_sources=tuple(sorted({s for p in parts for s in p.third_party_sources})),
+    )
 
 
 def _trailing_eps(facts: FactSet, latest: PeriodKey, year_end_month: int) -> InputUsed:
     """EPS for the twelve months to ``latest``'s end: the year to date, plus the last
     fiscal year, less the same months a year earlier."""
-    period_type, start, end = latest
-    if period_type is PeriodType.ANNUAL:
+    if latest[0] is PeriodType.ANNUAL:
         return resolve_eps(facts, latest)
-    if start is None:
-        raise UnresolvedInput("missing_input", "the year-to-date EPS has no start date")
-    prior_year = (PeriodType.ANNUAL, _year_earlier(start), start - timedelta(days=1))
-    earlier = (period_type, _year_earlier(start), _year_earlier(end))
-    current, last_year, same_months = (
-        resolve_eps(facts, latest),
-        resolve_eps(facts, prior_year),
-        resolve_eps(facts, earlier),
-    )
-    parts = (current, last_year, same_months)
-    return InputUsed(
-        concept="eps_trailing_twelve_months",
-        value=current.value + last_year.value - same_months.value,
-        period=(PeriodType.ANNUAL, _year_earlier(end) + timedelta(days=1), end),
-        fact_ids=tuple(sorted(i for p in parts for i in p.fact_ids)),
-        document_ids=tuple(sorted({i for p in parts for i in p.document_ids})),
-        pages=tuple(sorted({n for p in parts for n in p.pages})),
-        derived_from="year-to-date EPS + last fiscal year EPS - same months a year earlier",
-        observation_ids=tuple(sorted(i for p in parts for i in p.observation_ids)),
-        third_party_sources=tuple(sorted({s for p in parts for s in p.third_party_sources})),
+    try:
+        periods = trailing_parts(latest)
+    except UnresolvedInput as exc:
+        raise UnresolvedInput(exc.code, "the year-to-date EPS has no start date") from exc
+    return combine(
+        "eps_trailing_twelve_months",
+        tuple(resolve_eps(facts, p) for p in periods),
+        (1, 1, -1),
+        trailing_period(latest[2]),
+        "year-to-date EPS + last fiscal year EPS - same months a year earlier",
     )
 
 
@@ -269,24 +290,36 @@ class TrailingEpsUnresolved(UnresolvedInput):
         self.period = period
 
 
+def latest_cumulative(
+    facts: FactSet, concepts: tuple[str, ...], on_or_before: date, year_end_month: int
+) -> PeriodKey | None:
+    """The latest period ending by ``on_or_before`` that runs from a fiscal year start and
+    has any of ``concepts``: the full year when one ends then, else the longest year to date."""
+    cumulative = [
+        p
+        for p in facts.periods(concepts)
+        if p[0] is not PeriodType.INSTANT
+        and p[2] <= on_or_before
+        and _cumulative(p, year_end_month)
+    ]
+    if not cumulative:
+        return None
+    latest_end = max(p[2] for p in cumulative)
+    return max(
+        (p for p in cumulative if p[2] == latest_end),
+        key=lambda p: (p[0] is PeriodType.ANNUAL, -(p[1] or p[2]).toordinal()),
+    )
+
+
 def latest_trailing_eps(facts: FactSet, on_or_before: date, year_end_month: int) -> InputUsed:
     """EPS for the twelve months to the latest year-to-date period ending by ``on_or_before``.
 
     Raises ``TrailingEpsUnresolved`` when it cannot be worked out.
     """
-    cumulative = [
-        p
-        for p in _eps_periods(facts, on_or_before)
-        if p[0] is not PeriodType.INSTANT and _cumulative(p, year_end_month)
-    ]
-    if not cumulative:
+    latest = latest_cumulative(facts, EPS_CONCEPTS, on_or_before, year_end_month)
+    if latest is None:
         raise TrailingEpsUnresolved("missing_input", "no EPS before the price date")
-    latest_end = cumulative[0][2]
-    # The full year when it ends there; otherwise the longest year-to-date period.
-    latest = max(
-        (p for p in cumulative if p[2] == latest_end),
-        key=lambda p: (p[0] is PeriodType.ANNUAL, -(p[1] or p[2]).toordinal()),
-    )
+    latest_end = latest[2]
     try:
         return _trailing_eps(facts, latest, year_end_month)
     except UnresolvedInput as exc:

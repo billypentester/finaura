@@ -9,10 +9,13 @@ rate for ever (Gordon growth), and everything is discounted at the cost of
 equity. Year 1 is one year after the price date; there is no mid-year
 convention.
 
-- Discounted cash flow (equity): the base is the last fiscal year's free
-  cash flow (operating cash flow + capital expenditure, as the metric engine
-  defines it; Pakistani statements report operating cash flow after interest
-  and tax paid), and the value per share is the present value / shares in issue.
+- Discounted cash flow (equity): the base is free cash flow (operating cash
+  flow + capital expenditure, as the metric engine defines it; Pakistani
+  statements report operating cash flow after interest and tax paid), and the
+  value per share is the present value / shares in issue. It is valued on each
+  of the free cash flow bases in ``fcf`` (since dcf-base-0.1.0); the primary
+  one, the last fiscal year's, is the model's value and the others are
+  alternatives shown for comparison.
 - Dividend discount: the base is trailing-twelve-month EPS x the payout
   ratio, so next year's dividend is EPS x payout x (1 + growth).
 
@@ -25,7 +28,7 @@ payout ratio worked out from third-party dividends (``PayoutProvenance``).
 import hashlib
 import json
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal, localcontext
@@ -41,10 +44,10 @@ from finura.calculations.engine import (
     input_fingerprint,
 )
 from finura.financials.enums import PeriodType
+from finura.valuation import fcf
 from finura.valuation.engine import (
     VALUATION_VERSION,
     PriceInput,
-    last_fiscal_year_inputs,
     latest_trailing_eps,
     shares_in_issue,
 )
@@ -53,8 +56,6 @@ MODEL_VERSION = "model-0.1.0"
 """Bump whenever a formula or rule changes, so stored results stay attributable."""
 
 PLACES = Decimal("1e-10")
-FREE_CASH_FLOW = ((1, "net_cash_from_operating_activities"), (1, "capital_expenditure"))
-"""Capital expenditure is printed negative, so it is added (as in the metric engine)."""
 
 SENSITIVITY_STEPS = 2
 """Cells either side of the base case in each direction of a sensitivity table."""
@@ -77,12 +78,12 @@ MODEL_NAMES = {
     Model.DCF: "Discounted cash flow (equity)",
     Model.DDM: "Dividend discount",
 }
+DCF_FORMULA = (
+    "sum(FCF x (1 + g)^t / (1 + r)^t, t = 1..N) + FCF x (1 + g)^N x (1 + g_T) / "
+    "(r - g_T) / (1 + r)^N, per share; FCF = "
+)
 MODEL_FORMULAS = {
-    Model.DCF: (
-        "sum(FCF x (1 + g)^t / (1 + r)^t, t = 1..N) + FCF x (1 + g)^N x (1 + g_T) / "
-        "(r - g_T) / (1 + r)^N, per share; FCF = last fiscal year's operating cash flow "
-        "+ capital expenditure"
-    ),
+    Model.DCF: DCF_FORMULA + "last fiscal year's operating cash flow + capital expenditure",
     Model.DDM: (
         "sum(D x (1 + g)^t / (1 + r)^t, t = 1..N) + D x (1 + g)^N x (1 + g_T) / "
         "(r - g_T) / (1 + r)^N; D = trailing-twelve-month EPS x payout"
@@ -213,12 +214,14 @@ class Assumptions:
     """The market defaults the rates are; ``None`` when they are the owner's own."""
     payout_provenance: PayoutProvenance | None = None
     """Where a worked-out payout came from; ``None`` when every payout is the owner's own."""
+    dcf_base: fcf.BasePolicy | None = None
+    """The free cash flow bases' policy and checks; ``None`` for a run made before them."""
 
     def canonical(self) -> str:
         """A stable text form: the same assumptions always give the same text.
 
-        The defaults version and payout provenance are left out when absent, so
-        the owner's own assumptions give the text they gave before both existed.
+        The defaults version, payout provenance and free cash flow base policy are
+        left out when absent, so a run made before them keeps its fingerprint.
         """
         payload: dict[str, Any] = {
             "forecast_years": self.forecast_years,
@@ -237,6 +240,8 @@ class Assumptions:
             payload["defaults_version"] = self.defaults_version
         if self.payout_provenance is not None:
             payload["payout_provenance"] = self.payout_provenance.canonical()
+        if self.dcf_base is not None:
+            payload["dcf_base"] = self.dcf_base.canonical()
         return json.dumps(payload, sort_keys=True)
 
     def third_party_payout(self, scenario: Scenario) -> bool:
@@ -271,6 +276,8 @@ class ModelResult:
     inputs: tuple[InputUsed, ...] = ()
     third_party_payout: bool = False
     """Dividend discount only: the payout ratio was worked out from third-party figures."""
+    fcf_base: fcf.FcfBase | None = None
+    """Discounted cash flow only: the free cash flow base valued, computed or blocked."""
 
     @property
     def name(self) -> str:
@@ -278,7 +285,22 @@ class ModelResult:
 
     @property
     def formula(self) -> str:
-        return MODEL_FORMULAS[self.model]
+        base = self.fcf_base
+        if base is None or base.method is fcf.BaseMethod.LAST_FISCAL_YEAR:
+            return MODEL_FORMULAS[self.model]
+        return DCF_FORMULA + base.formula
+
+    @property
+    def primary(self) -> bool:
+        """The model's value; ``False`` for an alternative free cash flow base."""
+        return self.fcf_base is None or self.fcf_base.primary
+
+    @property
+    def period(self) -> PeriodKey | None:
+        """The period of the base grown: the free cash flow base's, else the flow input's."""
+        if self.fcf_base is not None:
+            return self.fcf_base.period
+        return period_of(self.inputs)
 
     @property
     def provisional(self) -> bool:
@@ -297,6 +319,8 @@ class Sensitivity:
     terminal_growth_rate: tuple[Decimal, ...]
     values: tuple[tuple[Decimal | None, ...], ...]
     """``None`` where the cost of equity is not above the terminal growth rate."""
+    base_method: fcf.BaseMethod | None = None
+    """Discounted cash flow only: the free cash flow base the table is for."""
 
 
 @dataclass(frozen=True)
@@ -350,23 +374,6 @@ def present_values(
         return forecast, terminal / discount
 
 
-def _dcf_base(facts: FactSet, price: PriceInput, face_value: Decimal | None) -> _Base:
-    shares, capital = shares_in_issue(facts, price.trade_date, face_value)
-    year, parts = last_fiscal_year_inputs(
-        facts, tuple(c for _, c in FREE_CASH_FLOW), price.trade_date
-    )
-    amount = sum(
-        (sign * p.value for (sign, _), p in zip(FREE_CASH_FLOW, parts, strict=True)), Decimal(0)
-    )
-    if amount <= 0:
-        raise UnresolvedInput(
-            "negative_base",
-            f"free cash flow for the fiscal year to {year[2].isoformat()} is {amount:,}; "
-            "a discounted cash flow from a zero or negative base is not meaningful",
-        )
-    return _Base(amount, shares, (*parts, capital))
-
-
 def _ddm_base(facts: FactSet, price: PriceInput, year_end_month: int) -> _Base:
     eps = latest_trailing_eps(facts, price.trade_date, year_end_month)
     if eps.value <= 0:
@@ -399,7 +406,13 @@ def _value(
     return _quantize(_divide(total, base.per_share_divisor)), breakdown
 
 
-def _sensitivity(model: Model, base: _Base, years: int, a: ScenarioAssumptions) -> Sensitivity:
+def _sensitivity(
+    model: Model,
+    base: _Base,
+    years: int,
+    a: ScenarioAssumptions,
+    base_method: fcf.BaseMethod | None = None,
+) -> Sensitivity:
     offsets = range(-SENSITIVITY_STEPS, SENSITIVITY_STEPS + 1)
     rates = tuple(a.cost_of_equity + n * COST_OF_EQUITY_STEP for n in offsets)
     growths = tuple(a.terminal_growth_rate + n * TERMINAL_GROWTH_STEP for n in offsets)
@@ -417,12 +430,101 @@ def _sensitivity(model: Model, base: _Base, years: int, a: ScenarioAssumptions) 
         )
         for rate in rates
     )
-    return Sensitivity(model, rates, growths, rows)
+    return Sensitivity(model, rates, growths, rows, base_method)
 
 
 def _ordered(assumptions: Assumptions) -> list[Scenario]:
     """Bear, base, bull: the scenarios entered, in that order."""
     return [s for s in Scenario if s in assumptions.scenarios]
+
+
+def _blocked(
+    model: Model,
+    assumptions: Assumptions,
+    code: str | None,
+    reason: str | None,
+    fcf_base: fcf.FcfBase | None = None,
+) -> list[ModelResult]:
+    return [
+        ModelResult(
+            model,
+            scenario,
+            MetricStatus.BLOCKED,
+            reason_code=code,
+            reason=reason,
+            fcf_base=fcf_base,
+        )
+        for scenario in _ordered(assumptions)
+    ]
+
+
+def _valued(
+    model: Model,
+    base: _Base,
+    price: PriceInput,
+    assumptions: Assumptions,
+    fcf_base: fcf.FcfBase | None = None,
+) -> tuple[list[ModelResult], Sensitivity]:
+    """Every case of one model on one base, and the base case's sensitivity table."""
+    results: list[ModelResult] = []
+    for scenario in _ordered(assumptions):
+        per_share, breakdown = _value(
+            model, base, assumptions.forecast_years, assumptions.scenarios[scenario]
+        )
+        results.append(
+            ModelResult(
+                model,
+                scenario,
+                MetricStatus.COMPUTED,
+                value_per_share=per_share,
+                difference_to_price=_quantize(_divide(per_share, price.price) - 1),
+                breakdown=breakdown,
+                inputs=base.inputs,
+                third_party_payout=model is Model.DDM and assumptions.third_party_payout(scenario),
+                fcf_base=fcf_base,
+            )
+        )
+    table = _sensitivity(
+        model,
+        base,
+        assumptions.forecast_years,
+        assumptions.scenarios[Scenario.BASE],
+        fcf_base.method if fcf_base else None,
+    )
+    return results, table
+
+
+def _dcf(
+    facts: FactSet,
+    price: PriceInput,
+    face_value: Decimal | None,
+    fiscal_year_end_month: int,
+    assumptions: Assumptions,
+) -> list[tuple[list[ModelResult], Sensitivity | None]]:
+    """The discounted cash flow on every free cash flow base, in ``fcf.BaseMethod`` order."""
+    analysis = fcf.analyse(
+        facts,
+        on_or_before=price.trade_date,
+        year_end_month=fiscal_year_end_month,
+        policy=assumptions.dcf_base or fcf.CURRENT_POLICY,
+    )
+    try:
+        shares, capital = shares_in_issue(facts, price.trade_date, face_value)
+    except UnresolvedInput as exc:
+        return [
+            (_blocked(Model.DCF, assumptions, exc.code, exc.message, fcf_base=b), None)
+            for b in analysis.bases
+        ]
+    found: list[tuple[list[ModelResult], Sensitivity | None]] = []
+    for b in analysis.bases:
+        if b.status is not MetricStatus.COMPUTED or b.amount is None:
+            found.append(
+                (_blocked(Model.DCF, assumptions, b.reason_code, b.reason, fcf_base=b), None)
+            )
+            continue
+        base = _Base(b.amount, shares, (*b.inputs, capital))
+        found.append(_valued(Model.DCF, base, price, assumptions, b))
+    return found
 
 
 def value_models(
@@ -433,49 +535,25 @@ def value_models(
     fiscal_year_end_month: int,
     assumptions: Assumptions,
 ) -> ModelValuation:
-    """Both models in every scenario, and a sensitivity table around the base case."""
+    """Both models in every scenario, with a sensitivity table around each base case.
+
+    The discounted cash flow is valued on every free cash flow base; the results
+    are the primary base's cases, the dividend discount's, then the alternatives'.
+    """
     if Scenario.BASE not in assumptions.scenarios:
         raise ValueError("the base scenario is required")
-    builders: dict[Model, Callable[[], _Base]] = {
-        Model.DCF: lambda: _dcf_base(facts, price, face_value),
-        Model.DDM: lambda: _ddm_base(facts, price, fiscal_year_end_month),
-    }
-    results: list[ModelResult] = []
-    sensitivities: list[Sensitivity] = []
-    for model, build in builders.items():
-        try:
-            base = build()
-        except UnresolvedInput as exc:
-            results += [
-                ModelResult(
-                    model, scenario, MetricStatus.BLOCKED, reason_code=exc.code, reason=exc.message
-                )
-                for scenario in _ordered(assumptions)
-            ]
-            continue
-        for scenario in _ordered(assumptions):
-            per_share, breakdown = _value(
-                model, base, assumptions.forecast_years, assumptions.scenarios[scenario]
-            )
-            results.append(
-                ModelResult(
-                    model,
-                    scenario,
-                    MetricStatus.COMPUTED,
-                    value_per_share=per_share,
-                    difference_to_price=_quantize(_divide(per_share, price.price) - 1),
-                    breakdown=breakdown,
-                    inputs=base.inputs,
-                    third_party_payout=model is Model.DDM
-                    and assumptions.third_party_payout(scenario),
-                )
-            )
-        sensitivities.append(
-            _sensitivity(
-                model, base, assumptions.forecast_years, assumptions.scenarios[Scenario.BASE]
-            )
-        )
-    return ModelValuation(tuple(results), tuple(sensitivities))
+    dcf = _dcf(facts, price, face_value, fiscal_year_end_month, assumptions)
+    ddm: tuple[list[ModelResult], Sensitivity | None]
+    try:
+        ddm = _valued(Model.DDM, _ddm_base(facts, price, fiscal_year_end_month), price, assumptions)
+    except UnresolvedInput as exc:
+        ddm = (_blocked(Model.DDM, assumptions, exc.code, exc.message), None)
+    primary = [found for found in dcf if found[0][0].primary]
+    ordered = [*primary, ddm, *(found for found in dcf if not found[0][0].primary)]
+    return ModelValuation(
+        tuple(r for results, _ in ordered for r in results),
+        tuple(table for _, table in ordered if table is not None),
+    )
 
 
 def model_fingerprint(
@@ -499,6 +577,76 @@ def model_fingerprint(
         f"assumptions|{assumptions.canonical()}",
     ]
     return hashlib.sha256("\n".join(rows).encode()).hexdigest()
+
+
+def _input_rows(inputs: Iterable[InputUsed]) -> list[str]:
+    return [
+        f"input|{i.concept}|{i.value}|{i.period[0].value}|{i.period[1]}|{i.period[2]}|"
+        f"{','.join(sorted(map(str, i.fact_ids)))}|{','.join(sorted(map(str, i.observation_ids)))}|"
+        f"{','.join(i.third_party_sources)}|{i.derived_from}"
+        for i in inputs
+    ]
+
+
+def model_fingerprints(
+    valuation: ModelValuation,
+    *,
+    price: PriceInput,
+    face_value: Decimal | None,
+    assumptions: Assumptions,
+) -> dict[Model, str]:
+    """Per model, what its values depend on, so a change to one leaves the other current.
+
+    Each holds both engine versions, the price, the face value, the forecast years
+    and every case's rates, and its own results' inputs, statuses and reasons. The
+    discounted cash flow adds its base policy and each base's periods, flags and
+    boundaries; the dividend discount adds every case's payout and where it came from.
+    """
+    shared = [
+        MODEL_VERSION,
+        VALUATION_VERSION,
+        f"price|{price.price_id}|{price.trade_date}|{price.price}|{price.currency}",
+        f"face_value|{face_value}",
+        f"forecast_years|{assumptions.forecast_years}",
+        f"defaults_version|{assumptions.defaults_version}",
+        *(
+            f"rates|{s.value}|{a.cost_of_equity.normalize()}|{a.growth_rate.normalize()}|"
+            f"{a.terminal_growth_rate.normalize()}"
+            for s, a in sorted(assumptions.scenarios.items())
+        ),
+    ]
+    own: dict[Model, list[str]] = {
+        Model.DCF: [
+            "dcf_base|"
+            + json.dumps(assumptions.dcf_base.canonical() if assumptions.dcf_base else None)
+        ],
+        Model.DDM: [
+            *(
+                f"payout|{s.value}|{a.payout_ratio.normalize()}"
+                for s, a in sorted(assumptions.scenarios.items())
+            ),
+            "payout_provenance|"
+            + json.dumps(
+                assumptions.payout_provenance.canonical()
+                if assumptions.payout_provenance
+                else None,
+                sort_keys=True,
+            ),
+        ],
+    }
+    for result in valuation.results:
+        rows = own[result.model]
+        rows.append(
+            f"result|{result.scenario.value}|{result.status.value}|{result.reason_code}|"
+            f"{result.reason}"
+        )
+        rows += _input_rows(result.inputs)
+        if result.fcf_base is not None:
+            rows.append("fcf_base|" + json.dumps(result.fcf_base.canonical(), sort_keys=True))
+    return {
+        model: hashlib.sha256("\n".join([*shared, *own[model]]).encode()).hexdigest()
+        for model in Model
+    }
 
 
 def period_of(inputs: tuple[InputUsed, ...]) -> PeriodKey | None:

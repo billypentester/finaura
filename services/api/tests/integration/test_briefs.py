@@ -26,6 +26,7 @@ from finura.financials.statements import StatementKind
 from finura.ingestion import review
 from finura.ingestion.models import CandidateStatus
 from finura.market.models import MarketPrice
+from finura.valuation.fcf import BaseMethod
 from finura.valuation.intrinsic import Model, Scenario
 from finura.valuation.models import ValuationModelRun, ValuationRun
 from tests.fixtures import vendor
@@ -337,7 +338,8 @@ def test_brief_reads_stored_runs_with_their_periods_inputs_and_sensitivity(
     assert models is not None
     assert not models.latest_is_current  # its fingerprint is not today's inputs
     assert [(r.reason, r.models) for r in models.stale_reasons] == [
-        ("inputs_changed", [Model.DCF, Model.DDM])
+        ("inputs_changed", [Model.DCF, Model.DDM]),
+        ("dcf_bases_not_recorded", [Model.DCF]),  # stored before the free cash flow bases
     ]
     # Stored before payouts were recorded: it reads, with nothing recorded.
     assert (models.assumptions.defaults_version, models.assumptions.payout_provenance) == (
@@ -360,10 +362,16 @@ def test_brief_reads_stored_runs_with_their_periods_inputs_and_sensitivity(
     (table,) = models.sensitivities
     assert table.values[0][2] is None
     assert CaveatCode.VALUATION_MODEL_RUN_OUT_OF_DATE in _codes(brief)
-    assert (
-        "The latest discounted cash flow and dividend discount run is out of date (discounted "
-        "cash flow (equity) and dividend discount: the price or inputs changed after this run)."
-    ) in [c.message for c in brief.caveats]
+    assert any(
+        c.message.startswith(
+            "The latest discounted cash flow and dividend discount run is out of date "
+            "(discounted cash flow (equity) and dividend discount: the price or inputs changed "
+            "after this run; discounted cash flow (equity): made before the free cash flow bases"
+        )
+        for c in brief.caveats
+    )
+    assert dcf.base_method is BaseMethod.LAST_FISCAL_YEAR  # read as the only base it had
+    assert (dcf.primary, dcf.fcf_base) == (True, None)
 
     sheet = fact_sheet(brief)
     assert "- P/E (trailing twelve months), 12 months to 2025-09-30: 6.42x [prov]" in sheet

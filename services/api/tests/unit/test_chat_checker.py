@@ -19,7 +19,7 @@ from finura.chat.facts import grounded_fact_sheet
 from finura.chat.figures import FactSheet
 from finura.financials.enums import PeriodType
 from finura.financials.fiscal import Frequency
-from tests.unit.test_chat_facts import cash_flow, column, models, with_models
+from tests.unit.test_chat_facts import cash_flow, column, models, with_bases, with_models
 
 SHEET: FactSheet = grounded_fact_sheet(
     with_models(valuation_models=models(note="Cost of equity 18.85% (defaults)."))
@@ -225,3 +225,30 @@ def test_statement_figures_are_checked_for_their_line_and_year() -> None:
     assert [
         c.issue for c in check_figures("Operating cash flow was PKR 160.0m in FY2025.", sheet)
     ] == [FigureIssue.WRONG_PERIOD]
+
+
+BASES_SHEET: FactSheet = grounded_fact_sheet(with_bases())
+
+
+def test_an_alternative_base_given_as_the_dcf_value_is_reported() -> None:
+    (found,) = check_figures("The DCF base case is PKR 111.25 per share.", BASES_SHEET)
+    assert found.issue is FigureIssue.WRONG_MODEL
+    assert "alternative free cash flow base" in found.message
+    # Named as the alternative it is, it is fine; so is the primary's value.
+    assert (
+        check_figures(
+            "On the trailing twelve months base the DCF base case is PKR 111.25 per share, "
+            "for comparison only.",
+            BASES_SHEET,
+        )
+        == []
+    )
+    assert check_figures("The DCF base case is PKR 150.00 per share.", BASES_SHEET) == []
+
+
+def test_an_alternative_base_called_another_base_is_reported() -> None:
+    (found,) = check_figures(
+        "On the three-year average, the DCF base case would be PKR 111.25.", BASES_SHEET
+    )
+    assert found.issue is FigureIssue.WRONG_MODEL
+    assert "is not on the three-year average free cash flow base" in found.message

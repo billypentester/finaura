@@ -149,6 +149,17 @@
         "title": "AutoApprovalRead",
         "type": "object"
       },
+      "BaseMethod": {
+        "enum": [
+          "last_fiscal_year",
+          "trailing_twelve_months",
+          "three_year_average",
+          "five_year_average",
+          "normalized_fcf"
+        ],
+        "title": "BaseMethod",
+        "type": "string"
+      },
       "BatchApply": {
         "properties": {
           "confirm_item_count": {
@@ -1044,6 +1055,16 @@
       },
       "BriefModelValue": {
         "properties": {
+          "base_method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BaseMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "breakdown": {
             "anyOf": [
               {
@@ -1064,6 +1085,16 @@
               }
             ],
             "title": "Difference To Price"
+          },
+          "fcf_base": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FcfBaseRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "inputs": {
             "items": {
@@ -1123,6 +1154,11 @@
                 "type": "null"
               }
             ]
+          },
+          "primary": {
+            "default": true,
+            "title": "Primary",
+            "type": "boolean"
           },
           "provisional": {
             "title": "Provisional",
@@ -2774,6 +2810,38 @@
         "title": "CompanyResolution",
         "type": "object"
       },
+      "Comparability": {
+        "enum": [
+          "comparable",
+          "possible_structural_break",
+          "unknown"
+        ],
+        "title": "Comparability",
+        "type": "string"
+      },
+      "DcfBasePolicyRead": {
+        "description": "The free cash flow bases' policy and checks a run used, and its primary base.",
+        "properties": {
+          "checks_version": {
+            "title": "Checks Version",
+            "type": "string"
+          },
+          "policy_version": {
+            "title": "Policy Version",
+            "type": "string"
+          },
+          "primary": {
+            "$ref": "#/components/schemas/BaseMethod"
+          }
+        },
+        "required": [
+          "policy_version",
+          "checks_version",
+          "primary"
+        ],
+        "title": "DcfBasePolicyRead",
+        "type": "object"
+      },
       "DividendAnalysisRead": {
         "properties": {
           "analysis_version": {
@@ -3787,6 +3855,316 @@
         "title": "FactVerificationEventRead",
         "type": "object"
       },
+      "FcfBasePeriodRead": {
+        "description": "One period a free cash flow base adds up (its inputs' sources are in the result's).",
+        "properties": {
+          "capital_expenditure": {
+            "title": "Capital Expenditure",
+            "type": "string"
+          },
+          "free_cash_flow": {
+            "title": "Free Cash Flow",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "operating_cash_flow": {
+            "title": "Operating Cash Flow",
+            "type": "string"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "period_type": {
+            "$ref": "#/components/schemas/PeriodType"
+          },
+          "revenue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue"
+          },
+          "third_party_sources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Third Party Sources",
+            "type": "array"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "period_type",
+          "period_start",
+          "period_end",
+          "weight",
+          "operating_cash_flow",
+          "capital_expenditure",
+          "free_cash_flow",
+          "revenue",
+          "third_party_sources"
+        ],
+        "title": "FcfBasePeriodRead",
+        "type": "object"
+      },
+      "FcfBaseRead": {
+        "description": "The free cash flow a discounted cash flow grows, worked out one way.",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "boundaries": {
+            "items": {
+              "$ref": "#/components/schemas/FcfBoundaryRead"
+            },
+            "title": "Boundaries",
+            "type": "array"
+          },
+          "checks_version": {
+            "title": "Checks Version",
+            "type": "string"
+          },
+          "flags": {
+            "items": {
+              "$ref": "#/components/schemas/FcfFlagRead"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "formula": {
+            "title": "Formula",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "method": {
+            "$ref": "#/components/schemas/BaseMethod"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "normalized_margin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Normalized Margin"
+          },
+          "periods": {
+            "items": {
+              "$ref": "#/components/schemas/FcfBasePeriodRead"
+            },
+            "title": "Periods",
+            "type": "array"
+          },
+          "policy_version": {
+            "title": "Policy Version",
+            "type": "string"
+          },
+          "primary": {
+            "title": "Primary",
+            "type": "boolean"
+          },
+          "provisional": {
+            "title": "Provisional",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "selection": {
+            "title": "Selection",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MetricStatus"
+          },
+          "trailing_revenue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trailing Revenue"
+          }
+        },
+        "required": [
+          "method",
+          "name",
+          "formula",
+          "label",
+          "primary",
+          "selection",
+          "status",
+          "amount",
+          "reason_code",
+          "reason",
+          "periods",
+          "trailing_revenue",
+          "normalized_margin",
+          "flags",
+          "boundaries",
+          "provisional",
+          "policy_version",
+          "checks_version"
+        ],
+        "title": "FcfBaseRead",
+        "type": "object"
+      },
+      "FcfBoundaryRead": {
+        "description": "Whether two consecutive fiscal years in a base are comparable.",
+        "properties": {
+          "earlier": {
+            "title": "Earlier",
+            "type": "string"
+          },
+          "later": {
+            "title": "Later",
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/Comparability"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "revenue_change": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Change"
+          },
+          "total_assets_change": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Assets Change"
+          }
+        },
+        "required": [
+          "earlier",
+          "later",
+          "period_end",
+          "revenue_change",
+          "total_assets_change",
+          "outcome",
+          "reason"
+        ],
+        "title": "FcfBoundaryRead",
+        "type": "object"
+      },
+      "FcfFlagRead": {
+        "description": "A deterministic check on the cash flow of a year, or of two consecutive years.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/finura__valuation__fcf__Severity"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "severity",
+          "subject",
+          "period_end",
+          "message"
+        ],
+        "title": "FcfFlagRead",
+        "type": "object"
+      },
       "FetchOutcome": {
         "enum": [
           "registered",
@@ -4154,7 +4532,7 @@
             "type": "string"
           },
           "severity": {
-            "$ref": "#/components/schemas/Severity"
+            "$ref": "#/components/schemas/finura__validation__issues__Severity"
           }
         },
         "required": [
@@ -4732,6 +5110,16 @@
         "additionalProperties": false,
         "description": "A stored run's assumptions, with what in them came from the market defaults.",
         "properties": {
+          "dcf_base": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DcfBasePolicyRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "defaults_version": {
             "anyOf": [
               {
@@ -4812,6 +5200,16 @@
       },
       "ModelValueRead": {
         "properties": {
+          "base_method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BaseMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "breakdown": {
             "anyOf": [
               {
@@ -4833,6 +5231,16 @@
             ],
             "title": "Difference To Price"
           },
+          "fcf_base": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FcfBaseRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "formula": {
             "title": "Formula",
             "type": "string"
@@ -4847,6 +5255,17 @@
           },
           "model": {
             "$ref": "#/components/schemas/Model"
+          },
+          "model_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Fingerprint"
           },
           "name": {
             "title": "Name",
@@ -4885,6 +5304,11 @@
                 "type": "null"
               }
             ]
+          },
+          "primary": {
+            "default": true,
+            "title": "Primary",
+            "type": "boolean"
           },
           "provisional": {
             "title": "Provisional",
@@ -6011,6 +6435,16 @@
       },
       "SensitivityRead": {
         "properties": {
+          "base_method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BaseMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "cost_of_equity": {
             "items": {
               "type": "string"
@@ -6055,14 +6489,6 @@
         "title": "SensitivityRead",
         "type": "object"
       },
-      "Severity": {
-        "enum": [
-          "error",
-          "warning"
-        ],
-        "title": "Severity",
-        "type": "string"
-      },
       "StaleReason": {
         "enum": [
           "model_version",
@@ -6070,7 +6496,9 @@
           "inputs_changed",
           "defaults_version",
           "payout_changed",
-          "payout_not_recorded"
+          "payout_not_recorded",
+          "dcf_bases_not_recorded",
+          "dcf_base_policy"
         ],
         "title": "StaleReason",
         "type": "string"
@@ -6926,6 +7354,22 @@
           "third_party"
         ],
         "title": "ValueBasis",
+        "type": "string"
+      },
+      "finura__validation__issues__Severity": {
+        "enum": [
+          "error",
+          "warning"
+        ],
+        "title": "Severity",
+        "type": "string"
+      },
+      "finura__valuation__fcf__Severity": {
+        "enum": [
+          "warning",
+          "blocking"
+        ],
+        "title": "Severity",
         "type": "string"
       }
     }

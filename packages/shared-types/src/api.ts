@@ -927,6 +927,11 @@ export interface components {
             /** Reasons */
             reasons: components["schemas"]["AutoApprovalFindingRead"][];
         };
+        /**
+         * BaseMethod
+         * @enum {string}
+         */
+        BaseMethod: "last_fiscal_year" | "trailing_twelve_months" | "three_year_average" | "five_year_average" | "normalized_fcf";
         /** BatchApply */
         BatchApply: {
             /** Confirm Item Count */
@@ -1221,9 +1226,11 @@ export interface components {
         };
         /** BriefModelValue */
         BriefModelValue: {
+            base_method?: components["schemas"]["BaseMethod"] | null;
             breakdown: components["schemas"]["ModelBreakdownRead"] | null;
             /** Difference To Price */
             difference_to_price: string | null;
+            fcf_base?: components["schemas"]["FcfBaseRead"] | null;
             /** Inputs */
             inputs: components["schemas"]["BriefModelInput"][];
             model: components["schemas"]["Model"];
@@ -1236,6 +1243,11 @@ export interface components {
             /** Period Start */
             period_start: string | null;
             period_type: components["schemas"]["PeriodType"] | null;
+            /**
+             * Primary
+             * @default true
+             */
+            primary: boolean;
             /** Provisional */
             provisional: boolean;
             /** Reason */
@@ -1774,6 +1786,22 @@ export interface components {
             query: string;
             status: components["schemas"]["ResolutionStatus"];
         };
+        /**
+         * Comparability
+         * @enum {string}
+         */
+        Comparability: "comparable" | "possible_structural_break" | "unknown";
+        /**
+         * DcfBasePolicyRead
+         * @description The free cash flow bases' policy and checks a run used, and its primary base.
+         */
+        DcfBasePolicyRead: {
+            /** Checks Version */
+            checks_version: string;
+            /** Policy Version */
+            policy_version: string;
+            primary: components["schemas"]["BaseMethod"];
+        };
         /** DividendAnalysisRead */
         DividendAnalysisRead: {
             /** Analysis Version */
@@ -2110,6 +2138,114 @@ export interface components {
             to_status: components["schemas"]["EvidenceStatus"];
         };
         /**
+         * FcfBasePeriodRead
+         * @description One period a free cash flow base adds up (its inputs' sources are in the result's).
+         */
+        FcfBasePeriodRead: {
+            /** Capital Expenditure */
+            capital_expenditure: string;
+            /** Free Cash Flow */
+            free_cash_flow: string;
+            /** Label */
+            label: string;
+            /** Operating Cash Flow */
+            operating_cash_flow: string;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /** Period Start */
+            period_start: string | null;
+            period_type: components["schemas"]["PeriodType"];
+            /** Revenue */
+            revenue: string | null;
+            /** Third Party Sources */
+            third_party_sources: string[];
+            /** Weight */
+            weight: string;
+        };
+        /**
+         * FcfBaseRead
+         * @description The free cash flow a discounted cash flow grows, worked out one way.
+         */
+        FcfBaseRead: {
+            /** Amount */
+            amount: string | null;
+            /** Boundaries */
+            boundaries: components["schemas"]["FcfBoundaryRead"][];
+            /** Checks Version */
+            checks_version: string;
+            /** Flags */
+            flags: components["schemas"]["FcfFlagRead"][];
+            /** Formula */
+            formula: string;
+            /** Label */
+            label: string;
+            method: components["schemas"]["BaseMethod"];
+            /** Name */
+            name: string;
+            /** Normalized Margin */
+            normalized_margin: string | null;
+            /** Periods */
+            periods: components["schemas"]["FcfBasePeriodRead"][];
+            /** Policy Version */
+            policy_version: string;
+            /** Primary */
+            primary: boolean;
+            /** Provisional */
+            provisional: boolean;
+            /** Reason */
+            reason: string | null;
+            /** Reason Code */
+            reason_code: string | null;
+            /** Selection */
+            selection: string;
+            status: components["schemas"]["MetricStatus"];
+            /** Trailing Revenue */
+            trailing_revenue: string | null;
+        };
+        /**
+         * FcfBoundaryRead
+         * @description Whether two consecutive fiscal years in a base are comparable.
+         */
+        FcfBoundaryRead: {
+            /** Earlier */
+            earlier: string;
+            /** Later */
+            later: string;
+            outcome: components["schemas"]["Comparability"];
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /** Reason */
+            reason: string;
+            /** Revenue Change */
+            revenue_change: string | null;
+            /** Total Assets Change */
+            total_assets_change: string | null;
+        };
+        /**
+         * FcfFlagRead
+         * @description A deterministic check on the cash flow of a year, or of two consecutive years.
+         */
+        FcfFlagRead: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            severity: components["schemas"]["finura__valuation__fcf__Severity"];
+            /** Subject */
+            subject: string;
+        };
+        /**
          * FetchOutcome
          * @enum {string}
          */
@@ -2245,7 +2381,7 @@ export interface components {
             code: string;
             /** Message */
             message: string;
-            severity: components["schemas"]["Severity"];
+            severity: components["schemas"]["finura__validation__issues__Severity"];
         };
         /** JobRead */
         JobRead: {
@@ -2426,6 +2562,7 @@ export interface components {
          * @description A stored run's assumptions, with what in them came from the market defaults.
          */
         ModelRunAssumptionsRead: {
+            dcf_base?: components["schemas"]["DcfBasePolicyRead"] | null;
             /** Defaults Version */
             defaults_version?: string | null;
             /** Forecast Years */
@@ -2444,9 +2581,11 @@ export interface components {
         };
         /** ModelValueRead */
         ModelValueRead: {
+            base_method?: components["schemas"]["BaseMethod"] | null;
             breakdown: components["schemas"]["ModelBreakdownRead"] | null;
             /** Difference To Price */
             difference_to_price: string | null;
+            fcf_base?: components["schemas"]["FcfBaseRead"] | null;
             /** Formula */
             formula: string;
             /** Inputs */
@@ -2454,6 +2593,8 @@ export interface components {
                 [key: string]: unknown;
             }[];
             model: components["schemas"]["Model"];
+            /** Model Fingerprint */
+            model_fingerprint?: string | null;
             /** Name */
             name: string;
             /** Period End */
@@ -2461,6 +2602,11 @@ export interface components {
             /** Period Start */
             period_start: string | null;
             period_type: components["schemas"]["PeriodType"] | null;
+            /**
+             * Primary
+             * @default true
+             */
+            primary: boolean;
             /** Provisional */
             provisional: boolean;
             /** Reason */
@@ -2854,6 +3000,7 @@ export interface components {
         };
         /** SensitivityRead */
         SensitivityRead: {
+            base_method?: components["schemas"]["BaseMethod"] | null;
             /** Cost Of Equity */
             cost_of_equity: string[];
             model: components["schemas"]["Model"];
@@ -2863,15 +3010,10 @@ export interface components {
             values: (string | null)[][];
         };
         /**
-         * Severity
-         * @enum {string}
-         */
-        Severity: "error" | "warning";
-        /**
          * StaleReason
          * @enum {string}
          */
-        StaleReason: "model_version" | "no_price" | "inputs_changed" | "defaults_version" | "payout_changed" | "payout_not_recorded";
+        StaleReason: "model_version" | "no_price" | "inputs_changed" | "defaults_version" | "payout_changed" | "payout_not_recorded" | "dcf_bases_not_recorded" | "dcf_base_policy";
         /** StatementCellRead */
         StatementCellRead: {
             fact?: components["schemas"]["FinancialFactRead"] | null;
@@ -3170,6 +3312,16 @@ export interface components {
          * @enum {string}
          */
         ValueBasis: "verified" | "third_party";
+        /**
+         * Severity
+         * @enum {string}
+         */
+        finura__validation__issues__Severity: "error" | "warning";
+        /**
+         * Severity
+         * @enum {string}
+         */
+        finura__valuation__fcf__Severity: "warning" | "blocking";
     };
     responses: never;
     parameters: never;

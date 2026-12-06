@@ -47,6 +47,7 @@ from finura.dividends.schemas import DividendAnalysisRead
 from finura.financials.enums import FactUnit
 from finura.financials.fiscal import Frequency
 from finura.financials.statements import TEMPLATES, Emphasis, StatementKind
+from finura.valuation.fcf import BaseMethod, Severity
 from finura.valuation.intrinsic import MODEL_NAMES, Model, Scenario
 from finura.valuation.schemas import (
     EnteredPayoutRead,
@@ -222,6 +223,8 @@ class _Index:
         scenario: Scenario | None = None,
         direction: Direction | None = None,
         sensitivity: bool = False,
+        dcf_base: BaseMethod | None = None,
+        alternative: bool = False,
     ) -> str:
         """Index ``written`` and return it, for the sheet's text."""
         number = _WRITTEN_NUMBER.search(written)
@@ -243,6 +246,8 @@ class _Index:
                 scenario=scenario,
                 direction=direction,
                 sensitivity=sensitivity,
+                dcf_base=dcf_base,
+                alternative=alternative,
             )
         )
         return written
@@ -510,6 +515,8 @@ def _model_value(index: _Index, item: BriefModelValue, *, show_base: bool) -> st
             model=item.model,
             scenario=item.scenario,
             direction=direction,
+            dcf_base=item.base_method,
+            alternative=not item.primary,
         )
 
     value = figure(
@@ -653,6 +660,8 @@ def _model(
     own = [s.message for s in stale if s.models == [model]]
     out_of_date = f" (out of date: {'; '.join(own)})" if own else ""
     lines = [f"{MODEL_NAMES[model]}{out_of_date}. {MODEL_METHODS[model]}"]
+    if model is Model.DCF and (chosen := items[0].fcf_base) is not None:
+        lines.append(f"- Base: {chosen.name.lower()}, {chosen.label}. {chosen.selection}.")
     computed = [item for item in items if item.value_per_share is not None]
     if computed:
         first = computed[0]
@@ -665,6 +674,7 @@ def _model(
                 {"dcf", "free_cash_flow"},
                 period=first.period_label,
                 model=model,
+                dcf_base=first.base_method,
             )
             mark = f" {PROVISIONAL}" if first.provisional else ""
             lines.append(f"- Base: free cash flow {first.period_label}: {base}{mark}")
@@ -685,6 +695,86 @@ def _model(
     lines += [f"- {_model_value(index, item, show_base=not shared_dividend)}" for item in items]
     if computed and table is not None and (sensitivity := _sensitivity(index, table, assumptions)):
         lines.append(sensitivity)
+    return lines
+
+
+def _cash_flow_checks(items: list[BriefModelValue]) -> list[str]:
+    """The checks on the free cash flow bases' years, once each (every base shares them)."""
+    bases = [item.fcf_base for item in items if item.fcf_base is not None]
+    if not bases:
+        return []
+    flags = dict.fromkeys(
+        (f.severity, plain_reason(f.message)) for base in bases for f in base.flags
+    )
+    if not flags:
+        return [
+            f"- Free cash flow checks ({bases[0].checks_version}): no unusual year or possible "
+            "structural break in the years checked."
+        ]
+    lines = [
+        f"- Free cash flow checks (Finura's fixed rules, {bases[0].checks_version}; flags to "
+        "read with the bases, not corrections):"
+    ]
+    lines += [
+        f"  - {'[no average spans this] ' if severity is Severity.BLOCKING else ''}{message}"
+        for severity, message in flags
+    ]
+    return lines
+
+
+def _alternative_bases(index: _Index, items: list[BriefModelValue]) -> list[str]:
+    """The discounted cash flow on its other free cash flow bases: for comparison only."""
+    alternatives = [item for item in items if not item.primary and item.fcf_base is not None]
+    if not alternatives:
+        return []
+    policy = alternatives[0].fcf_base.policy_version if alternatives[0].fcf_base else ""
+    lines = [
+        "- Other free cash flow bases, for comparison only (not the discounted cash flow's "
+        f"value; Finura's policy {policy} keeps the base above). Present them as alternatives, "
+        "all of them, never one alone as the value:"
+    ]
+    for method in dict.fromkeys(item.base_method for item in alternatives):
+        cases = [item for item in alternatives if item.base_method is method]
+        base = cases[0].fcf_base
+        if base is None or method is None:
+            continue
+        parts: list[str] = []
+        if base.amount is not None:
+            amount = index.figure(
+                _money(base.amount, FactUnit.MONETARY),
+                SheetUnit.PKR_MILLIONS,
+                f"{base.name} free cash flow",
+                {"dcf", "free_cash_flow"},
+                period=base.label,
+                model=Model.DCF,
+                dcf_base=method,
+                alternative=True,
+            )
+            parts.append(f"free cash flow {amount}")
+        valued = [item for item in cases if item.value_per_share is not None]
+        if valued:
+            values = ", ".join(
+                f"{item.scenario.value} "
+                + index.figure(
+                    _pkr(item.value_per_share),
+                    SheetUnit.PKR,
+                    f"Discounted cash flow value per share on the {base.name.lower()} base",
+                    {"intrinsic", "dcf"},
+                    period=base.label,
+                    model=Model.DCF,
+                    scenario=item.scenario,
+                    dcf_base=method,
+                    alternative=True,
+                )
+                for item in valued
+                if item.value_per_share is not None
+            )
+            parts.append(f"{values} per share")
+        else:
+            why = cases[0].reason or base.reason
+            parts.append(f"not available ({plain_reason(why) if why else 'blocked'})")
+        mark = f" {PROVISIONAL}" if base.provisional and valued else ""
+        lines.append(f"  - {base.name}, {base.label}: {'; '.join(parts)}{mark}")
     return lines
 
 
@@ -717,18 +807,20 @@ def _models(index: _Index, brief: CompanyBriefRead) -> list[str]:
             "Note stored with the run (free text; the assumptions above are the ones used): "
             f"{models.note}"
         )
-    tables = {table.model: table for table in models.sensitivities}
     for model in Model:
-        items = [item for item in models.items if item.model is model]
-        if items:
-            lines += _model(
-                index,
-                model,
-                items,
-                tables.get(model),
-                models.assumptions,
-                stale=models.stale_reasons,
-            )
+        rows = [item for item in models.items if item.model is model]
+        items = [item for item in rows if item.primary]
+        if not items:
+            continue
+        chosen = items[0].base_method
+        table = next(
+            (t for t in models.sensitivities if t.model is model and t.base_method == chosen),
+            None,
+        )
+        lines += _model(index, model, items, table, models.assumptions, stale=models.stale_reasons)
+        if model is Model.DCF:
+            lines += _cash_flow_checks(rows)
+            lines += _alternative_bases(index, rows)
     return lines
 
 
