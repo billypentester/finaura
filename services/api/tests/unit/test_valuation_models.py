@@ -1,7 +1,11 @@
 """Discounted cash flow and dividend discount models on in-memory inputs (synthetic values)."""
 
+import json
+import uuid
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
+from typing import Any
 
 import pytest
 
@@ -11,12 +15,17 @@ from finura.valuation.intrinsic import (
     Assumptions,
     Model,
     ModelResult,
+    PayoutDividend,
+    PayoutMethod,
+    PayoutProvenance,
+    PayoutYear,
     Scenario,
     ScenarioAssumptions,
     model_fingerprint,
     present_values,
     value_models,
 )
+from finura.valuation.schemas import ModelRunAssumptionsRead
 from tests.unit.test_calculations import fact, vendor
 from tests.unit.test_valuation import FY2025, JUN_2026, PRICE
 
@@ -230,3 +239,180 @@ def test_fingerprint_changes_with_the_assumptions() -> None:
     other = Assumptions(forecast_years=3, scenarios={Scenario.BASE: BASE})
     assert model_fingerprint(facts, price=PRICE, face_value=Decimal(10), assumptions=same) == first
     assert model_fingerprint(facts, price=PRICE, face_value=Decimal(10), assumptions=other) != first
+
+
+def payout_year(
+    year: int, dividends: tuple[PayoutDividend, ...], *, eps_sources: tuple[str, ...] = ()
+) -> PayoutYear:
+    return PayoutYear(
+        fiscal_year=f"FY{year}",
+        period_end=date(year, 12, 31),
+        payout_ratio=Decimal("0.6"),
+        dividend_per_share=sum((d.dividend_per_share for d in dividends), Decimal(0)),
+        adjustment_factor=Decimal(1),
+        dividends=dividends,
+        distribution_observation_ids=(uuid.UUID(int=year),),
+        eps=Decimal(50),
+        eps_fact_ids=() if eps_sources else (uuid.UUID(int=year + 1),),
+        eps_observation_ids=(uuid.UUID(int=year + 2),) if eps_sources else (),
+        eps_third_party_sources=eps_sources,
+    )
+
+
+FINAL_2025 = PayoutDividend(uuid.UUID(int=1), date(2026, 3, 20), Decimal(30))
+PAYOUT = PayoutProvenance(
+    method=PayoutMethod.AVERAGE_OF_MATCHED_YEARS,
+    defaults_version="market-test",
+    payout_ratio=Decimal("0.6"),
+    capped=False,
+    dividend_source="market_db",
+    distribution_source="distributions",
+    years=(payout_year(2025, (FINAL_2025,)),),
+    scenarios=(Scenario.BASE,),
+)
+WORKED_OUT = replace(ASSUMPTIONS, defaults_version="market-test", payout_provenance=PAYOUT)
+
+
+def fingerprint(assumptions: Assumptions, *facts: object) -> str:
+    return model_fingerprint(
+        FactSet(list(facts or INPUTS)),  # type: ignore[arg-type]
+        price=PRICE,
+        face_value=Decimal(10),
+        assumptions=assumptions,
+    )
+
+
+def test_a_payout_from_third_party_dividends_makes_only_the_ddm_provisional() -> None:
+    found = run(*INPUTS, assumptions=WORKED_OUT)  # every input a verified fact
+    assert found[(Model.DDM, Scenario.BASE)].provisional
+    assert not found[(Model.DCF, Scenario.BASE)].provisional
+    # The same payout ratio entered by the owner is not provisional.
+    assert not run(*INPUTS)[(Model.DDM, Scenario.BASE)].provisional
+    # Values are unchanged: the provenance only says where the ratio came from.
+    assert (
+        found[(Model.DDM, Scenario.BASE)].value_per_share
+        == run(*INPUTS)[(Model.DDM, Scenario.BASE)].value_per_share
+    )
+
+
+def test_only_the_cases_using_the_worked_out_payout_are_provisional() -> None:
+    bull = replace(BASE, payout_ratio=Decimal("0.8"))
+    found = run(
+        *INPUTS,
+        assumptions=replace(WORKED_OUT, scenarios={Scenario.BASE: BASE, Scenario.BULL: bull}),
+    )
+    assert found[(Model.DDM, Scenario.BASE)].provisional
+    assert not found[(Model.DDM, Scenario.BULL)].provisional
+
+
+def test_a_blocked_ddm_is_never_provisional() -> None:
+    found = run(*INPUTS[:3], assumptions=WORKED_OUT)  # no EPS
+    assert found[(Model.DDM, Scenario.BASE)].status is MetricStatus.BLOCKED
+    assert not found[(Model.DDM, Scenario.BASE)].provisional
+
+
+def test_the_owners_assumptions_keep_their_fingerprint() -> None:
+    """Runs made before provenance was recorded keep matching their stored fingerprint."""
+    assert ASSUMPTIONS.canonical() == (
+        '{"forecast_years": 2, "scenarios": {"base": {"cost_of_equity": "0.1", '
+        '"growth_rate": "0.05", "payout_ratio": "0.6", "terminal_growth_rate": "0.02"}}}'
+    )
+
+
+def test_identical_inputs_give_identical_fingerprints() -> None:
+    copy = replace(
+        WORKED_OUT,
+        payout_provenance=replace(PAYOUT, years=(payout_year(2025, (FINAL_2025,)),)),
+    )
+    assert fingerprint(copy) == fingerprint(WORKED_OUT)
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        pytest.param(
+            replace(
+                PAYOUT,
+                years=(payout_year(2025, (replace(FINAL_2025, dividend_per_share=Decimal(31)),)),),
+            ),
+            id="dividend amount",
+        ),
+        pytest.param(
+            replace(
+                PAYOUT,
+                years=(payout_year(2025, (replace(FINAL_2025, event_id=uuid.UUID(int=2)),)),),
+            ),
+            id="dividend record",
+        ),
+        pytest.param(
+            replace(
+                PAYOUT,
+                years=(
+                    payout_year(
+                        2025,
+                        (
+                            FINAL_2025,
+                            PayoutDividend(uuid.UUID(int=3), date(2025, 8, 1), Decimal(5)),
+                        ),
+                    ),
+                ),
+            ),
+            id="dividend added",
+        ),
+        pytest.param(replace(PAYOUT, payout_ratio=Decimal("0.61")), id="payout ratio"),
+        pytest.param(replace(PAYOUT, capped=True), id="payout capped"),
+        pytest.param(replace(PAYOUT, defaults_version="market-next"), id="payout rule version"),
+        pytest.param(
+            replace(PAYOUT, years=(payout_year(2024, (FINAL_2025,)),)), id="financial year"
+        ),
+        pytest.param(
+            replace(PAYOUT, years=(payout_year(2025, (FINAL_2025,), eps_sources=("vendor",)),)),
+            id="eps source",
+        ),
+    ],
+)
+def test_a_payout_change_changes_the_fingerprint(changed: PayoutProvenance) -> None:
+    assert fingerprint(replace(WORKED_OUT, payout_provenance=changed)) != fingerprint(WORKED_OUT)
+
+
+def test_payout_method_and_defaults_version_change_the_fingerprint() -> None:
+    first = fingerprint(WORKED_OUT)
+    assert fingerprint(replace(WORKED_OUT, defaults_version="market-next")) != first
+    assert fingerprint(replace(WORKED_OUT, defaults_version=None)) != first
+    assert fingerprint(replace(WORKED_OUT, payout_provenance=None)) != first  # entered
+    assert fingerprint(replace(WORKED_OUT, payout_provenance=None, defaults_version=None)) == (
+        fingerprint(ASSUMPTIONS)
+    )
+
+
+def test_a_financial_period_change_changes_the_fingerprint() -> None:
+    moved = fact("eps_basic", "50", (PeriodType.ANNUAL, date(2024, 1, 1), date(2024, 12, 31)))
+    assert fingerprint(WORKED_OUT, *INPUTS[:3], moved) != fingerprint(WORKED_OUT)
+
+
+def _reordered(value: Any) -> Any:
+    """The same JSON with every object's keys in reverse order."""
+    if isinstance(value, dict):
+        return {key: _reordered(value[key]) for key in reversed(list(value))}
+    if isinstance(value, list):
+        return [_reordered(item) for item in value]
+    return value
+
+
+def test_stored_assumptions_give_the_same_fingerprint_whatever_their_key_order() -> None:
+    stored = ModelRunAssumptionsRead.from_domain(WORKED_OUT).model_dump(mode="json")
+    reordered = _reordered(json.loads(json.dumps(stored)))
+    assert list(reordered) == list(reversed(list(stored)))
+
+    read_back = ModelRunAssumptionsRead.model_validate(stored).to_assumptions()
+    read_reordered = ModelRunAssumptionsRead.model_validate(reordered).to_assumptions()
+    assert fingerprint(read_back) == fingerprint(read_reordered) == fingerprint(WORKED_OUT)
+
+
+def test_record_order_within_a_payout_does_not_matter() -> None:
+    other = PayoutDividend(uuid.UUID(int=3), date(2025, 8, 1), Decimal(5))
+    one = replace(PAYOUT, years=(payout_year(2025, (FINAL_2025, other)),))
+    two = replace(PAYOUT, years=(payout_year(2025, (other, FINAL_2025)),))
+    assert fingerprint(replace(WORKED_OUT, payout_provenance=one)) == fingerprint(
+        replace(WORKED_OUT, payout_provenance=two)
+    )

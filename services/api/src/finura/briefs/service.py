@@ -11,6 +11,8 @@ source it came from.
 
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -22,6 +24,7 @@ from finura.briefs.schemas import (
     BriefLine,
     BriefMetric,
     BriefMetrics,
+    BriefModelInput,
     BriefModelValue,
     BriefPeer,
     BriefPrice,
@@ -48,24 +51,32 @@ from finura.dividends.analysis import Attribution
 from finura.dividends.schemas import DividendAnalysisRead, DividendRead
 from finura.evidence.enums import EvidenceStatus
 from finura.evidence.models import SourceDocument
-from finura.financials.enums import PeriodType, StatementScope
+from finura.financials.enums import FactUnit, PeriodType, StatementScope
 from finura.financials.fiscal import Frequency, fiscal_label
 from finura.financials.models import FinancialFact
 from finura.financials.schemas import ColumnRead
 from finura.financials.statements import DEFAULT_PERIODS, Cell, StatementKind, build_statement
 from finura.ingestion.models import CandidateFact, CandidateStatus
 from finura.market.service import latest_final_price
+from finura.normalization.taxonomy import CONCEPTS_BY_KEY
 from finura.sources.models import Source
 from finura.valuation.engine import ValuationResult
 from finura.valuation.history import YearEndValuation
-from finura.valuation.schemas import ModelAssumptions, ModelValueRead, ValuationValueRead
+from finura.valuation.intrinsic import MODEL_NAMES
+from finura.valuation.schemas import (
+    ModelRunAssumptionsRead,
+    ModelStalenessRead,
+    ModelValueRead,
+    SensitivityRead,
+    ValuationValueRead,
+)
 from finura.valuation.service import (
     valuation_model_status,
     valuation_status,
     year_end_valuations,
 )
 
-BRIEF_VERSION = "brief-0.4.0"
+BRIEF_VERSION = "brief-0.6.0"
 DIVIDEND_EVENTS = 8
 DISCLAIMER = (
     "Research data, not investment advice. Finura does not issue buy, hold or sell recommendations."
@@ -78,6 +89,8 @@ _PERIOD_PREFERENCE = {
     PeriodType.YEAR_TO_DATE: 2,
     PeriodType.ANNUAL: 3,
 }
+# Model inputs the engine derives rather than reads from a statement line.
+_DERIVED_UNITS = {"eps_trailing_twelve_months": FactUnit.MONETARY_PER_SHARE}
 
 
 @dataclass(frozen=True)
@@ -275,11 +288,29 @@ def _valuation(session: Session, company: Company, scope: StatementScope) -> Bri
         price_date=run.price_date,
         price=run.price,
         latest_is_current=status.latest_is_current,
-        items=[_valuation_item(r) for r in results],
+        items=[_valuation_item(r, company.fiscal_year_end_month) for r in results],
     )
 
 
-def _valuation_item(result: ValuationValueRead | ValuationResult) -> BriefValuationItem:
+def _period_label(
+    period_type: PeriodType, start: date | None, end: date, year_end_month: int
+) -> str:
+    """A valuation input's period: a balance-sheet date, twelve months to a date that does
+    not end a fiscal year (trailing figures), or the fiscal year or quarter."""
+    if period_type is PeriodType.INSTANT:
+        return f"at {end.isoformat()}"
+    if period_type is PeriodType.ANNUAL and end.month != year_end_month:
+        return f"12 months to {end.isoformat()}"
+    return fiscal_label(period_type, start, end, year_end_month)
+
+
+def _valuation_item(
+    result: ValuationValueRead | ValuationResult, year_end_month: int
+) -> BriefValuationItem:
+    if isinstance(result, ValuationResult):
+        period_type, start, end = result.period or (None, None, None)
+    else:
+        period_type, start, end = result.period_type, result.period_start, result.period_end
     return BriefValuationItem(
         key=result.key,
         name=result.name,
@@ -288,6 +319,14 @@ def _valuation_item(result: ValuationValueRead | ValuationResult) -> BriefValuat
         value=result.value,
         reason=result.reason,
         provisional=result.provisional,
+        period_type=period_type,
+        period_start=start,
+        period_end=end,
+        period_label=(
+            _period_label(period_type, start, end, year_end_month)
+            if period_type is not None and end is not None
+            else None
+        ),
     )
 
 
@@ -300,7 +339,9 @@ def _valuation_history(
             period_end=found.year.end,
             price_date=found.price.trade_date,
             price=found.price.price,
-            items=[_valuation_item(result) for result in found.results],
+            items=[
+                _valuation_item(result, company.fiscal_year_end_month) for result in found.results
+            ],
         )
 
     return [year(found) for found in year_end_valuations(session, company, scope)]
@@ -333,13 +374,15 @@ def _valuation_models(
     run = status.latest_run
     if run is None:
         return None
+    year_end = company.fiscal_year_end_month
     return BriefValuationModels(
         run_id=run.id,
         model_version=run.model_version,
         price_date=run.price_date,
         price=run.price,
         latest_is_current=status.latest_is_current,
-        assumptions=ModelAssumptions.model_validate(run.assumptions),
+        stale_reasons=[ModelStalenessRead.model_validate(s) for s in status.stale_reasons],
+        assumptions=ModelRunAssumptionsRead.model_validate(run.assumptions),
         note=run.note,
         items=[
             BriefModelValue(
@@ -351,9 +394,40 @@ def _valuation_models(
                 difference_to_price=r.difference_to_price,
                 reason=r.reason,
                 provisional=r.provisional,
+                period_type=r.period_type,
+                period_start=r.period_start,
+                period_end=r.period_end,
+                period_label=(
+                    _period_label(r.period_type, r.period_start, r.period_end, year_end)
+                    if r.period_type is not None and r.period_end is not None
+                    else None
+                ),
+                breakdown=r.breakdown,
+                inputs=[_model_input(i, year_end) for i in r.inputs],
             )
             for r in (ModelValueRead.model_validate(v) for v in run.results)
         ],
+        sensitivities=[SensitivityRead.model_validate(s) for s in run.sensitivities],
+    )
+
+
+def _model_input(stored: dict[str, Any], year_end_month: int) -> BriefModelInput:
+    """One stored model input (``calculations.service.input_json``), typed and labelled."""
+    concept = str(stored["concept"])
+    found = CONCEPTS_BY_KEY.get(concept)
+    period_type = PeriodType(stored["period_type"])
+    start = date.fromisoformat(stored["period_start"]) if stored["period_start"] else None
+    end = date.fromisoformat(stored["period_end"])
+    return BriefModelInput(
+        concept=concept,
+        unit=found.unit if found else _DERIVED_UNITS.get(concept, FactUnit.MONETARY),
+        value=Decimal(stored["value"]),
+        period_type=period_type,
+        period_start=start,
+        period_end=end,
+        period_label=_period_label(period_type, start, end, year_end_month),
+        derived_from=stored["derived_from"],
+        third_party_sources=list(stored["third_party_sources"]),
     )
 
 
@@ -478,22 +552,25 @@ def _run_caveats(
 def _analysis_caveats(
     models: BriefValuationModels | None, dividend_analysis: DividendAnalysisRead | None
 ) -> list[BriefCaveat]:
-    """What the owner-assumption models and the dividend analysis lack."""
+    """What the intrinsic-value models and the dividend analysis lack."""
     caveats: list[BriefCaveat] = []
     if models is None:
         caveats.append(
             _caveat(
                 CaveatCode.NO_VALUATION_MODEL_RUN,
-                "No discounted cash flow or dividend discount run with the owner's "
-                "assumptions in this scope.",
+                "No discounted cash flow or dividend discount run in this scope.",
             )
         )
     elif not models.latest_is_current:
+        reasons = "; ".join(
+            f"{' and '.join(MODEL_NAMES[m].lower() for m in s.models)}: {s.message}"
+            for s in models.stale_reasons
+        )
         caveats.append(
             _caveat(
                 CaveatCode.VALUATION_MODEL_RUN_OUT_OF_DATE,
-                "The price or inputs changed after the latest discounted cash flow and "
-                "dividend discount run.",
+                f"The latest discounted cash flow and dividend discount run is out of date "
+                f"({reasons}).",
             )
         )
     unmatched = [

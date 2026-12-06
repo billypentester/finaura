@@ -184,6 +184,14 @@ describe("AnalystChat", () => {
       model: "ollama/qwen3:4b",
       truncated: false,
       unsupported_figures: ["17.64"],
+      figure_checks: [
+        {
+          figure: "17.64%",
+          issue: "unsupported",
+          message: "17.64% is not in Finura's data for FFC.",
+          expected: [],
+        },
+      ],
       brief_version: "brief-0.2.0",
       brief_generated_at: "2026-11-29T10:00:00Z",
       facts: "Revenue: FY2025 483,807.6 [3p]",
@@ -215,6 +223,52 @@ describe("AnalystChat", () => {
     await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(2));
     const bodies = calls.filter((c) => c.method === "POST").map((c) => JSON.parse(String(c.init?.body)));
     expect(bodies).toEqual([{ question: "What is ffc's outlook?" }, { question: "And what are the risks?" }]);
+  });
+
+  it("lists figures attached to the wrong line, and figures copied from the question", async () => {
+    const answer: ChatAnswer = {
+      symbol: "FFC",
+      statement_scope: "consolidated",
+      question: "Is 420 fair for FFC?",
+      answer: "Price to book is 9.69x; a fair value of 420 is not in the facts.",
+      model: "gemini/gemini-3.1-flash-lite",
+      truncated: false,
+      unsupported_figures: [],
+      figure_checks: [
+        {
+          figure: "9.69x",
+          issue: "wrong_metric",
+          message:
+            "9.69x is not the price to book. In the facts it is FFC, P/E (trailing twelve months), 12 months to 2026-03-31: 9.69x.",
+          expected: ["FFC, P/E (trailing twelve months), 12 months to 2026-03-31: 9.69x"],
+        },
+        {
+          figure: "420",
+          issue: "from_question",
+          message: "420 comes from the question, not from Finura's data; it was not checked.",
+          expected: [],
+        },
+      ],
+      brief_version: "brief-0.5.0",
+      brief_generated_at: "2026-12-05T10:00:00Z",
+      facts: "- P/E (trailing twelve months), 12 months to 2026-03-31: 9.69x",
+      disclaimer: "Research data, not investment advice.",
+    };
+    const calls = routeFetch({
+      "GET /companies": () => ({ items: [FFC], total: 1, limit: 100, offset: 0 }),
+      "GET /companies/resolve": resolved,
+      "POST /companies/FFC/chat": () => ndjson([{ type: "done", answer }]),
+    });
+    window.HTMLElement.prototype.scrollIntoView = vi.fn();
+
+    renderWithQueryClient(<AnalystChat />);
+    await waitFor(() => expect(calls.some((c) => c.url.pathname.endsWith("/companies"))).toBe(true));
+    ask("Is 420 fair for FFC?");
+
+    expect(await screen.findByText("Figures that may be attached to the wrong line")).toBeDefined();
+    expect(screen.getByText(/9\.69x is not the price to book/)).toBeDefined();
+    expect(screen.getByText(/From your question, not checked against Finura's data: 420\./)).toBeDefined();
+    expect(screen.queryByText("Figures Finura could not check")).toBeNull();
   });
 
   it("shows what the analyst wrote before it failed, and why", async () => {

@@ -264,21 +264,30 @@ Values that use a third-party figure are shown in italics and marked †.
 *"Is OGDC undervalued?"* or *"Intrinsic value of FFC?"*.
 
 1. Finura reads the company brief (scope defaults to the one whose verified
-   facts reach the latest period) and turns it into a fact sheet of about 2,000
-   tokens (about 3,000 for the whole request). The sheet holds price, valuation and intrinsic values, past and peer
-   multiples, metrics, key statement lines, dividends and caveats, with each
-   figure labelled verified, `[3p]` (third-party) or `[prov]` (provisional).
-2. The model gets a system prompt that limits it to those figures. It must keep
-   reported, calculated and interpreted figures apart, name the data it lacks,
-   avoid buy, hold or sell wording, and end with a confidence line.
+   facts reach the latest period) and turns it into a fact sheet of about 3,000
+   tokens. The sheet holds price, valuation multiples with the period of each,
+   the intrinsic-value run (the assumptions of every case, each model's inputs,
+   base, present values, terminal-value share and sensitivity), past and peer
+   multiples (peers' statement scope named), metrics, key statement lines,
+   dividends and caveats, with each figure labelled verified, `[3p]`
+   (third-party) or `[prov]` (provisional).
+2. The model gets a system prompt that limits it to those figures, periods,
+   methods and limitations. It must keep reported, calculated and interpreted
+   figures apart, never average models or present a sensitivity as a value,
+   name the data it lacks, avoid buy, hold or sell wording, and end with a
+   confidence line.
 3. The answer is streamed as NDJSON (`thinking`, `answer`, then `done` or
-   `error`). Finura then lists every number in the answer that the sheet (or
-   the question) does not support. The reply shows those figures, the model
-   used and the full fact sheet.
+   `error`). Finura then checks every figure in it against an index of the
+   sheet's figures (what each measures, its unit, period, company, model, case
+   and side of the price). The reply lists figures not in the facts, figures
+   attached to another line (another metric, period, company, model, case, or
+   the wrong side of the price) and figures copied from the question, with the
+   model used and the full fact sheet.
 
-The checker confirms that a number exists in the sheet, not that it is
-attached to the right line. Read answers alongside the fact sheet shown under
-them. Each question stands alone: follow-ups do not see earlier answers yet.
+The check reads the wording around each figure. It reports a mismatch only
+where it recognises the words, so a clean check is not proof the answer is
+right. Read answers alongside the fact sheet shown under them. Each question
+stands alone: follow-ups do not see earlier answers yet.
 
 | Provider | Speed on the development machine | Notes |
 |---|---|---|

@@ -15,7 +15,12 @@ from finura.financials.fiscal import Frequency
 from finura.financials.schemas import ColumnRead
 from finura.financials.statements import Emphasis, StatementKind
 from finura.valuation.intrinsic import Model, Scenario
-from finura.valuation.schemas import ModelAssumptions
+from finura.valuation.schemas import (
+    ModelBreakdownRead,
+    ModelRunAssumptionsRead,
+    ModelStalenessRead,
+    SensitivityRead,
+)
 
 
 class ScopeBasis(StrEnum):
@@ -119,6 +124,12 @@ class BriefValuationItem(BaseModel):
     value: Decimal | None
     reason: str | None
     provisional: bool
+    period_type: PeriodType | None
+    period_start: date | None
+    period_end: date | None
+    """The period of the financial inputs (the price date is the run's)."""
+    period_label: str | None
+    """That period as analysts name it: "FY2025", "12 months to 2026-03-31", "at 2026-03-31"."""
 
 
 class BriefValuation(BaseModel):
@@ -150,6 +161,21 @@ class BriefPeer(BaseModel):
     """Its latest stored valuation run; null when it has none."""
 
 
+class BriefModelInput(BaseModel):
+    """A figure a model's base is built from, as the run stored it."""
+
+    concept: str
+    unit: FactUnit
+    value: Decimal
+    period_type: PeriodType
+    period_start: date | None
+    period_end: date
+    period_label: str
+    derived_from: str | None
+    third_party_sources: list[str]
+    """Empty for a verified fact."""
+
+
 class BriefModelValue(BaseModel):
     model: Model
     scenario: Scenario
@@ -160,6 +186,14 @@ class BriefModelValue(BaseModel):
     """Value per share over the run's price, minus 1: 0.32 is 32% above the price."""
     reason: str | None
     provisional: bool
+    period_type: PeriodType | None
+    period_start: date | None
+    period_end: date | None
+    """The period of the free cash flow or EPS the model grows."""
+    period_label: str | None
+    breakdown: ModelBreakdownRead | None
+    """The base and the present values of the forecast years and of the terminal value."""
+    inputs: list[BriefModelInput]
 
 
 class BriefValuationModels(BaseModel):
@@ -168,10 +202,15 @@ class BriefValuationModels(BaseModel):
     price_date: date
     price: Decimal
     latest_is_current: bool
-    assumptions: ModelAssumptions
-    """The owner's, entered for this run."""
+    stale_reasons: list[ModelStalenessRead]
+    """Why the run is out of date, per model (a payout change leaves the cash flow current)."""
+    assumptions: ModelRunAssumptionsRead
+    """The run's: the market defaults or the owner's own, with where the payout came from."""
     note: str | None
+    """Free text stored with the run; the assumptions are what the run used."""
     items: list[BriefModelValue]
+    sensitivities: list[SensitivityRead]
+    """The base case's value per share around its cost of equity and terminal growth."""
 
 
 class CaveatCode(StrEnum):

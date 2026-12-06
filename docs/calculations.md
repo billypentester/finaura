@@ -189,8 +189,8 @@ latest run.
 | Last year only | The base is the last fiscal year ending by the price date. If its figures are missing or disagree, the model blocks; an older year never stands in |
 | Sensitivity | For each computed model, the base case's value per share for costs of equity ±1 and ±2 points (rows) by terminal growth ±0.5 and ±1 point (columns). Cells where the cost of equity isn't positive, or isn't above terminal growth, are left empty |
 | Against the price | Each value also shows value per share / price − 1. Values only; no buy, hold or sell wording |
-| Provisional | Any third-party input makes the value provisional. On 2026-11-29 no company had a verified annual operating cash flow, so every discounted cash flow was provisional |
-| Reproducibility | A run stores the price, the assumptions as entered, the model version and a fingerprint of the price, inputs, face value and assumptions (0.18 and 0.180 are the same). The same fingerprint returns the stored run (HTTP 200) with its original note |
+| Provisional | Any third-party input makes the value provisional. On 2026-11-29 no company had a verified annual operating cash flow, so every discounted cash flow was provisional. Since 2026-12-06 a dividend discount case whose payout ratio was worked out from the company's dividends is provisional too: dividend records and distributions only come from third parties (see [payout provenance](#payout-provenance-and-out-of-date-model-runs-2026-12-06)) |
+| Reproducibility | A run stores the price, the assumptions as entered, the model version and a fingerprint of the price, inputs, face value and assumptions (0.18 and 0.180 are the same). When the run used them, the assumptions also carry the defaults version and the payout's records, and both are fingerprinted. The same fingerprint returns the stored run (HTTP 200) with its original note |
 
 A one-year base is sensitive to lumpy capital expenditure: MARI's FY2026 free
 cash flow is PKR 8.4bn (operating cash flow 104.9bn, capital expenditure
@@ -244,8 +244,9 @@ or with `finura.cli valuation-models --company X --scope Y --defaults`.
   (`MAX_PAYOUT`: a company cannot pay out more than it earns for ever), the
   same in every case. No defaults when no year has one (enter assumptions
   instead).
-- **Updating:** when rates move, change the constants and `DEFAULTS_VERSION`;
-  each stored run's note records the defaults it used.
+- **Updating:** when rates move, or the payout rule changes, change the
+  constants and `DEFAULTS_VERSION`. Runs made with the old version then show as
+  out of date (below) and keep what they used; running again stores a new run.
 - **First runs (2026-11-30):** stored for FFC, EFERT, OGDC, PPL and MARI where
   a payout exists (not FFC standalone, OGDC or PPL consolidated). Discounted
   cash flow computes only for OGDC standalone and MARI consolidated; elsewhere
@@ -254,10 +255,76 @@ or with `finura.cli valuation-models --company X --scope Y --defaults`.
   against 8% growth is stricter than the market's pricing, and PPL keeps 90%
   of its earnings, which a dividend model cannot value.
 
+## Payout provenance and out-of-date model runs (2026-12-06)
+
+From the valuation audit's P2. Nothing about how values are worked out
+changed: not the payout average, the formulas, the market defaults or any
+stored run.
+
+**What a run records.** With the assumptions (`assumptions` in
+`valuation_model_runs`, JSON, so no migration), a run made since 2026-12-06
+stores:
+
+- `defaults_version`: the market defaults its rates are, when the forecast
+  years and every case's cost of equity, growth and terminal growth equal
+  them; otherwise null (the owner's own rates).
+- `payout_provenance`: `{"method": "entered"}` when every case's payout is the
+  owner's own; otherwise `average_of_matched_years` with the payout ratio,
+  whether it was capped at 100%, the defaults version whose rule worked it out,
+  the dividend and distribution sources, the cases using it, and per fiscal
+  year its payout ratio, declared dividend, bonus adjustment, dividend records
+  (event id, ex-date, amount), distribution observations and EPS (value, fact
+  or observation ids, third-party sources). `third_party` and
+  `third_party_sources` say whether third-party figures are behind it.
+
+Finura works this out itself when a run is made (`defaults.attribute`): a case
+whose payout equals the company's current worked-out payout is recorded with
+its records, and whatever the request says is not taken on trust. So the web
+form, which posts numbers only, is recorded the same as the CLI's `--defaults`.
+`GET .../valuation-model-runs/defaults` returns the same `defaults_version` and
+`payout_provenance` alongside the assumptions. The analyst's fact sheet names
+the years averaged, the dividend sources and which years' EPS is verified.
+
+**Provisional.** Dividend records (the owner's market database) and the yearly
+totals they are matched to (scstrade) are third-party, and no company
+document's dividends are extracted. So every worked-out payout is third-party
+and every dividend discount case using one is provisional, whether its EPS is
+verified or not. A payout the owner enters is not.
+
+**Fingerprint.** Before and after, a model run's fingerprint hashes the model
+and valuation versions, every calculation input of the scope (with the
+calculation version), the price row, the face value and the assumptions'
+canonical JSON (sorted keys). Since 2026-12-06 that JSON also holds the
+defaults version and the payout provenance when the run used them; record
+order inside it is sorted, so neither key nor record order matters. The note,
+who ran it and when are left out. For the owner's own assumptions nothing is
+added, so their fingerprint is the one model-0.1.0 gave and stored runs still
+match it.
+
+**Out of date.** `GET .../valuation-model-runs/latest` keeps
+`latest_is_current` and adds `stale_reasons` (each with the models it affects)
+and the current `defaults_version`. A run is never rewritten; running again
+stores a new one.
+
+| Reason | Models | When |
+|---|---|---|
+| `model_version` | both | Made with another model version |
+| `no_price` | both | No final price is stored any more |
+| `inputs_changed` | both | The price, a calculation input or the face value changed (the fingerprint differs) |
+| `defaults_version` | both, or the dividend discount alone | Its rates are older defaults (both); or only its worked-out payout is (dividend discount) |
+| `payout_changed` | dividend discount | The dividends, distributions or EPS behind its worked-out payout changed, or no payout can be worked out any more |
+| `payout_not_recorded` | dividend discount | Made with the market defaults before payouts were recorded: its note names the defaults (`Market defaults market-…:`), which is how their version is read |
+
+A change to dividends alone leaves the discounted cash flow current. Runs made
+with the owner's own assumptions before 2026-12-06 are current as long as
+their inputs are. The 16 dev runs stored before then were all made with the
+defaults, so their dividend discount shows `payout_not_recorded` until run
+again.
+
 ## Valuation at past fiscal year ends and against peers (2026-11-30)
 
 Context for "is it cheap?", worked out on read and shown in the company brief
-(`valuation_history`, `peers`; since brief-0.3.0, now brief-0.4.0) and the AI
+(`valuation_history`, `peers`; since brief-0.3.0, now brief-0.6.0) and the AI
 analyst's fact sheet. Nothing is stored.
 
 - **History (`valuation/history.py`):** for each of the last five fiscal years

@@ -90,7 +90,16 @@ def test_the_answer_streams_from_the_fact_sheet_and_unchecked_figures_are_listed
     assert isinstance(answer, dict)
     assert answer["symbol"] == "SYNTH"
     assert answer["answer"] == "Revenue was strong; it grew 123.45% (worked out by the model)."
+    # The number alone, as the field has always listed it; the check gives the whole figure.
     assert answer["unsupported_figures"] == ["123.45"]
+    assert answer["figure_checks"] == [
+        {
+            "figure": "123.45%",
+            "issue": "unsupported",
+            "message": "123.45% is not in Finura's data for SYNTH.",
+            "expected": [],
+        }
+    ]
     assert answer["facts"] == system.split("Facts:\n", 1)[1]
     assert "not investment advice" in answer["disclaimer"]
 
@@ -120,6 +129,22 @@ def test_a_failed_answer_ends_the_stream_with_an_error(
     assert isinstance(error, dict)
     assert error["code"] == "llm_unavailable"
     assert message in error["message"]
+
+
+def test_figures_from_the_question_are_reported_apart(
+    client: TestClient, reviewed: Pipeline
+) -> None:
+    model = MockedModel(
+        Delta("A target of PKR 999.99 is not in Finura's data.", thinking=False),
+        Finished("mocked", truncated=False),
+    )
+    answer = _ask(client, model, "Is PKR 999.99 a fair target?")[-1]["answer"]
+
+    assert isinstance(answer, dict)
+    assert answer["unsupported_figures"] == []
+    assert [(c["figure"], c["issue"]) for c in answer["figure_checks"]] == [
+        ("999.99", "from_question")
+    ]
 
 
 def test_questions_and_companies_are_checked_before_streaming(

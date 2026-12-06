@@ -1,6 +1,6 @@
 "use client";
 
-import type { ChatAnswer, ChatEvent, ChatQuestion } from "@finura/shared-types";
+import type { ChatAnswer, ChatEvent, ChatQuestion, FigureCheck } from "@finura/shared-types";
 import { experimental_streamedQuery as streamedQuery, useQuery } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
 
@@ -82,7 +82,14 @@ function WhichCompany({ question, onAsk }: { question: string; onAsk: Ask }) {
   );
 }
 
+/** Figures the check found in Finura's data, but attached to another line than the answer says. */
+function isMisattributed(check: FigureCheck): boolean {
+  return check.issue !== "unsupported" && check.issue !== "from_question";
+}
+
 function AnswerView({ answer }: { answer: ChatAnswer }) {
+  const misattributed = answer.figure_checks.filter(isMisattributed);
+  const fromQuestion = answer.figure_checks.filter((check) => check.issue === "from_question");
   return (
     <div className="flex flex-col gap-3 text-sm">
       <p className="whitespace-pre-wrap">{answer.answer}</p>
@@ -100,6 +107,25 @@ function AnswerView({ answer }: { answer: ChatAnswer }) {
             </p>
           </AlertDescription>
         </Alert>
+      ) : null}
+      {misattributed.length ? (
+        <Alert>
+          <TriangleAlert />
+          <AlertTitle>Figures that may be attached to the wrong line</AlertTitle>
+          <AlertDescription>
+            <ul className="list-disc pl-5">
+              {misattributed.map((check) => (
+                <li key={`${check.figure}-${check.issue}`}>{check.message}</li>
+              ))}
+            </ul>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {fromQuestion.length ? (
+        <p className="text-muted-foreground">
+          From your question, not checked against Finura&apos;s data:{" "}
+          {fromQuestion.map((check) => check.figure).join(", ")}.
+        </p>
       ) : null}
       <p className="text-xs text-muted-foreground">
         Written by {answer.model} from {answer.symbol}&apos;s {answer.statement_scope} brief. [3p] marks third-party

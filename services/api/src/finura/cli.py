@@ -232,6 +232,7 @@ def _assumptions_file(path: str) -> ValuationModelRunCreate | None:
 def _valuation_models(args: argparse.Namespace, settings: Settings) -> int:
     scope = StatementScope(args.scope)
     with session_scope() as session:
+        request: ValuationModelRunCreate
         if args.defaults:
             request = valuation_service.market_default_assumptions(
                 session, company_symbol=args.company, scope=scope

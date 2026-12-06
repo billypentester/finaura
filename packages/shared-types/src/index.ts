@@ -40,9 +40,10 @@ export type DividendAttribution = DividendYear["attribution"];
 export type ValuationRun = Schemas["ValuationRunRead"];
 export type ValuationValue = Schemas["ValuationValueRead"];
 export type ValuationStatus = Schemas["ValuationStatusRead"];
-export type ValuationModelRunCreate = Schemas["ValuationModelRunCreate-Input"];
-/** The market-based default assumptions, as the API returns them (same shape, decimals as strings). */
-export type ValuationModelDefaults = Schemas["ValuationModelRunCreate-Output"];
+export type ValuationModelRunCreate = Schemas["ValuationModelRunCreate"];
+/** The market-based default assumptions, as the API returns them (decimals as strings), with
+ * the defaults version and the dividends and EPS their payout comes from. */
+export type ValuationModelDefaults = Schemas["ValuationModelDefaultsRead"];
 export type ValuationModelRun = Schemas["ValuationModelRunRead"];
 export type ValuationModelValue = Schemas["ModelValueRead"];
 export type ValuationModelStatus = Schemas["ValuationModelStatusRead"];
@@ -102,4 +103,5 @@ export type BriefCaveat = Schemas["BriefCaveat"];
 
 export type ChatQuestion = Schemas["ChatQuestion"];
 export type ChatAnswer = Schemas["ChatAnswerRead"];
+export type FigureCheck = Schemas["FigureCheckRead"];
 export type ChatEvent = Schemas["ChatEvent"];

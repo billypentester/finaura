@@ -1,6 +1,6 @@
 """Valuing a company at its latest final share price and storing the result."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Any
 
@@ -12,7 +12,7 @@ from finura.calculations.engine import FactSet, MetricStatus
 from finura.calculations.service import calculation_inputs, input_json
 from finura.companies.models import Company
 from finura.companies.service import get_company_by_symbol
-from finura.core.errors import DomainValidationError
+from finura.core.errors import DomainValidationError, NotFoundError, PermissionDeniedError
 from finura.dividends import service as dividends
 from finura.dividends.quality import UNUSABLE_FOR_CALCULATION
 from finura.financials.enums import StatementScope
@@ -29,9 +29,16 @@ from finura.valuation.engine import (
     value,
 )
 from finura.valuation.history import YearEndValuation, valuation_history
-from finura.valuation.intrinsic import ModelResult, Sensitivity
+from finura.valuation.intrinsic import Model, ModelResult, PayoutProvenance, Sensitivity
 from finura.valuation.models import ValuationModelRun, ValuationRun
-from finura.valuation.schemas import ModelAssumptions, ValuationModelRunCreate
+from finura.valuation.schemas import (
+    EnteredPayoutRead,
+    ModelRunAssumptionsRead,
+    PayoutProvenanceRead,
+    StaleReason,
+    ValuationModelDefaultsRead,
+    ValuationModelRunCreate,
+)
 
 
 @dataclass(frozen=True)
@@ -276,17 +283,39 @@ def _sensitivity_json(table: Sensitivity) -> dict[str, Any]:
     }
 
 
+def _worked_out_payout(
+    session: Session, company: Company, facts: FactSet
+) -> PayoutProvenance | None:
+    """The defaults' payout for the company, with its records; ``None`` when no year has one."""
+    found = dividends.company_dividend_analysis(session, company, facts)
+    return defaults.payout_provenance(
+        found.analysis,
+        dividend_source=dividends.SOURCE_CODE,
+        distribution_source=found.distribution_source,
+    )
+
+
+def _current_payout(session: Session, company: Company, facts: FactSet) -> PayoutProvenance | None:
+    """``_worked_out_payout``, or ``None`` when it cannot be worked out at all."""
+    try:
+        return _worked_out_payout(session, company, facts)
+    except (DomainValidationError, NotFoundError, PermissionDeniedError):
+        # No face value, or no usable dividend source: no payout is worked out, so a
+        # payout in the assumptions can only be the owner's own.
+        return None
+
+
 def market_default_assumptions(
     session: Session, *, company_symbol: str, scope: StatementScope
-) -> ValuationModelRunCreate:
+) -> ValuationModelDefaultsRead:
     """The market defaults for the company, with its own average payout in the scope."""
     company = get_company_by_symbol(session, company_symbol)
     if company.face_value is None:
         raise DomainValidationError(
             f"{company.symbol}'s face value is not recorded, so its payout cannot be worked out"
         )
-    analysis = dividends.dividend_analysis(session, company.symbol, scope).analysis
-    return defaults.market_defaults(analysis)
+    facts = calculation_inputs(session, company.id, scope)
+    return defaults.market_defaults(_worked_out_payout(session, company, facts))
 
 
 def run_valuation_models(
@@ -300,11 +329,15 @@ def run_valuation_models(
     """Value the company with the owner's assumptions at its latest final price.
 
     Returns the run and whether it is new: the same price, inputs and
-    assumptions return the stored run (with its original note).
+    assumptions return the stored run (with its original note). Whether the
+    rates are the market defaults, and the records of a payout equal to the
+    company's worked-out one, are recorded with the assumptions (``defaults.attribute``).
     """
     company = get_company_by_symbol(session, company_symbol)
-    assumptions = request.to_assumptions()
     inputs = valuation_inputs(session, company, scope)
+    assumptions = defaults.attribute(
+        request.to_assumptions(), _current_payout(session, company, inputs.facts)
+    )
     fingerprint = intrinsic.model_fingerprint(
         inputs.facts, price=inputs.price, face_value=inputs.face_value, assumptions=assumptions
     )
@@ -336,7 +369,7 @@ def run_valuation_models(
         price=inputs.price.price,
         currency=inputs.price.currency,
         price_source=inputs.price.source,
-        assumptions=request.model_dump(mode="json", exclude={"note"}),
+        assumptions=ModelRunAssumptionsRead.from_domain(assumptions).model_dump(mode="json"),
         note=request.note,
         computed_count=sum(r.status is MetricStatus.COMPUTED for r in results),
         blocked_count=sum(r.status is MetricStatus.BLOCKED for r in results),
@@ -358,17 +391,35 @@ def run_valuation_models(
     return run, True
 
 
+_BOTH = tuple(Model)
+
+
+@dataclass(frozen=True)
+class Staleness:
+    reason: StaleReason
+    models: tuple[Model, ...]
+    """The models whose values it affects; the others still hold."""
+    message: str
+
+
 @dataclass(frozen=True)
 class ValuationModelStatus:
     latest_run: ValuationModelRun | None
     latest_is_current: bool
-    """The latest run used the current price, inputs and model version."""
+    """The latest run used the current price, inputs, payout, defaults and model version."""
+    stale_reasons: tuple[Staleness, ...]
+    defaults_version: str
+    """The current market defaults."""
 
 
 def valuation_model_status(
     session: Session, *, company_symbol: str, scope: StatementScope
 ) -> ValuationModelStatus:
-    """The most recent stored model run, and whether its inputs have changed since. Read only."""
+    """The most recent stored model run, and why it is out of date if it is. Read only.
+
+    A run is never changed: one made with inputs, a payout or defaults that
+    have changed since stays as it was, and running again stores a new one.
+    """
     company = get_company_by_symbol(session, company_symbol)
     latest = session.scalar(
         select(ValuationModelRun)
@@ -378,14 +429,103 @@ def valuation_model_status(
         .order_by(desc(ValuationModelRun.created_at))
         .limit(1)
     )
-    if latest is None or latest.model_version != intrinsic.MODEL_VERSION:
-        return ValuationModelStatus(latest, False)
-    assumptions = ModelAssumptions.model_validate(latest.assumptions).to_assumptions()
+    if latest is None:
+        return ValuationModelStatus(None, False, (), defaults.DEFAULTS_VERSION)
+    stale = _staleness(session, company, scope, latest)
+    return ValuationModelStatus(latest, not stale, stale, defaults.DEFAULTS_VERSION)
+
+
+def _staleness(
+    session: Session, company: Company, scope: StatementScope, run: ValuationModelRun
+) -> tuple[Staleness, ...]:
+    if run.model_version != intrinsic.MODEL_VERSION:
+        return (
+            Staleness(
+                StaleReason.MODEL_VERSION,
+                _BOTH,
+                f"made with {run.model_version}; the models are now {intrinsic.MODEL_VERSION}",
+            ),
+        )
     try:
         inputs = valuation_inputs(session, company, scope)
     except DomainValidationError:  # no price any more: the run cannot be current
-        return ValuationModelStatus(latest, False)
+        return (Staleness(StaleReason.NO_PRICE, _BOTH, "no final share price is stored"),)
+    recorded = ModelRunAssumptionsRead.model_validate(run.assumptions)
+    found: list[Staleness] = []
     current = intrinsic.model_fingerprint(
-        inputs.facts, price=inputs.price, face_value=inputs.face_value, assumptions=assumptions
+        inputs.facts,
+        price=inputs.price,
+        face_value=inputs.face_value,
+        assumptions=recorded.to_assumptions(),
     )
-    return ValuationModelStatus(latest, latest.input_fingerprint == current)
+    if current != run.input_fingerprint:
+        found.append(
+            Staleness(
+                StaleReason.INPUTS_CHANGED,
+                _BOTH,
+                "the price or inputs changed after this run",
+            )
+        )
+    found += _defaults_staleness(recorded, run.note)
+    found += _payout_staleness(session, company, inputs.facts, recorded, run.note)
+    return tuple(found)
+
+
+def _defaults_staleness(recorded: ModelRunAssumptionsRead, note: str | None) -> list[Staleness]:
+    """The rates, or the worked-out payout, are older market defaults than the current."""
+    provenance = recorded.payout_provenance
+    # Runs from before the version was recorded name it in their note only.
+    rates = (
+        defaults.noted_defaults_version(note) if provenance is None else recorded.defaults_version
+    )
+    payout = provenance.defaults_version if isinstance(provenance, PayoutProvenanceRead) else None
+    if rates is not None and rates != defaults.DEFAULTS_VERSION:
+        models, version = _BOTH, rates
+    elif payout is not None and payout != defaults.DEFAULTS_VERSION:
+        models, version = (Model.DDM,), payout
+    else:
+        return []
+    return [
+        Staleness(
+            StaleReason.DEFAULTS_VERSION,
+            models,
+            f"made with the market defaults {version}; they are now {defaults.DEFAULTS_VERSION}",
+        )
+    ]
+
+
+def _payout_staleness(
+    session: Session,
+    company: Company,
+    facts: FactSet,
+    recorded: ModelRunAssumptionsRead,
+    note: str | None,
+) -> list[Staleness]:
+    """The dividend discount's worked-out payout no longer matches its dividends and EPS."""
+    provenance = recorded.payout_provenance
+    if provenance is None:
+        if defaults.noted_defaults_version(note) is None:
+            return []  # the owner's own assumptions, from before payouts were recorded
+        return [
+            Staleness(
+                StaleReason.PAYOUT_NOT_RECORDED,
+                (Model.DDM,),
+                "made with the market defaults before the dividends behind their payout "
+                "were recorded; run again to record them",
+            )
+        ]
+    if isinstance(provenance, EnteredPayoutRead):
+        return []
+    stored = provenance.to_domain()
+    now = _current_payout(session, company, facts)
+    if now is not None and stored == replace(
+        now, defaults_version=stored.defaults_version, scenarios=stored.scenarios
+    ):
+        return []
+    message = (
+        "no payout can be worked out from the dividends any more"
+        if now is None
+        else f"the dividends or EPS behind its {stored.payout_ratio:.2%} payout changed "
+        f"(now {now.payout_ratio:.2%})"
+    )
+    return [Staleness(StaleReason.PAYOUT_CHANGED, (Model.DDM,), message)]

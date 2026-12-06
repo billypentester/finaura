@@ -7,6 +7,7 @@ from finura.api.errors import ErrorResponse
 from finura.financials.enums import StatementScope
 from finura.valuation import service
 from finura.valuation.schemas import (
+    ValuationModelDefaultsRead,
     ValuationModelRunCreate,
     ValuationModelRunRead,
     ValuationModelStatusRead,
@@ -83,15 +84,16 @@ def run_valuation_models(
     return ValuationModelRunRead.model_validate(run)
 
 
-@models_router.get("/defaults", response_model=ValuationModelRunCreate, responses=_ERRORS)
+@models_router.get("/defaults", response_model=ValuationModelDefaultsRead, responses=_ERRORS)
 def valuation_model_defaults(
     session: SessionDep, symbol: str, scope: StatementScope
-) -> ValuationModelRunCreate:
+) -> ValuationModelDefaultsRead:
     """The market-based default assumptions for the company, ready to run or adjust.
 
     Cost of equity from the 10-year PIB yield plus an equity risk premium, set
-    growth rates, and the company's own average payout. 422 when no payout can
-    be worked out.
+    growth rates, and the company's own average payout, with the defaults
+    version and the dividends and EPS the payout comes from. 422 when no payout
+    can be worked out.
     """
     return service.market_default_assumptions(session, company_symbol=symbol, scope=scope)
 
@@ -100,7 +102,9 @@ def valuation_model_defaults(
 def latest_valuation_model_run(
     session: SessionDep, symbol: str, scope: StatementScope
 ) -> ValuationModelStatusRead:
-    """The latest stored model run in a scope, and whether its inputs are still current."""
+    """The latest stored model run in a scope, whether it is still current, and if not why
+    (per model: a change to the dividend discount's payout leaves the discounted cash flow
+    current)."""
     return ValuationModelStatusRead.model_validate(
         service.valuation_model_status(session, company_symbol=symbol, scope=scope)
     )

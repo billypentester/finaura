@@ -971,8 +971,89 @@
         "title": "BriefMetrics",
         "type": "object"
       },
+      "BriefModelInput": {
+        "description": "A figure a model's base is built from, as the run stored it.",
+        "properties": {
+          "concept": {
+            "title": "Concept",
+            "type": "string"
+          },
+          "derived_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Derived From"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_label": {
+            "title": "Period Label",
+            "type": "string"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "period_type": {
+            "$ref": "#/components/schemas/PeriodType"
+          },
+          "third_party_sources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Third Party Sources",
+            "type": "array"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/FactUnit"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "concept",
+          "unit",
+          "value",
+          "period_type",
+          "period_start",
+          "period_end",
+          "period_label",
+          "derived_from",
+          "third_party_sources"
+        ],
+        "title": "BriefModelInput",
+        "type": "object"
+      },
       "BriefModelValue": {
         "properties": {
+          "breakdown": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelBreakdownRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "difference_to_price": {
             "anyOf": [
               {
@@ -984,12 +1065,64 @@
             ],
             "title": "Difference To Price"
           },
+          "inputs": {
+            "items": {
+              "$ref": "#/components/schemas/BriefModelInput"
+            },
+            "title": "Inputs",
+            "type": "array"
+          },
           "model": {
             "$ref": "#/components/schemas/Model"
           },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Label"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "period_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodType"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "provisional": {
             "title": "Provisional",
@@ -1032,7 +1165,13 @@
           "value_per_share",
           "difference_to_price",
           "reason",
-          "provisional"
+          "provisional",
+          "period_type",
+          "period_start",
+          "period_end",
+          "period_label",
+          "breakdown",
+          "inputs"
         ],
         "title": "BriefModelValue",
         "type": "object"
@@ -1190,6 +1329,51 @@
             "title": "Name",
             "type": "string"
           },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Label"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "period_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "provisional": {
             "title": "Provisional",
             "type": "boolean"
@@ -1230,7 +1414,11 @@
           "status",
           "value",
           "reason",
-          "provisional"
+          "provisional",
+          "period_type",
+          "period_start",
+          "period_end",
+          "period_label"
         ],
         "title": "BriefValuationItem",
         "type": "object"
@@ -1238,7 +1426,7 @@
       "BriefValuationModels": {
         "properties": {
           "assumptions": {
-            "$ref": "#/components/schemas/ModelAssumptions"
+            "$ref": "#/components/schemas/ModelRunAssumptionsRead"
           },
           "items": {
             "items": {
@@ -1279,6 +1467,20 @@
             "format": "uuid",
             "title": "Run Id",
             "type": "string"
+          },
+          "sensitivities": {
+            "items": {
+              "$ref": "#/components/schemas/SensitivityRead"
+            },
+            "title": "Sensitivities",
+            "type": "array"
+          },
+          "stale_reasons": {
+            "items": {
+              "$ref": "#/components/schemas/ModelStalenessRead"
+            },
+            "title": "Stale Reasons",
+            "type": "array"
           }
         },
         "required": [
@@ -1287,9 +1489,11 @@
           "price_date",
           "price",
           "latest_is_current",
+          "stale_reasons",
           "assumptions",
           "note",
-          "items"
+          "items",
+          "sensitivities"
         ],
         "title": "BriefValuationModels",
         "type": "object"
@@ -2054,6 +2258,13 @@
             "title": "Facts",
             "type": "string"
           },
+          "figure_checks": {
+            "items": {
+              "$ref": "#/components/schemas/FigureCheckRead"
+            },
+            "title": "Figure Checks",
+            "type": "array"
+          },
           "model": {
             "title": "Model",
             "type": "string"
@@ -2089,6 +2300,7 @@
           "model",
           "truncated",
           "unsupported_figures",
+          "figure_checks",
           "brief_version",
           "brief_generated_at",
           "facts",
@@ -3334,6 +3546,21 @@
         "title": "Emphasis",
         "type": "string"
       },
+      "EnteredPayoutRead": {
+        "description": "Every case's payout ratio is the owner's own.",
+        "properties": {
+          "method": {
+            "const": "entered",
+            "title": "Method",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method"
+        ],
+        "title": "EnteredPayoutRead",
+        "type": "object"
+      },
       "ErrorBody": {
         "properties": {
           "code": {
@@ -3643,6 +3870,51 @@
         ],
         "title": "FetchedReportRead",
         "type": "object"
+      },
+      "FigureCheckRead": {
+        "description": "A figure in the answer that the facts do not contain, or attach to something else.",
+        "properties": {
+          "expected": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Expected",
+            "type": "array"
+          },
+          "figure": {
+            "title": "Figure",
+            "type": "string"
+          },
+          "issue": {
+            "$ref": "#/components/schemas/FigureIssue"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "figure",
+          "issue",
+          "message",
+          "expected"
+        ],
+        "title": "FigureCheckRead",
+        "type": "object"
+      },
+      "FigureIssue": {
+        "enum": [
+          "unsupported",
+          "from_question",
+          "wrong_metric",
+          "wrong_company",
+          "wrong_model",
+          "wrong_scenario",
+          "wrong_period",
+          "reversed_direction"
+        ],
+        "title": "FigureIssue",
+        "type": "string"
       },
       "FinancialFactRead": {
         "properties": {
@@ -4421,27 +4693,6 @@
         "title": "Model",
         "type": "string"
       },
-      "ModelAssumptions": {
-        "additionalProperties": false,
-        "description": "One run's assumptions: the owner's own, or the market defaults (defaults.py).",
-        "properties": {
-          "forecast_years": {
-            "maximum": 20.0,
-            "minimum": 1.0,
-            "title": "Forecast Years",
-            "type": "integer"
-          },
-          "scenarios": {
-            "$ref": "#/components/schemas/ScenariosInput-Output"
-          }
-        },
-        "required": [
-          "forecast_years",
-          "scenarios"
-        ],
-        "title": "ModelAssumptions",
-        "type": "object"
-      },
       "ModelBreakdownRead": {
         "properties": {
           "base": {
@@ -4475,6 +4726,88 @@
           "equity_value"
         ],
         "title": "ModelBreakdownRead",
+        "type": "object"
+      },
+      "ModelRunAssumptionsRead": {
+        "additionalProperties": false,
+        "description": "A stored run's assumptions, with what in them came from the market defaults.",
+        "properties": {
+          "defaults_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Defaults Version"
+          },
+          "forecast_years": {
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Forecast Years",
+            "type": "integer"
+          },
+          "payout_provenance": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "average_of_matched_years": "#/components/schemas/PayoutProvenanceRead",
+                    "entered": "#/components/schemas/EnteredPayoutRead"
+                  },
+                  "propertyName": "method"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/EnteredPayoutRead"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PayoutProvenanceRead"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payout Provenance"
+          },
+          "scenarios": {
+            "$ref": "#/components/schemas/ScenariosInput-Output"
+          }
+        },
+        "required": [
+          "forecast_years",
+          "scenarios"
+        ],
+        "title": "ModelRunAssumptionsRead",
+        "type": "object"
+      },
+      "ModelStalenessRead": {
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/Model"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/StaleReason"
+          }
+        },
+        "required": [
+          "reason",
+          "models",
+          "message"
+        ],
+        "title": "ModelStalenessRead",
         "type": "object"
       },
       "ModelValueRead": {
@@ -4896,6 +5229,182 @@
           "warnings"
         ],
         "title": "PageRead",
+        "type": "object"
+      },
+      "PayoutDividendRead": {
+        "properties": {
+          "dividend_per_share": {
+            "title": "Dividend Per Share",
+            "type": "string"
+          },
+          "event_id": {
+            "format": "uuid",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "ex_date": {
+            "format": "date",
+            "title": "Ex Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "ex_date",
+          "dividend_per_share"
+        ],
+        "title": "PayoutDividendRead",
+        "type": "object"
+      },
+      "PayoutProvenanceRead": {
+        "description": "A payout ratio worked out from the company's dividends and EPS (the market defaults').",
+        "properties": {
+          "capped": {
+            "title": "Capped",
+            "type": "boolean"
+          },
+          "defaults_version": {
+            "title": "Defaults Version",
+            "type": "string"
+          },
+          "distribution_source": {
+            "title": "Distribution Source",
+            "type": "string"
+          },
+          "dividend_source": {
+            "title": "Dividend Source",
+            "type": "string"
+          },
+          "method": {
+            "const": "average_of_matched_years",
+            "title": "Method",
+            "type": "string"
+          },
+          "payout_ratio": {
+            "title": "Payout Ratio",
+            "type": "string"
+          },
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/Scenario"
+            },
+            "title": "Scenarios",
+            "type": "array"
+          },
+          "third_party": {
+            "title": "Third Party",
+            "type": "boolean"
+          },
+          "third_party_sources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Third Party Sources",
+            "type": "array"
+          },
+          "years": {
+            "items": {
+              "$ref": "#/components/schemas/PayoutYearRead"
+            },
+            "title": "Years",
+            "type": "array"
+          }
+        },
+        "required": [
+          "method",
+          "defaults_version",
+          "payout_ratio",
+          "capped",
+          "dividend_source",
+          "distribution_source",
+          "years",
+          "scenarios",
+          "third_party",
+          "third_party_sources"
+        ],
+        "title": "PayoutProvenanceRead",
+        "type": "object"
+      },
+      "PayoutYearRead": {
+        "properties": {
+          "adjustment_factor": {
+            "title": "Adjustment Factor",
+            "type": "string"
+          },
+          "distribution_observation_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Distribution Observation Ids",
+            "type": "array"
+          },
+          "dividend_per_share": {
+            "title": "Dividend Per Share",
+            "type": "string"
+          },
+          "dividends": {
+            "items": {
+              "$ref": "#/components/schemas/PayoutDividendRead"
+            },
+            "title": "Dividends",
+            "type": "array"
+          },
+          "eps": {
+            "title": "Eps",
+            "type": "string"
+          },
+          "eps_fact_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Eps Fact Ids",
+            "type": "array"
+          },
+          "eps_observation_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Eps Observation Ids",
+            "type": "array"
+          },
+          "eps_third_party_sources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Eps Third Party Sources",
+            "type": "array"
+          },
+          "fiscal_year": {
+            "title": "Fiscal Year",
+            "type": "string"
+          },
+          "payout_ratio": {
+            "title": "Payout Ratio",
+            "type": "string"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fiscal_year",
+          "period_end",
+          "payout_ratio",
+          "dividend_per_share",
+          "adjustment_factor",
+          "dividends",
+          "distribution_observation_ids",
+          "eps",
+          "eps_fact_ids",
+          "eps_observation_ids",
+          "eps_third_party_sources"
+        ],
+        "title": "PayoutYearRead",
         "type": "object"
       },
       "PeriodType": {
@@ -5554,6 +6063,18 @@
         "title": "Severity",
         "type": "string"
       },
+      "StaleReason": {
+        "enum": [
+          "model_version",
+          "no_price",
+          "inputs_changed",
+          "defaults_version",
+          "payout_changed",
+          "payout_not_recorded"
+        ],
+        "title": "StaleReason",
+        "type": "string"
+      },
       "StatementCellRead": {
         "properties": {
           "fact": {
@@ -5936,7 +6457,49 @@
         "title": "ValuationDividendRead",
         "type": "object"
       },
-      "ValuationModelRunCreate-Input": {
+      "ValuationModelDefaultsRead": {
+        "additionalProperties": false,
+        "description": "The market defaults for one company: assumptions ready to run or adjust, and what\nthey come from. Only the assumptions and the note are read back when run.",
+        "properties": {
+          "defaults_version": {
+            "title": "Defaults Version",
+            "type": "string"
+          },
+          "forecast_years": {
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Forecast Years",
+            "type": "integer"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "payout_provenance": {
+            "$ref": "#/components/schemas/PayoutProvenanceRead"
+          },
+          "scenarios": {
+            "$ref": "#/components/schemas/ScenariosInput-Output"
+          }
+        },
+        "required": [
+          "forecast_years",
+          "scenarios",
+          "defaults_version",
+          "payout_provenance"
+        ],
+        "title": "ValuationModelDefaultsRead",
+        "type": "object"
+      },
+      "ValuationModelRunCreate": {
         "additionalProperties": false,
         "properties": {
           "forecast_years": {
@@ -5968,42 +6531,10 @@
         "title": "ValuationModelRunCreate",
         "type": "object"
       },
-      "ValuationModelRunCreate-Output": {
-        "additionalProperties": false,
-        "properties": {
-          "forecast_years": {
-            "maximum": 20.0,
-            "minimum": 1.0,
-            "title": "Forecast Years",
-            "type": "integer"
-          },
-          "note": {
-            "anyOf": [
-              {
-                "maxLength": 2000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note"
-          },
-          "scenarios": {
-            "$ref": "#/components/schemas/ScenariosInput-Output"
-          }
-        },
-        "required": [
-          "forecast_years",
-          "scenarios"
-        ],
-        "title": "ValuationModelRunCreate",
-        "type": "object"
-      },
       "ValuationModelRunRead": {
         "properties": {
           "assumptions": {
-            "$ref": "#/components/schemas/ModelAssumptions"
+            "$ref": "#/components/schemas/ModelRunAssumptionsRead"
           },
           "blocked_count": {
             "title": "Blocked Count",
@@ -6115,6 +6646,10 @@
       },
       "ValuationModelStatusRead": {
         "properties": {
+          "defaults_version": {
+            "title": "Defaults Version",
+            "type": "string"
+          },
           "latest_is_current": {
             "title": "Latest Is Current",
             "type": "boolean"
@@ -6128,11 +6663,20 @@
                 "type": "null"
               }
             ]
+          },
+          "stale_reasons": {
+            "items": {
+              "$ref": "#/components/schemas/ModelStalenessRead"
+            },
+            "title": "Stale Reasons",
+            "type": "array"
           }
         },
         "required": [
           "latest_run",
-          "latest_is_current"
+          "latest_is_current",
+          "stale_reasons",
+          "defaults_version"
         ],
         "title": "ValuationModelStatusRead",
         "type": "object"
@@ -8202,7 +8746,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ValuationModelRunCreate-Input"
+                "$ref": "#/components/schemas/ValuationModelRunCreate"
               }
             }
           },
@@ -8258,7 +8802,7 @@
     },
     "/api/v1/companies/{symbol}/valuation-model-runs/defaults": {
       "get": {
-        "description": "The market-based default assumptions for the company, ready to run or adjust.\n\nCost of equity from the 10-year PIB yield plus an equity risk premium, set\ngrowth rates, and the company's own average payout. 422 when no payout can\nbe worked out.",
+        "description": "The market-based default assumptions for the company, ready to run or adjust.\n\nCost of equity from the 10-year PIB yield plus an equity risk premium, set\ngrowth rates, and the company's own average payout, with the defaults\nversion and the dividends and EPS the payout comes from. 422 when no payout\ncan be worked out.",
         "operationId": "valuation_model_defaults_api_v1_companies__symbol__valuation_model_runs_defaults_get",
         "parameters": [
           {
@@ -8284,7 +8828,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ValuationModelRunCreate-Output"
+                  "$ref": "#/components/schemas/ValuationModelDefaultsRead"
                 }
               }
             },
@@ -8319,7 +8863,7 @@
     },
     "/api/v1/companies/{symbol}/valuation-model-runs/latest": {
       "get": {
-        "description": "The latest stored model run in a scope, and whether its inputs are still current.",
+        "description": "The latest stored model run in a scope, whether it is still current, and if not why\n(per model: a change to the dividend discount's payout leaves the discounted cash flow\ncurrent).",
         "operationId": "latest_valuation_model_run_api_v1_companies__symbol__valuation_model_runs_latest_get",
         "parameters": [
           {

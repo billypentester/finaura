@@ -1,4 +1,4 @@
-"""The fact sheet, on a SYNTHETIC brief."""
+"""The fact sheet and its figure index, on a SYNTHETIC brief."""
 
 import uuid
 from datetime import UTC, date, datetime
@@ -10,10 +10,14 @@ from finura.briefs.schemas import (
     BriefLine,
     BriefMetric,
     BriefMetrics,
+    BriefModelInput,
+    BriefModelValue,
     BriefPeer,
+    BriefPrice,
     BriefStatement,
     BriefValuation,
     BriefValuationItem,
+    BriefValuationModels,
     BriefValuationYear,
     BriefValue,
     CompanyBriefRead,
@@ -22,35 +26,65 @@ from finura.briefs.schemas import (
 )
 from finura.calculations.definitions import Category, MetricUnit
 from finura.calculations.engine import MetricStatus
-from finura.chat.facts import NO_INTRINSIC_VALUE, PERIOD_LABELS, fact_sheet, plain_reason
+from finura.chat.facts import (
+    NO_INTRINSIC_VALUE,
+    PERIOD_LABELS,
+    fact_sheet,
+    grounded_fact_sheet,
+    plain_reason,
+)
+from finura.chat.figures import Direction, PeriodToken, SheetUnit
 from finura.financials.enums import FactUnit, PeriodType, StatementScope
 from finura.financials.fiscal import Frequency
 from finura.financials.schemas import ColumnRead
 from finura.financials.statements import Emphasis, StatementKind
+from finura.valuation.intrinsic import Model, Scenario
+from finura.valuation.schemas import (
+    ModelBreakdownRead,
+    ModelRunAssumptionsRead,
+    ModelStalenessRead,
+    SensitivityRead,
+    StaleReason,
+)
+
+TRAILING = (PeriodType.ANNUAL, date(2025, 4, 1), date(2026, 3, 31), "12 months to 2026-03-31")
+AT_MARCH = (PeriodType.INSTANT, None, date(2026, 3, 31), "at 2026-03-31")
+FY2025 = (PeriodType.ANNUAL, date(2024, 7, 1), date(2025, 6, 30), "FY2025")
+NAMES = {
+    "pe_trailing": "P/E (trailing twelve months)",
+    "pe_last_fiscal_year": "P/E (last fiscal year)",
+    "price_to_book": "Price to book",
+}
+Period = tuple[PeriodType | None, date | None, date | None, str | None]
+NO_PERIOD: Period = (None, None, None, None)
 
 
-def item(key: str, value: str | None, *, unit: MetricUnit = MetricUnit.TIMES) -> BriefValuationItem:
+def item(
+    key: str, value: str | None, period: Period = NO_PERIOD, *, unit: MetricUnit = MetricUnit.TIMES
+) -> BriefValuationItem:
+    period_type, start, end, label = period
     return BriefValuationItem(
         key=key,
-        name={
-            "pe_trailing": "P/E (trailing twelve months)",
-            "pe_last_fiscal_year": "P/E (last fiscal year)",
-        }.get(key, key),
+        name=NAMES.get(key, key),
         unit=unit,
         status=MetricStatus.BLOCKED if value is None else MetricStatus.COMPUTED,
         value=None if value is None else Decimal(value),
         reason="no verified share_capital" if value is None else None,
         provisional=False,
+        period_type=period_type,
+        period_start=start,
+        period_end=end,
+        period_label=label,
     )
 
 
-def valuation(*items: BriefValuationItem) -> BriefValuation:
+def valuation(*items: BriefValuationItem, current: bool = True) -> BriefValuation:
     return BriefValuation(
         run_id=uuid.uuid4(),
         valuation_version="val-0.2.0",
         price_date=date(2026, 11, 27),
         price=Decimal(300),
-        latest_is_current=True,
+        latest_is_current=current,
         items=list(items),
     )
 
@@ -67,7 +101,7 @@ def year(label: str, pe: str | None, pb: str | None) -> BriefValuationYear:
 
 def brief() -> CompanyBriefRead:
     return CompanyBriefRead(
-        brief_version="brief-0.3.1",
+        brief_version="brief-0.5.0",
         scope_basis=ScopeBasis.LATEST_VERIFIED,
         coverage=BriefCoverage(
             verified_facts=0, latest_period_end=None, pending_review=0, blocked=0, documents=0
@@ -87,7 +121,9 @@ def brief() -> CompanyBriefRead:
         statement_scope=StatementScope.UNCONSOLIDATED,
         currency="PKR",
         price=None,
-        valuation=valuation(item("pe_trailing", "5.5"), item("price_to_book", "0.88")),
+        valuation=valuation(
+            item("pe_trailing", "5.5", TRAILING), item("price_to_book", "0.88", AT_MARCH)
+        ),
         valuation_models=None,
         valuation_history=[
             year("FY2026", "5.94", "0.95"),
@@ -98,8 +134,10 @@ def brief() -> CompanyBriefRead:
             BriefPeer(
                 symbol="PEER1",
                 name="Peer One",
-                statement_scope=StatementScope.UNCONSOLIDATED,
-                valuation=valuation(item("pe_trailing", "9.9"), item("price_to_book", None)),
+                statement_scope=StatementScope.CONSOLIDATED,
+                valuation=valuation(
+                    item("pe_trailing", "9.9", FY2025), item("price_to_book", None)
+                ),
             ),
             BriefPeer(
                 symbol="PEER2",
@@ -116,25 +154,367 @@ def brief() -> CompanyBriefRead:
     )
 
 
+def model_input(
+    concept: str, value: str, period: Period, *, unit: FactUnit, third_party: bool = False
+) -> BriefModelInput:
+    period_type, start, end, label = period
+    assert period_type is not None
+    assert end is not None
+    assert label is not None
+    return BriefModelInput(
+        concept=concept,
+        unit=unit,
+        value=Decimal(value),
+        period_type=period_type,
+        period_start=start,
+        period_end=end,
+        period_label=label,
+        derived_from=None,
+        third_party_sources=["scstrade"] if third_party else [],
+    )
+
+
+DCF_INPUTS = [
+    model_input(
+        "net_cash_from_operating_activities",
+        "1500000000",
+        FY2025,
+        unit=FactUnit.MONETARY,
+        third_party=True,
+    ),
+    model_input("capital_expenditure", "-500000000", FY2025, unit=FactUnit.MONETARY),
+    model_input("share_capital", "100000000", AT_MARCH, unit=FactUnit.MONETARY),
+]
+DDM_INPUTS = [
+    model_input("eps_trailing_twelve_months", "50", TRAILING, unit=FactUnit.MONETARY_PER_SHARE)
+]
+
+
+def model_value(
+    model: Model,
+    scenario: Scenario,
+    value: str | None,
+    difference: str | None = None,
+    breakdown: tuple[str, str, str] | None = None,
+) -> BriefModelValue:
+    period_type, start, end, label = FY2025 if model is Model.DCF else TRAILING
+    base, forecast, terminal = breakdown or (None, None, None)
+    return BriefModelValue(
+        model=model,
+        scenario=scenario,
+        name="Discounted cash flow (equity)" if model is Model.DCF else "Dividend discount",
+        status=MetricStatus.COMPUTED if value else MetricStatus.BLOCKED,
+        value_per_share=Decimal(value) if value else None,
+        difference_to_price=Decimal(difference) if difference else None,
+        reason=None if value else "no balance sheet with share_capital before the price date",
+        provisional=model is Model.DCF and value is not None,
+        period_type=period_type if value else None,
+        period_start=start if value else None,
+        period_end=end if value else None,
+        period_label=label if value else None,
+        breakdown=(
+            ModelBreakdownRead(
+                base=Decimal(base),
+                present_value_forecast=Decimal(forecast),
+                present_value_terminal=Decimal(terminal),
+                equity_value=None,
+            )
+            if base and forecast and terminal
+            else None
+        ),
+        inputs=(DCF_INPUTS if model is Model.DCF else DDM_INPUTS) if value else [],
+    )
+
+
+def assumptions(cost_of_equity: str = "0.17", **recorded: object) -> ModelRunAssumptionsRead:
+    base = {
+        "cost_of_equity": cost_of_equity,
+        "growth_rate": "0.08",
+        "terminal_growth_rate": "0.05",
+        "payout_ratio": "0.6",
+    }
+    return ModelRunAssumptionsRead.model_validate(
+        {
+            "forecast_years": 5,
+            "scenarios": {"bear": {**base, "cost_of_equity": "0.19"}, "base": base, "bull": None},
+            **recorded,
+        }
+    )
+
+
+INPUTS_CHANGED = ModelStalenessRead(
+    reason=StaleReason.INPUTS_CHANGED,
+    models=[Model.DCF, Model.DDM],
+    message="the price or inputs changed after this run",
+)
+
+
+def payout_provenance(*, eps_sources: tuple[list[str], ...] = ([], [])) -> dict[str, object]:
+    """A stored worked-out payout: FY2024 and FY2025, each year's EPS from ``eps_sources``."""
+    return {
+        "method": "average_of_matched_years",
+        "defaults_version": "market-2026-12-05",
+        "payout_ratio": "0.6",
+        "capped": False,
+        "dividend_source": "owner_market_database",
+        "distribution_source": "scstrade",
+        "years": [
+            {
+                "fiscal_year": f"FY{year}",
+                "period_end": f"{year}-12-31",
+                "payout_ratio": "0.6",
+                "dividend_per_share": "30",
+                "adjustment_factor": "1",
+                "dividends": [
+                    {
+                        "event_id": str(uuid.uuid4()),
+                        "ex_date": f"{year + 1}-03-06",
+                        "dividend_per_share": "30",
+                    }
+                ],
+                "distribution_observation_ids": [str(uuid.uuid4())],
+                "eps": "50",
+                "eps_fact_ids": [] if sources else [str(uuid.uuid4())],
+                "eps_observation_ids": [str(uuid.uuid4())] if sources else [],
+                "eps_third_party_sources": sources,
+            }
+            for year, sources in zip((2024, 2025), eps_sources, strict=True)
+        ],
+        "scenarios": ["bear", "base"],
+        "third_party": True,
+        "third_party_sources": ["owner_market_database", "scstrade"],
+    }
+
+
+def sensitivity(model: Model) -> SensitivityRead:
+    rates = [Decimal(r) for r in ("0.15", "0.16", "0.17", "0.18", "0.19")]
+    growths = [Decimal(g) for g in ("0.040", "0.045", "0.050", "0.055", "0.060")]
+    scale = Decimal(1) if model is Model.DCF else Decimal(2)
+    values: list[list[Decimal | None]] = [
+        [Decimal(150 + 10 * (2 - r) + 3 * (g - 2)) * scale for g in range(5)] for r in range(5)
+    ]
+    values[0][4] = None  # a rate not above terminal growth
+    return SensitivityRead(
+        model=model, cost_of_equity=rates, terminal_growth_rate=growths, values=values
+    )
+
+
+def models(
+    *,
+    note: str | None = None,
+    stale: list[ModelStalenessRead] | None = None,
+    recorded: ModelRunAssumptionsRead | None = None,
+) -> BriefValuationModels:
+    return BriefValuationModels(
+        run_id=uuid.uuid4(),
+        model_version="model-0.1.0",
+        price_date=date(2026, 11, 27),
+        price=Decimal(300),
+        latest_is_current=not stale,
+        stale_reasons=stale or [],
+        assumptions=recorded or assumptions(),
+        note=note,
+        items=[
+            model_value(
+                Model.DCF, Scenario.BEAR, "120", "-0.6", ("1000000000", "500000000", "700000000")
+            ),
+            model_value(
+                Model.DCF, Scenario.BASE, "150", "-0.5", ("1000000000", "600000000", "900000000")
+            ),
+            model_value(Model.DDM, Scenario.BEAR, "250", "-0.1666666667", ("30", "90", "160")),
+            model_value(Model.DDM, Scenario.BASE, "360", "0.2", ("30", "100", "260")),
+        ],
+        sensitivities=[sensitivity(Model.DCF), sensitivity(Model.DDM)],
+    )
+
+
+def with_models(**changes: object) -> CompanyBriefRead:
+    return brief().model_copy(update={"valuation_models": models(), **changes})
+
+
 def test_peers_history_and_the_comparison_finura_worked_out() -> None:
     sheet = fact_sheet(brief())
 
     assert NO_INTRINSIC_VALUE in sheet
     assert (
-        "- PEER1 (unconsolidated, close of 2026-11-27): P/E (trailing twelve months) 9.90x" in sheet
-    )
+        "- PEER1 (consolidated, close of 2026-11-27): P/E (trailing twelve months), FY2025: 9.90x; "
+        "Price to book: not available"
+    ) in sheet
     assert "- PEER2: no valuation run" in sheet
-    assert "- FY2025 (close of 2025-06-30, PKR 100.00): P/E (last fiscal year) 2.50x" in sheet
-    assert "price_to_book not available" in sheet
+    assert (
+        "- FY2025 (close of 2025-06-30, PKR 100.00): P/E (last fiscal year): 2.50x; "
+        "Price to book: not available"
+    ) in sheet
+    # The peer reports other statements, and the comparison says so.
     assert (
         "- P/E (trailing twelve months): 5.50x now; own past fiscal year ends (FY2024 to FY2026) "
-        "2.50x to 5.94x, now above 2 of those 3; the lowest of 2 with its sector peers"
+        "2.50x to 5.94x, now above 2 of those 3; the lowest of 2 with its sector peers "
+        "(SYNTH unconsolidated, PEER1 consolidated)"
     ) in sheet
     # Only one year has a price to book, and no peer has one.
     assert sheet.endswith(
         "- Price to book: 0.88x now; own past fiscal year ends (FY2026) 0.95x, "
         "now above 0 of those 1"
     )
+
+
+def test_every_multiple_names_the_period_of_its_inputs() -> None:
+    sheet = fact_sheet(brief())
+
+    assert "- P/E (trailing twelve months), 12 months to 2026-03-31: 5.50x" in sheet
+    assert "- Price to book, at 2026-03-31: 0.88x" in sheet
+
+
+def test_without_a_model_run_the_sheet_says_how_finura_would_value_it() -> None:
+    sheet = fact_sheet(brief())
+
+    assert NO_INTRINSIC_VALUE in sheet
+    assert "market-default assumptions" in NO_INTRINSIC_VALUE
+    assert "once the owner enters" not in sheet
+    assert "entered by the owner" not in sheet
+
+
+def test_assumptions_come_from_the_run_not_from_its_note() -> None:
+    # A note left over from other rates: the sheet states the rates the run used.
+    contradicting = with_models(valuation_models=models(note="Cost of equity 18.85% (defaults)."))
+    sheet = fact_sheet(contradicting)
+
+    assert "Assumptions used by the run (5 forecast years; rates a year)" in sheet
+    assert (
+        "- Base case: cost of equity 17.00%; growth 8.00% for 5 years, then terminal growth "
+        "5.00%; payout 60.00% (dividend discount only)"
+    ) in sheet
+    assert "- Bear case: cost of equity 19.00%;" in sheet
+    assert "Bull case" not in sheet  # the run has no bull case
+    assert (
+        "Note stored with the run (free text; the assumptions above are the ones used): "
+        "Cost of equity 18.85% (defaults)."
+    ) in sheet
+
+    without_note = fact_sheet(with_models())
+    assert "Note stored with the run" not in without_note
+    assert "- Base case: cost of equity 17.00%;" in without_note
+
+
+def test_models_show_their_inputs_bases_present_values_and_terminal_share() -> None:
+    sheet = fact_sheet(with_models())
+
+    assert (
+        "Intrinsic value per share, calculated by Finura at the close of 2026-11-27 (PKR 300.00). "
+        "These are estimates that depend on the assumptions below, not fair values or price "
+        "targets."
+    ) in sheet
+    assert "Discounted cash flow (equity). Method: grows one fiscal year's free cash flow" in sheet
+    assert "Cash and investments are not added" in sheet
+    assert (
+        "- Inputs: net cash from operating activities FY2025: PKR 1,500.0m [3p]; capital "
+        "expenditure FY2025: PKR -500.0m; share capital at 2026-03-31: PKR 100.0m"
+    ) in sheet
+    assert "- Base: free cash flow FY2025: PKR 1,000.0m [prov]" in sheet
+    assert (
+        "- Base case: PKR 150.00 per share; 50.00% below the run's price; present value of the "
+        "forecast years PKR 600.0m, of the terminal value PKR 900.0m (terminal value 60.00% of "
+        "the total) [prov]"
+    ) in sheet
+    assert "The base is not the dividend actually paid." in sheet
+    assert "- Inputs: trailing-twelve-month EPS 12 months to 2026-03-31: PKR 50.00" in sheet
+    assert "- Base: dividend of EPS x payout, every case: PKR 30.00" in sheet
+    assert (
+        "- Base case: PKR 360.00 per share; 20.00% above the run's price; present value of the "
+        "forecast years PKR 100.00, of the terminal value PKR 260.00 (terminal value 72.22% of "
+        "the total) per share"
+    ) in sheet
+
+
+def test_sensitivity_says_how_the_base_case_moves_and_is_not_a_value() -> None:
+    sheet = fact_sheet(with_models())
+
+    assert (
+        "- Sensitivity of the base case, PKR per share (how the base case moves with one "
+        "assumption; no cell is a fair value): cost of equity 15.00% gives 170.00 and 19.00% "
+        "gives 130.00 (terminal growth 5.00%); terminal growth 4.00% gives 144.00 and 6.00% "
+        "gives 156.00 (cost of equity 17.00%); every cell 124.00 to 173.00"
+    ) in sheet
+
+
+def test_a_blocked_model_gives_its_reason_in_every_case() -> None:
+    blocked = models().model_copy(
+        update={
+            "items": [
+                model_value(Model.DCF, Scenario.BASE, None),
+                model_value(Model.DDM, Scenario.BASE, "360", "0.2", ("30", "100", "260")),
+            ],
+            "sensitivities": [sensitivity(Model.DDM)],
+        }
+    )
+    sheet = fact_sheet(with_models(valuation_models=blocked))
+
+    assert (
+        "- Base case: not available (no balance sheet with share capital before the price date)"
+    ) in sheet
+    assert sheet.count("- Sensitivity of the base case") == 1
+
+
+def test_out_of_date_runs_and_a_newer_close_are_said() -> None:
+    stale = with_models(
+        valuation=valuation(item("pe_trailing", "5.5", TRAILING), current=False),
+        valuation_models=models(stale=[INPUTS_CHANGED]),
+        price=BriefPrice(
+            trade_date=date(2026, 12, 4), price=Decimal(310), currency="PKR", source="sarmaaya"
+        ),
+    )
+    sheet = fact_sheet(stale)
+
+    assert (
+        "Valuation multiples at the close of 2026-11-27 (out of date: the price or inputs "
+        "changed after this run)"
+    ) in sheet
+    assert "(PKR 300.00) (out of date: the price or inputs changed after this run)." in sheet
+    assert (
+        "The run's price is not the latest close (that is 2026-12-04); its comparisons with the "
+        "price are with the run's price."
+    ) in sheet
+
+
+def test_the_index_records_what_each_figure_measures() -> None:
+    sheet = grounded_fact_sheet(with_models())
+    by_label = {(f.entity, f.label, f.written): f for f in sheet.figures}
+
+    trailing = by_label[("SYNTH", "P/E (trailing twelve months)", "5.50x")]
+    assert trailing.unit is SheetUnit.TIMES
+    assert trailing.subjects == {"pe", "pe_trailing"}
+    assert trailing.period == "12 months to 2026-03-31"
+    # A dated period also names its fiscal year (FY2026 for a June year end).
+    assert trailing.periods == {
+        PeriodToken(day=date(2026, 3, 31)),
+        PeriodToken(fiscal_year=2026),
+    }
+    peer = by_label[("PEER1", "P/E (trailing twelve months)", "9.90x")]
+    assert peer.periods == {PeriodToken(fiscal_year=2025)}
+
+    dcf_gap = by_label[
+        ("SYNTH", "Discounted cash flow (equity) against the run's price (below)", "50.00%")
+    ]
+    assert (dcf_gap.model, dcf_gap.scenario, dcf_gap.direction) == (
+        Model.DCF,
+        Scenario.BASE,
+        Direction.BELOW,
+    )
+    assert {"intrinsic", "dcf"} <= dcf_gap.subjects
+    ddm_value = by_label[("SYNTH", "Dividend discount value per share", "PKR 360.00")]
+    assert ddm_value.value == Decimal("360.00")
+    assert ddm_value.subjects == {"intrinsic", "ddm"}
+    cost = [f for f in sheet.figures if f.label == "Cost of equity"]
+    assert [(f.written, f.scenario) for f in cost] == [
+        ("19.00%", Scenario.BEAR),
+        ("17.00%", Scenario.BASE),
+    ]
+    cells = [f for f in sheet.figures if f.sensitivity]
+    assert cells
+    assert all(f.unit is SheetUnit.PKR and "sensitivity" in f.subjects for f in cells)
+    # Every figure indexed is written in the sheet.
+    assert all(f.written in sheet.text for f in sheet.figures)
+    assert sheet.entities == ("SYNTH", "PEER1", "PEER2")
 
 
 def test_reasons_name_lines_and_spell_out_periods() -> None:
@@ -261,15 +641,70 @@ def test_quarterly_columns_repeating_a_fiscal_year_are_left_to_the_annual_view()
             ],
         }
     )
-    sheet = fact_sheet(synthetic)
+    sheet = grounded_fact_sheet(synthetic)
 
-    assert PERIOD_LABELS in sheet
-    assert "Latest verified figures: to 2026-09-30." in sheet
+    assert PERIOD_LABELS in sheet.text
+    assert "Latest verified figures: to 2026-09-30." in sheet.text
     assert (
         "Cash flow, annual (PKR m unless stated)\n"
         "Net cash from operating activities: FY2026 160.0; FY2025 40.0"
-    ) in sheet
+    ) in sheet.text
     assert (
         "Cash flow, quarterly (PKR m unless stated)\n"
         "Net cash from operating activities: FY2027 Q1 25.0"
+    ) in sheet.text
+    quarter = [f for f in sheet.figures if f.period == "FY2027 Q1"]
+    assert [(f.written, f.subjects) for f in quarter] == [
+        ("25.0", frozenset({"operating_cash_flow"}))
+    ]
+
+
+def test_the_payout_source_and_defaults_are_said() -> None:
+    recorded = assumptions(
+        "0.1885",
+        defaults_version="market-2026-12-05",
+        payout_provenance=payout_provenance(eps_sources=([], ["stockanalysis"])),
+    )
+    sheet = fact_sheet(with_models(valuation_models=models(recorded=recorded)))
+
+    assert "- The rates are Finura's market defaults market-2026-12-05." in sheet
+    assert (
+        "- Payout ratio: the average of the FY2024, FY2025 payout ratios (market defaults "
+        "market-2026-12-05), from third-party dividends (owner_market_database, matched to "
+        "scstrade's yearly totals) and verified EPS for FY2024; third-party EPS for FY2025, so "
+        "the dividend discount is provisional [prov]."
+    ) in sheet
+
+
+def test_a_payout_used_in_some_cases_only_names_them() -> None:
+    provenance = {**payout_provenance(), "scenarios": ["base"], "capped": True}
+    recorded = assumptions(payout_provenance=provenance)
+    sheet = fact_sheet(with_models(valuation_models=models(recorded=recorded)))
+    assert "- Payout ratio (base case only): the average of the FY2024, FY2025 payout " in sheet
+    assert "payout ratios, capped at 100% (market defaults" in sheet
+
+
+def test_the_owners_payout_is_said_and_unrecorded_payouts_are_not() -> None:
+    entered = assumptions(payout_provenance={"method": "entered"})
+    assert "- Payout ratio: entered by the owner." in fact_sheet(
+        with_models(valuation_models=models(recorded=entered))
+    )
+    legacy = fact_sheet(with_models())  # a run made before payouts were recorded
+    assert "Payout ratio:" not in legacy
+    assert "market defaults" not in legacy
+
+
+def test_a_payout_change_marks_only_the_dividend_discount_out_of_date() -> None:
+    changed = ModelStalenessRead(
+        reason=StaleReason.PAYOUT_CHANGED,
+        models=[Model.DDM],
+        message="the dividends or EPS behind its 60.00% payout changed (now 55.00%)",
+    )
+    sheet = fact_sheet(with_models(valuation_models=models(stale=[changed])))
+
+    assert "(PKR 300.00). These are estimates" in sheet  # the run itself is not marked
+    assert "\nDiscounted cash flow (equity). Method:" in sheet
+    assert (
+        "\nDividend discount (out of date: the dividends or EPS behind its 60.00% payout "
+        "changed (now 55.00%)). Method:"
     ) in sheet

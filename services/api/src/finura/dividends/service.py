@@ -10,7 +10,9 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from finura.calculations.engine import FactSet
 from finura.calculations.service import calculation_inputs
+from finura.companies.models import Company
 from finura.companies.service import get_company_by_symbol
 from finura.core.errors import DomainValidationError, NotFoundError, PermissionDeniedError
 from finura.dividends.analysis import DatedDividend, DividendAnalysis, YearDistributions, analyse
@@ -222,6 +224,13 @@ def dividend_analysis(
     the metric engine). Raises ``DomainValidationError`` without a face value.
     """
     company = get_company_by_symbol(session, company_symbol)
+    return company_dividend_analysis(
+        session, company, calculation_inputs(session, company.id, scope)
+    )
+
+
+def company_dividend_analysis(session: Session, company: Company, facts: FactSet) -> AnalysisResult:
+    """``dividend_analysis`` with the scope's calculation inputs already loaded."""
     if company.face_value is None:
         raise DomainValidationError(f"the face value of {company.symbol} is not recorded")
     source = dividend_source(session)
@@ -234,7 +243,7 @@ def dividend_analysis(
     analysis = analyse(
         dividends=dated,
         distributions=_distributions(session, company.id),
-        facts=calculation_inputs(session, company.id, scope),
+        facts=facts,
         face_value=company.face_value,
         year_end_month=company.fiscal_year_end_month,
         price=price.price if price else None,

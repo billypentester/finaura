@@ -509,8 +509,9 @@ export interface paths {
          * @description The market-based default assumptions for the company, ready to run or adjust.
          *
          *     Cost of equity from the 10-year PIB yield plus an equity risk premium, set
-         *     growth rates, and the company's own average payout. 422 when no payout can
-         *     be worked out.
+         *     growth rates, and the company's own average payout, with the defaults
+         *     version and the dividends and EPS the payout comes from. 422 when no payout
+         *     can be worked out.
          */
         get: operations["valuation_model_defaults_api_v1_companies__symbol__valuation_model_runs_defaults_get"];
         put?: never;
@@ -530,7 +531,9 @@ export interface paths {
         };
         /**
          * Latest Valuation Model Run
-         * @description The latest stored model run in a scope, and whether its inputs are still current.
+         * @description The latest stored model run in a scope, whether it is still current, and if not why
+         *     (per model: a change to the dividend discount's payout leaves the discounted cash flow
+         *     current).
          */
         get: operations["latest_valuation_model_run_api_v1_companies__symbol__valuation_model_runs_latest_get"];
         put?: never;
@@ -1191,13 +1194,48 @@ export interface components {
              */
             run_id: string;
         };
+        /**
+         * BriefModelInput
+         * @description A figure a model's base is built from, as the run stored it.
+         */
+        BriefModelInput: {
+            /** Concept */
+            concept: string;
+            /** Derived From */
+            derived_from: string | null;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /** Period Label */
+            period_label: string;
+            /** Period Start */
+            period_start: string | null;
+            period_type: components["schemas"]["PeriodType"];
+            /** Third Party Sources */
+            third_party_sources: string[];
+            unit: components["schemas"]["FactUnit"];
+            /** Value */
+            value: string;
+        };
         /** BriefModelValue */
         BriefModelValue: {
+            breakdown: components["schemas"]["ModelBreakdownRead"] | null;
             /** Difference To Price */
             difference_to_price: string | null;
+            /** Inputs */
+            inputs: components["schemas"]["BriefModelInput"][];
             model: components["schemas"]["Model"];
             /** Name */
             name: string;
+            /** Period End */
+            period_end: string | null;
+            /** Period Label */
+            period_label: string | null;
+            /** Period Start */
+            period_start: string | null;
+            period_type: components["schemas"]["PeriodType"] | null;
             /** Provisional */
             provisional: boolean;
             /** Reason */
@@ -1271,6 +1309,13 @@ export interface components {
             key: string;
             /** Name */
             name: string;
+            /** Period End */
+            period_end: string | null;
+            /** Period Label */
+            period_label: string | null;
+            /** Period Start */
+            period_start: string | null;
+            period_type: components["schemas"]["PeriodType"] | null;
             /** Provisional */
             provisional: boolean;
             /** Reason */
@@ -1282,7 +1327,7 @@ export interface components {
         };
         /** BriefValuationModels */
         BriefValuationModels: {
-            assumptions: components["schemas"]["ModelAssumptions"];
+            assumptions: components["schemas"]["ModelRunAssumptionsRead"];
             /** Items */
             items: components["schemas"]["BriefModelValue"][];
             /** Latest Is Current */
@@ -1303,6 +1348,10 @@ export interface components {
              * Format: uuid
              */
             run_id: string;
+            /** Sensitivities */
+            sensitivities: components["schemas"]["SensitivityRead"][];
+            /** Stale Reasons */
+            stale_reasons: components["schemas"]["ModelStalenessRead"][];
         };
         /**
          * BriefValuationYear
@@ -1554,6 +1603,8 @@ export interface components {
             disclaimer: string;
             /** Facts */
             facts: string;
+            /** Figure Checks */
+            figure_checks: components["schemas"]["FigureCheckRead"][];
             /** Model */
             model: string;
             /** Question */
@@ -1960,6 +2011,17 @@ export interface components {
          * @enum {string}
          */
         Emphasis: "item" | "subtotal" | "total";
+        /**
+         * EnteredPayoutRead
+         * @description Every case's payout ratio is the owner's own.
+         */
+        EnteredPayoutRead: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            method: "entered";
+        };
         /** ErrorBody */
         ErrorBody: {
             /** Code */
@@ -2070,6 +2132,24 @@ export interface components {
             message: string | null;
             outcome: components["schemas"]["FetchOutcome"];
         };
+        /**
+         * FigureCheckRead
+         * @description A figure in the answer that the facts do not contain, or attach to something else.
+         */
+        FigureCheckRead: {
+            /** Expected */
+            expected: string[];
+            /** Figure */
+            figure: string;
+            issue: components["schemas"]["FigureIssue"];
+            /** Message */
+            message: string;
+        };
+        /**
+         * FigureIssue
+         * @enum {string}
+         */
+        FigureIssue: "unsupported" | "from_question" | "wrong_metric" | "wrong_company" | "wrong_model" | "wrong_scenario" | "wrong_period" | "reversed_direction";
         /** FinancialFactRead */
         FinancialFactRead: {
             /**
@@ -2330,15 +2410,6 @@ export interface components {
          * @enum {string}
          */
         Model: "dcf" | "ddm";
-        /**
-         * ModelAssumptions
-         * @description One run's assumptions: the owner's own, or the market defaults (defaults.py).
-         */
-        ModelAssumptions: {
-            /** Forecast Years */
-            forecast_years: number;
-            scenarios: components["schemas"]["ScenariosInput-Output"];
-        };
         /** ModelBreakdownRead */
         ModelBreakdownRead: {
             /** Base */
@@ -2349,6 +2420,27 @@ export interface components {
             present_value_forecast: string;
             /** Present Value Terminal */
             present_value_terminal: string;
+        };
+        /**
+         * ModelRunAssumptionsRead
+         * @description A stored run's assumptions, with what in them came from the market defaults.
+         */
+        ModelRunAssumptionsRead: {
+            /** Defaults Version */
+            defaults_version?: string | null;
+            /** Forecast Years */
+            forecast_years: number;
+            /** Payout Provenance */
+            payout_provenance?: (components["schemas"]["EnteredPayoutRead"] | components["schemas"]["PayoutProvenanceRead"]) | null;
+            scenarios: components["schemas"]["ScenariosInput-Output"];
+        };
+        /** ModelStalenessRead */
+        ModelStalenessRead: {
+            /** Message */
+            message: string;
+            /** Models */
+            models: components["schemas"]["Model"][];
+            reason: components["schemas"]["StaleReason"];
         };
         /** ModelValueRead */
         ModelValueRead: {
@@ -2471,6 +2563,78 @@ export interface components {
             text_source: components["schemas"]["TextSource"];
             /** Warnings */
             warnings: string[];
+        };
+        /** PayoutDividendRead */
+        PayoutDividendRead: {
+            /** Dividend Per Share */
+            dividend_per_share: string;
+            /**
+             * Event Id
+             * Format: uuid
+             */
+            event_id: string;
+            /**
+             * Ex Date
+             * Format: date
+             */
+            ex_date: string;
+        };
+        /**
+         * PayoutProvenanceRead
+         * @description A payout ratio worked out from the company's dividends and EPS (the market defaults').
+         */
+        PayoutProvenanceRead: {
+            /** Capped */
+            capped: boolean;
+            /** Defaults Version */
+            defaults_version: string;
+            /** Distribution Source */
+            distribution_source: string;
+            /** Dividend Source */
+            dividend_source: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            method: "average_of_matched_years";
+            /** Payout Ratio */
+            payout_ratio: string;
+            /** Scenarios */
+            scenarios: components["schemas"]["Scenario"][];
+            /** Third Party */
+            third_party: boolean;
+            /** Third Party Sources */
+            third_party_sources: string[];
+            /** Years */
+            years: components["schemas"]["PayoutYearRead"][];
+        };
+        /** PayoutYearRead */
+        PayoutYearRead: {
+            /** Adjustment Factor */
+            adjustment_factor: string;
+            /** Distribution Observation Ids */
+            distribution_observation_ids: string[];
+            /** Dividend Per Share */
+            dividend_per_share: string;
+            /** Dividends */
+            dividends: components["schemas"]["PayoutDividendRead"][];
+            /** Eps */
+            eps: string;
+            /** Eps Fact Ids */
+            eps_fact_ids: string[];
+            /** Eps Observation Ids */
+            eps_observation_ids: string[];
+            /** Eps Third Party Sources */
+            eps_third_party_sources: string[];
+            /** Fiscal Year */
+            fiscal_year: string;
+            /** Payout Ratio */
+            payout_ratio: string;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
         };
         /**
          * PeriodType
@@ -2703,6 +2867,11 @@ export interface components {
          * @enum {string}
          */
         Severity: "error" | "warning";
+        /**
+         * StaleReason
+         * @enum {string}
+         */
+        StaleReason: "model_version" | "no_price" | "inputs_changed" | "defaults_version" | "payout_changed" | "payout_not_recorded";
         /** StatementCellRead */
         StatementCellRead: {
             fact?: components["schemas"]["FinancialFactRead"] | null;
@@ -2834,25 +3003,32 @@ export interface components {
             /** Source */
             source: string;
         };
+        /**
+         * ValuationModelDefaultsRead
+         * @description The market defaults for one company: assumptions ready to run or adjust, and what
+         *     they come from. Only the assumptions and the note are read back when run.
+         */
+        ValuationModelDefaultsRead: {
+            /** Defaults Version */
+            defaults_version: string;
+            /** Forecast Years */
+            forecast_years: number;
+            /** Note */
+            note?: string | null;
+            payout_provenance: components["schemas"]["PayoutProvenanceRead"];
+            scenarios: components["schemas"]["ScenariosInput-Output"];
+        };
         /** ValuationModelRunCreate */
-        "ValuationModelRunCreate-Input": {
+        ValuationModelRunCreate: {
             /** Forecast Years */
             forecast_years: number;
             /** Note */
             note?: string | null;
             scenarios: components["schemas"]["ScenariosInput-Input"];
         };
-        /** ValuationModelRunCreate */
-        "ValuationModelRunCreate-Output": {
-            /** Forecast Years */
-            forecast_years: number;
-            /** Note */
-            note?: string | null;
-            scenarios: components["schemas"]["ScenariosInput-Output"];
-        };
         /** ValuationModelRunRead */
         ValuationModelRunRead: {
-            assumptions: components["schemas"]["ModelAssumptions"];
+            assumptions: components["schemas"]["ModelRunAssumptionsRead"];
             /** Blocked Count */
             blocked_count: number;
             /**
@@ -2901,9 +3077,13 @@ export interface components {
         };
         /** ValuationModelStatusRead */
         ValuationModelStatusRead: {
+            /** Defaults Version */
+            defaults_version: string;
             /** Latest Is Current */
             latest_is_current: boolean;
             latest_run: components["schemas"]["ValuationModelRunRead"] | null;
+            /** Stale Reasons */
+            stale_reasons: components["schemas"]["ModelStalenessRead"][];
         };
         /** ValuationRunRead */
         ValuationRunRead: {
@@ -4155,7 +4335,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ValuationModelRunCreate-Input"];
+                "application/json": components["schemas"]["ValuationModelRunCreate"];
             };
         };
         responses: {
@@ -4216,7 +4396,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ValuationModelRunCreate-Output"];
+                    "application/json": components["schemas"]["ValuationModelDefaultsRead"];
                 };
             };
             /** @description Not Found */

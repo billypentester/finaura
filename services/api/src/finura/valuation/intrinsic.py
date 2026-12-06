@@ -18,15 +18,19 @@ convention.
 
 A model whose inputs are missing or not meaningful (a zero or negative base)
 is blocked with the reason, for every scenario. A value that uses any
-third-party input is provisional.
+third-party input is provisional; for the dividend discount that includes a
+payout ratio worked out from third-party dividends (``PayoutProvenance``).
 """
 
 import hashlib
 import json
+import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal, localcontext
 from enum import StrEnum
+from typing import Any
 
 from finura.calculations.engine import (
     FactSet,
@@ -86,6 +90,107 @@ MODEL_FORMULAS = {
 }
 
 
+class PayoutMethod(StrEnum):
+    ENTERED = "entered"
+    """The owner's own payout ratio."""
+    AVERAGE_OF_MATCHED_YEARS = "average_of_matched_years"
+    """The market defaults' payout: the mean of the company's last matched fiscal years."""
+
+
+@dataclass(frozen=True)
+class PayoutDividend:
+    """One dividend record a payout year was matched with."""
+
+    event_id: uuid.UUID
+    ex_date: date
+    dividend_per_share: Decimal
+
+
+@dataclass(frozen=True)
+class PayoutYear:
+    """One fiscal year in a worked-out payout: its dividends over its EPS, both restated."""
+
+    fiscal_year: str
+    period_end: date
+    payout_ratio: Decimal
+    dividend_per_share: Decimal
+    """As declared, on the share count of the time."""
+    adjustment_factor: Decimal
+    """Bonus issues since: dividends are divided by this before the ratio."""
+    dividends: tuple[PayoutDividend, ...]
+    distribution_observation_ids: tuple[uuid.UUID, ...]
+    """The source's total for the year that the dividends add up to."""
+    eps: Decimal
+    eps_fact_ids: tuple[uuid.UUID, ...]
+    eps_observation_ids: tuple[uuid.UUID, ...]
+    eps_third_party_sources: tuple[str, ...]
+    """Empty when the EPS is a verified fact."""
+
+
+@dataclass(frozen=True)
+class PayoutProvenance:
+    """Where a worked-out payout ratio came from (the owner's own payout has none)."""
+
+    method: PayoutMethod
+    defaults_version: str
+    """The defaults whose payout rule (years, cap) worked it out."""
+    payout_ratio: Decimal
+    capped: bool
+    """The mean was above the cap and the cap is used."""
+    dividend_source: str
+    distribution_source: str
+    years: tuple[PayoutYear, ...]
+    scenarios: tuple[Scenario, ...]
+    """The cases whose payout ratio this is; any other case's is the owner's own."""
+
+    @property
+    def third_party_sources(self) -> tuple[str, ...]:
+        eps = {s for y in self.years for s in y.eps_third_party_sources}
+        # Dividend records and distributions only come from third parties.
+        return tuple(sorted({self.dividend_source, self.distribution_source, *eps}))
+
+    @property
+    def third_party(self) -> bool:
+        return bool(self.third_party_sources)
+
+    def canonical(self) -> dict[str, Any]:
+        """What the value depends on, as plain data; record order does not matter."""
+        return {
+            "method": self.method.value,
+            "defaults_version": self.defaults_version,
+            "payout_ratio": str(self.payout_ratio.normalize()),
+            "capped": self.capped,
+            "dividend_source": self.dividend_source,
+            "distribution_source": self.distribution_source,
+            "scenarios": sorted(s.value for s in self.scenarios),
+            "years": sorted(
+                (
+                    {
+                        "fiscal_year": y.fiscal_year,
+                        "period_end": y.period_end.isoformat(),
+                        "payout_ratio": str(y.payout_ratio.normalize()),
+                        "dividend_per_share": str(y.dividend_per_share.normalize()),
+                        "adjustment_factor": str(y.adjustment_factor.normalize()),
+                        "dividends": sorted(
+                            f"{d.event_id}|{d.ex_date.isoformat()}|"
+                            f"{d.dividend_per_share.normalize()}"
+                            for d in y.dividends
+                        ),
+                        "distribution_observation_ids": sorted(
+                            str(i) for i in y.distribution_observation_ids
+                        ),
+                        "eps": str(y.eps.normalize()),
+                        "eps_fact_ids": sorted(str(i) for i in y.eps_fact_ids),
+                        "eps_observation_ids": sorted(str(i) for i in y.eps_observation_ids),
+                        "eps_third_party_sources": sorted(y.eps_third_party_sources),
+                    }
+                    for y in self.years
+                ),
+                key=lambda y: str(y["period_end"]),
+            ),
+        }
+
+
 @dataclass(frozen=True)
 class ScenarioAssumptions:
     """Rates as fractions: 0.18 is 18%."""
@@ -104,24 +209,41 @@ class Assumptions:
     forecast_years: int
     scenarios: Mapping[Scenario, ScenarioAssumptions]
     """Always has the base case; bear and bull are optional."""
+    defaults_version: str | None = None
+    """The market defaults the rates are; ``None`` when they are the owner's own."""
+    payout_provenance: PayoutProvenance | None = None
+    """Where a worked-out payout came from; ``None`` when every payout is the owner's own."""
 
     def canonical(self) -> str:
-        """A stable text form: the same assumptions always give the same text."""
-        return json.dumps(
-            {
-                "forecast_years": self.forecast_years,
-                "scenarios": {
-                    scenario.value: {
-                        # normalize(): 0.18 and 0.180 are the same assumption
-                        "cost_of_equity": str(a.cost_of_equity.normalize()),
-                        "growth_rate": str(a.growth_rate.normalize()),
-                        "terminal_growth_rate": str(a.terminal_growth_rate.normalize()),
-                        "payout_ratio": str(a.payout_ratio.normalize()),
-                    }
-                    for scenario, a in sorted(self.scenarios.items())
-                },
+        """A stable text form: the same assumptions always give the same text.
+
+        The defaults version and payout provenance are left out when absent, so
+        the owner's own assumptions give the text they gave before both existed.
+        """
+        payload: dict[str, Any] = {
+            "forecast_years": self.forecast_years,
+            "scenarios": {
+                scenario.value: {
+                    # normalize(): 0.18 and 0.180 are the same assumption
+                    "cost_of_equity": str(a.cost_of_equity.normalize()),
+                    "growth_rate": str(a.growth_rate.normalize()),
+                    "terminal_growth_rate": str(a.terminal_growth_rate.normalize()),
+                    "payout_ratio": str(a.payout_ratio.normalize()),
+                }
+                for scenario, a in sorted(self.scenarios.items())
             },
-            sort_keys=True,
+        }
+        if self.defaults_version is not None:
+            payload["defaults_version"] = self.defaults_version
+        if self.payout_provenance is not None:
+            payload["payout_provenance"] = self.payout_provenance.canonical()
+        return json.dumps(payload, sort_keys=True)
+
+    def third_party_payout(self, scenario: Scenario) -> bool:
+        """The scenario's payout was worked out from third-party figures."""
+        provenance = self.payout_provenance
+        return (
+            provenance is not None and scenario in provenance.scenarios and provenance.third_party
         )
 
 
@@ -147,6 +269,8 @@ class ModelResult:
     reason_code: str | None = None
     reason: str | None = None
     inputs: tuple[InputUsed, ...] = ()
+    third_party_payout: bool = False
+    """Dividend discount only: the payout ratio was worked out from third-party figures."""
 
     @property
     def name(self) -> str:
@@ -158,8 +282,10 @@ class ModelResult:
 
     @property
     def provisional(self) -> bool:
-        """Computed with at least one third-party figure."""
-        return self.status is MetricStatus.COMPUTED and any(i.third_party for i in self.inputs)
+        """Computed with at least one third-party figure, the payout ratio included."""
+        return self.status is MetricStatus.COMPUTED and (
+            self.third_party_payout or any(i.third_party for i in self.inputs)
+        )
 
 
 @dataclass(frozen=True)
@@ -340,6 +466,8 @@ def value_models(
                     difference_to_price=_quantize(_divide(per_share, price.price) - 1),
                     breakdown=breakdown,
                     inputs=base.inputs,
+                    third_party_payout=model is Model.DDM
+                    and assumptions.third_party_payout(scenario),
                 )
             )
         sensitivities.append(
@@ -357,7 +485,11 @@ def model_fingerprint(
     face_value: Decimal | None,
     assumptions: Assumptions,
 ) -> str:
-    """Identifies the exact inputs and assumptions of a model run (with both engine versions)."""
+    """Identifies the exact inputs and assumptions of a model run (with both engine versions).
+
+    The assumptions' canonical text carries the defaults version and the payout's
+    dividend records when the run used them; the note and who ran it are left out.
+    """
     rows = [
         MODEL_VERSION,
         VALUATION_VERSION,  # trailing EPS and shares in issue come from that engine
