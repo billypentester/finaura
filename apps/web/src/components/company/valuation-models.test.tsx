@@ -1,4 +1,4 @@
-import type { ValuationModelRun, ValuationModelValue } from "@finura/shared-types";
+import type { FcfBase, ValuationModelRun, ValuationModelValue } from "@finura/shared-types";
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -29,6 +29,7 @@ function value(overrides: Partial<ValuationModelValue>): ValuationModelValue {
     reason: null,
     provisional: true,
     inputs: [],
+    primary: true,
     ...overrides,
   };
 }
@@ -82,6 +83,107 @@ const RUN: ValuationModelRun = {
   ],
 };
 
+function base(overrides: Partial<FcfBase>): FcfBase {
+  return {
+    method: "last_fiscal_year",
+    name: "Last fiscal year",
+    formula: "operating cash flow + capital expenditure, last fiscal year",
+    label: "FY2025",
+    primary: true,
+    selection: "Primary (policy dcf-base-0.1.0): the discounted cash flow's value is the one on this base",
+    status: "computed",
+    amount: "60000000000",
+    reason_code: null,
+    reason: null,
+    periods: [
+      {
+        label: "FY2025",
+        period_type: "annual",
+        period_start: "2025-01-01",
+        period_end: "2025-12-31",
+        weight: "1",
+        operating_cash_flow: "80000000000",
+        capital_expenditure: "-20000000000",
+        free_cash_flow: "60000000000",
+        revenue: null,
+        third_party_sources: ["stockanalysis"],
+      },
+    ],
+    trailing_revenue: null,
+    normalized_margin: null,
+    flags: [
+      {
+        code: "fcf_profit_divergence",
+        severity: "warning",
+        subject: "FY2025",
+        period_end: "2025-12-31",
+        message: "FY2025 free cash flow PKR 60,000.0m is 0.32x profit after tax",
+      },
+    ],
+    boundaries: [],
+    provisional: true,
+    policy_version: "dcf-base-0.1.0",
+    checks_version: "fcf-checks-0.1.0",
+    ...overrides,
+  };
+}
+
+const BREAK = {
+  code: "structural_break",
+  severity: "blocking" as const,
+  subject: "FY2023 to FY2024",
+  period_end: "2024-12-31",
+  message: "possible structural break from FY2023 to FY2024: revenue +126.7%",
+};
+const TRAILING = base({
+  method: "trailing_twelve_months",
+  name: "Trailing twelve months",
+  label: "12 months to 2026-03-31",
+  primary: false,
+  selection: "Alternative (policy dcf-base-0.1.0): for comparison only",
+  amount: "65000000000",
+  flags: [],
+});
+const THREE = base({
+  method: "three_year_average",
+  name: "Three-year average",
+  label: "FY2023 to FY2025",
+  primary: false,
+  selection: "Alternative (policy dcf-base-0.1.0): for comparison only",
+  status: "blocked",
+  amount: null,
+  reason_code: "structural_break",
+  reason: "possible structural break from FY2023 to FY2024: revenue +126.7%",
+  periods: [],
+  flags: [BREAK],
+});
+const WITH_BASES: ValuationModelRun = {
+  ...RUN,
+  results: [
+    value({ base_method: "last_fiscal_year", fcf_base: base({}) }),
+    RUN.results[1]!,
+    value({ base_method: "trailing_twelve_months", primary: false, fcf_base: TRAILING, value_per_share: "876.5" }),
+    value({
+      base_method: "three_year_average",
+      primary: false,
+      fcf_base: THREE,
+      status: "blocked",
+      value_per_share: null,
+      difference_to_price: null,
+      breakdown: null,
+      reason: THREE.reason,
+    }),
+  ],
+  sensitivities: [
+    { ...RUN.sensitivities[0]!, base_method: "last_fiscal_year" },
+    {
+      ...RUN.sensitivities[0]!,
+      base_method: "trailing_twelve_months",
+      values: RUN.sensitivities[0]!.values.map((row) => row.map((v) => (v === null ? null : "1"))),
+    },
+  ],
+};
+
 describe("ValuationModels", () => {
   afterEach(() => {
     cleanup();
@@ -90,7 +192,12 @@ describe("ValuationModels", () => {
 
   it("prefills the form with the latest run's assumptions and shows its values", async () => {
     routeFetch({
-      "GET /companies/FFC/valuation-model-runs/latest": () => ({ latest_run: RUN, latest_is_current: false }),
+      "GET /companies/FFC/valuation-model-runs/latest": () => ({
+        latest_run: RUN,
+        latest_is_current: false,
+        stale_reasons: [{ reason: "inputs_changed", models: ["dcf", "ddm"], message: "the price or inputs changed after this run" }],
+        defaults_version: "market-2026-12-05",
+      }),
     });
     renderWithQueryClient(<ValuationModels symbol="FFC" scope="consolidated" />);
 
@@ -98,7 +205,7 @@ describe("ValuationModels", () => {
     expect((costOfEquity as HTMLInputElement).value).toBe("18");
     expect((screen.getByLabelText("Forecast years before the terminal value") as HTMLInputElement).value).toBe("5");
     expect(screen.queryByLabelText("Bear: Cost of equity (%)")).toBeNull();
-    expect(screen.getByText(/out of date/)).toBeDefined();
+    expect(screen.getByText(/out of date: the price or inputs changed after this run/)).toBeDefined();
     expect(screen.getByText("Your note: policy rate plus a premium")).toBeDefined();
 
     const results = screen.getAllByRole("table")[1]!;
@@ -119,9 +226,50 @@ describe("ValuationModels", () => {
     expect(details.textContent).toContain("PKR 697,035.1m");
   });
 
+  it("shows the primary free cash flow base as the value and the others apart, for comparison", async () => {
+    routeFetch({
+      "GET /companies/FFC/valuation-model-runs/latest": () => ({
+        latest_run: WITH_BASES,
+        latest_is_current: true,
+        stale_reasons: [],
+        defaults_version: "market-2026-12-05",
+      }),
+    });
+    renderWithQueryClient(<ValuationModels symbol="FFC" scope="consolidated" />);
+
+    // The models' table has the primary base only, named with its periods.
+    const results = (await screen.findAllByRole("table"))[1]!;
+    const [, dcf] = within(results).getAllByRole("row");
+    expect(within(dcf!).getByText("Last fiscal year, FY2025")).toBeDefined();
+    expect(within(results).queryByText(/876\.50/)).toBeNull();
+    // Only the primary's sensitivity table is shown with the models.
+    expect(screen.getAllByRole("table", { name: /sensitivity$/ })).toHaveLength(1);
+
+    const bases = screen.getByRole("table", { name: "Free cash flow bases" });
+    const [, primary, trailing, three] = within(bases).getAllByRole("row");
+    expect(within(primary!).getByText("Primary")).toBeDefined();
+    expect(within(primary!).getByText("PKR 60,000.0m")).toBeDefined();
+    expect(within(trailing!).getByText("Alternative")).toBeDefined();
+    expect(within(trailing!).getByText(/PKR 876\.50/)).toBeDefined();
+    expect(within(three!).getByText(/Blocked: possible structural break/)).toBeDefined();
+
+    const checks = screen.getByRole("region", { name: "Free cash flow checks" });
+    expect(within(checks).getByText("No average spans this")).toBeDefined();
+    expect(within(checks).getByText(/0\.32x profit after tax/)).toBeDefined();
+
+    fireEvent.click(within(trailing!).getByRole("button", { name: "Trailing twelve months" }));
+    const details = screen.getByRole("region", { name: "Free cash flow base details" });
+    expect(details.textContent).toContain("Alternative (policy dcf-base-0.1.0): for comparison only");
+    expect(within(details).getByRole("table", { name: "Trailing twelve months periods" })).toBeDefined();
+    expect(details.textContent).toContain("third-party (stockanalysis)");
+    expect(
+      within(details).getByRole("table", { name: "Discounted cash flow, trailing twelve months sensitivity" }),
+    ).toBeDefined();
+  });
+
   it("sends rates as exact fraction strings, with optional scenarios", async () => {
     const calls = routeFetch({
-      "GET /companies/FFC/valuation-model-runs/latest": () => ({ latest_run: null, latest_is_current: false }),
+      "GET /companies/FFC/valuation-model-runs/latest": () => ({ latest_run: null, latest_is_current: false, stale_reasons: [], defaults_version: "market-2026-12-05" }),
       "POST /companies/FFC/valuation-model-runs": () => RUN,
     });
     renderWithQueryClient(<ValuationModels symbol="FFC" scope="consolidated" />);
@@ -164,7 +312,7 @@ describe("ValuationModels", () => {
       payout_ratio: "0.5468",
     });
     const calls = routeFetch({
-      "GET /companies/FFC/valuation-model-runs/latest": () => ({ latest_run: null, latest_is_current: false }),
+      "GET /companies/FFC/valuation-model-runs/latest": () => ({ latest_run: null, latest_is_current: false, stale_reasons: [], defaults_version: "market-2026-12-05" }),
       "GET /companies/FFC/valuation-model-runs/defaults": () => ({
         forecast_years: 5,
         scenarios: {
@@ -195,7 +343,7 @@ describe("ValuationModels", () => {
 
   it("says what is wrong before sending an incomplete form", async () => {
     const calls = routeFetch({
-      "GET /companies/FFC/valuation-model-runs/latest": () => ({ latest_run: null, latest_is_current: false }),
+      "GET /companies/FFC/valuation-model-runs/latest": () => ({ latest_run: null, latest_is_current: false, stale_reasons: [], defaults_version: "market-2026-12-05" }),
     });
     renderWithQueryClient(<ValuationModels symbol="FFC" scope="consolidated" />);
     await screen.findByText("No model run in this scope yet.");

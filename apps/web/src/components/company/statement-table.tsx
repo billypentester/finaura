@@ -1,9 +1,9 @@
 "use client";
 
 import type { Emphasis, Statement, StatementCell } from "@finura/shared-types";
-import { cn } from "cn";
 import { useState } from "react";
 
+import { FigureLegend, FigureText, Unavailable } from "@/components/evidence/figure";
 import { FactProvenance, ThirdPartyProvenance } from "@/components/evidence/provenance";
 import { sourceName } from "@/components/evidence/external-checks";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -12,7 +12,7 @@ import { formatDate, formatFactValue } from "@/lib/format";
 const EMPHASIS: Record<Emphasis, string> = {
   item: "",
   subtotal: "font-medium",
-  total: "font-semibold border-t-2",
+  total: "font-semibold border-t-2 border-t-foreground/15 bg-muted/30",
 };
 
 function cellKey(line: string, column: number): string {
@@ -22,14 +22,14 @@ function cellKey(line: string, column: number): string {
 /** A statement value; a third-party figure is italic and marked †. */
 export function CellText({ cell }: { cell: StatementCell }) {
   return (
-    <span className={cn(cell.third_party && "text-muted-foreground italic")}>
+    <FigureText provisional={cell.third_party !== null} label="third-party figure">
       {formatFactValue(cell.value, cell.unit)}
-      {cell.third_party ? <sup aria-label="third-party figure">†</sup> : null}
-    </span>
+    </FigureText>
   );
 }
 
-function CellValue({
+/** A statement value that can be selected for its source; a dash when there is none. */
+export function CellValue({
   cell,
   selected,
   onSelect,
@@ -38,7 +38,7 @@ function CellValue({
   selected: boolean;
   onSelect: () => void;
 }) {
-  if (!cell) return <span className="text-muted-foreground">—</span>;
+  if (!cell) return <Unavailable />;
   const vendor = cell.third_party;
   return (
     <button
@@ -46,7 +46,7 @@ function CellValue({
       onClick={onSelect}
       aria-pressed={selected}
       title={vendor ? `${sourceName(vendor.source)} figure, not verified` : "Verified fact"}
-      className="rounded px-1 underline-offset-2 hover:underline aria-pressed:bg-muted"
+      className="-mx-1 rounded px-1 underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none aria-pressed:bg-info-soft aria-pressed:ring-1 aria-pressed:ring-info/30"
     >
       <CellText cell={cell} />
     </button>
@@ -76,15 +76,15 @@ export function StatementTable({ statement }: { statement: Statement }) {
   }
   return (
     <div className="flex flex-col gap-3">
-      <Table>
+      <Table framed>
         <TableHeader>
           <TableRow>
-            <TableHead className="min-w-56">{statement.currency} millions</TableHead>
+            <TableHead className="sticky left-0 z-10 min-w-48 bg-secondary sm:min-w-56">{statement.currency} millions</TableHead>
             {statement.columns.map((column) => (
               <TableHead key={`${column.period_type}-${column.period_end}`} className="text-right">
                 <span className="flex flex-col items-end leading-tight">
-                  <span>{column.label}</span>
-                  <span className="text-xs font-normal text-muted-foreground">{formatDate(column.period_end)}</span>
+                  <span className="text-foreground">{column.label}</span>
+                  <span className="font-normal">{formatDate(column.period_end)}</span>
                 </span>
               </TableHead>
             ))}
@@ -94,14 +94,14 @@ export function StatementTable({ statement }: { statement: Statement }) {
           {statement.sections.map((section) => [
             section.title ? (
               <TableRow key={`section-${section.title}`} className="hover:bg-transparent">
-                <TableCell colSpan={statement.columns.length + 1} className="pt-4 text-xs font-medium uppercase text-muted-foreground">
+                <TableCell colSpan={statement.columns.length + 1} className="eyebrow bg-muted/20 pt-4">
                   {section.title}
                 </TableCell>
               </TableRow>
             ) : null,
             ...section.lines.map((line) => (
               <TableRow key={line.key} className={EMPHASIS[line.emphasis]}>
-                <TableCell>{line.label}</TableCell>
+                <TableCell className="sticky left-0 z-10 bg-card">{line.label}</TableCell>
                 {line.cells.map((cell, i) => {
                   const key = cellKey(line.key, i);
                   return (
@@ -119,10 +119,13 @@ export function StatementTable({ statement }: { statement: Statement }) {
           ])}
         </TableBody>
       </Table>
-      <p className="text-xs text-muted-foreground">
-        Per-share amounts in {statement.currency}. † Third-party figure, shown where no verified fact
-        exists; not used in calculations. — Not reported or not yet extracted.
-      </p>
+      <FigureLegend
+        verified="Verified fact: select it for its source page"
+        provisional="Third-party figure, shown where no verified fact exists; not used in calculations"
+        unavailable="Not reported or not yet extracted"
+      >
+        <span>Per-share amounts in {statement.currency}.</span>
+      </FigureLegend>
       {chosen?.fact ? <FactProvenance fact={chosen.fact} /> : null}
       {chosen?.third_party ? <ThirdPartyProvenance value={chosen.third_party} /> : null}
     </div>

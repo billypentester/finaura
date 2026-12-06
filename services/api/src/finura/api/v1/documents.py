@@ -1,10 +1,12 @@
 import uuid
+from collections.abc import Sequence
 from datetime import date
 from pathlib import PurePath
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, File, Form, Path, Query, UploadFile, status
 from sqlalchemy import desc, func, select
+from sqlalchemy.orm import Session
 
 from finura.api.deps import ActorDep, JobSessionFactoryDep, SessionDep, SettingsDep
 from finura.api.errors import ErrorResponse
@@ -14,7 +16,14 @@ from finura.core.errors import NotFoundError, PayloadTooLargeError
 from finura.evidence.models import DocumentType, SourceDocument
 from finura.ingestion import service
 from finura.ingestion.models import SUCCESSFUL_JOB_STATUSES, DocumentPage, IngestionJob
-from finura.ingestion.schemas import DocumentList, DocumentRead, JobRead, PageRead
+from finura.ingestion.schemas import (
+    CandidateCounts,
+    DocumentList,
+    DocumentRead,
+    ExtractionSummary,
+    JobRead,
+    PageRead,
+)
 from finura.ingestion.storage import StoredFileTooLargeError
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -24,6 +33,33 @@ _ERRORS: dict[int | str, dict[str, object]] = {
 }
 
 OptionalText = Annotated[str | None, Form(max_length=2000)]
+
+
+def document_reads(session: Session, documents: Sequence[SourceDocument]) -> list[DocumentRead]:
+    """Documents with their latest extraction (two queries for any number of documents)."""
+    jobs = service.latest_jobs(session, [d.id for d in documents])
+    counts = service.candidate_counts_by_job(session, [job.id for job in jobs.values()])
+    reads = []
+    for document in documents:
+        job = jobs.get(document.id)
+        summary = (
+            ExtractionSummary(
+                job_id=job.id,
+                status=job.status,
+                created_at=job.created_at,
+                finished_at=job.finished_at,
+                candidate_count=job.candidate_count,
+                candidates=CandidateCounts(
+                    **{status.value: n for status, n in counts[job.id].items()}
+                ),
+            )
+            if job
+            else None
+        )
+        reads.append(
+            DocumentRead.model_validate(document).model_copy(update={"latest_extraction": summary})
+        )
+    return reads
 
 
 @router.post(
@@ -71,7 +107,7 @@ def register_document(
         actor=actor,
         settings=settings,
     )
-    return DocumentRead.model_validate(document)
+    return document_reads(session, [document])[0]
 
 
 @router.get("", response_model=DocumentList, responses=_ERRORS)
@@ -91,7 +127,7 @@ def list_documents(
         statement.order_by(desc(SourceDocument.created_at)).limit(limit).offset(offset)
     ).all()
     return DocumentList(
-        items=[DocumentRead.model_validate(d) for d in documents],
+        items=document_reads(session, documents),
         total=total,
         limit=limit,
         offset=offset,
@@ -100,7 +136,7 @@ def list_documents(
 
 @router.get("/{document_id}", response_model=DocumentRead, responses=_ERRORS)
 def get_document(session: SessionDep, document_id: uuid.UUID) -> DocumentRead:
-    return DocumentRead.model_validate(service.get_document(session, document_id))
+    return document_reads(session, [service.get_document(session, document_id)])[0]
 
 
 @router.get("/{document_id}/pages/{page_number}", response_model=PageRead, responses=_ERRORS)

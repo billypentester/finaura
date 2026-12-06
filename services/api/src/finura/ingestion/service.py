@@ -23,7 +23,7 @@ from decimal import Decimal
 
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from finura.companies.models import Company
 from finura.companies.service import get_company_by_symbol, normalize_alias
@@ -305,6 +305,41 @@ def get_job(session: Session, job_id: uuid.UUID) -> IngestionJob:
     return job
 
 
+def latest_jobs(session: Session, document_ids: list[uuid.UUID]) -> dict[uuid.UUID, IngestionJob]:
+    """Each document's newest extraction job, for several documents in one query."""
+    if not document_ids:
+        return {}
+    ranked = (
+        select(
+            IngestionJob.id,
+            func.row_number()
+            .over(
+                partition_by=IngestionJob.document_id,
+                order_by=(IngestionJob.created_at.desc(), IngestionJob.id.desc()),
+            )
+            .label("rank"),
+        )
+        .where(IngestionJob.document_id.in_(document_ids))
+        .subquery()
+    )
+    jobs = session.scalars(
+        select(IngestionJob)
+        .join(ranked, IngestionJob.id == ranked.c.id)
+        .where(ranked.c.rank == 1)
+        # A summary needs none of the job's warnings or reconciliations.
+        .options(
+            load_only(
+                IngestionJob.document_id,
+                IngestionJob.status,
+                IngestionJob.created_at,
+                IngestionJob.finished_at,
+                IngestionJob.candidate_count,
+            )
+        )
+    ).all()
+    return {job.document_id: job for job in jobs}
+
+
 def candidate_counts(session: Session, job_id: uuid.UUID) -> dict[CandidateStatus, int]:
     return candidate_counts_by_job(session, [job_id])[job_id]
 
@@ -314,6 +349,8 @@ def candidate_counts_by_job(
 ) -> dict[uuid.UUID, dict[CandidateStatus, int]]:
     """Candidate counts per status for several jobs in one query."""
     counts = {job_id: dict.fromkeys(CandidateStatus, 0) for job_id in job_ids}
+    if not job_ids:
+        return counts
     rows = session.execute(
         select(CandidateFact.job_id, CandidateFact.status, func.count())
         .where(CandidateFact.job_id.in_(job_ids))

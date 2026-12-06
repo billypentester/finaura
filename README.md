@@ -239,9 +239,9 @@ recorded as `api:<FINURA_OPERATOR_NAME>`.
 
 | Page | What it does |
 |---|---|
-| `/` Analyst | Commands and questions (see below). The conversation lives only in the browser tab |
-| `/companies/{symbol}` | The company report, in tabs: **Overview**, **Financials** (standard-template statements, annual or quarterly; select a value to see its source page), **Metrics** (formulas, inputs, blocked reasons; Recalculate), **Valuation** (multiples, history and peers; DCF and dividend discount with your assumptions or "Fill with market defaults"; scenarios and sensitivity), **Prices** (chart and history; Refresh prices), **Dividends** (events with quality issues, and the analysis by fiscal year), **Evidence** (documents, "Find new reports", third-party refresh, calculation fingerprints) |
-| `/documents` | Registered documents; upload a PDF |
+| `/` Analyst | Commands and questions (see below). The conversation is kept while you move between pages and lost on reload. `/?company=FFC` (the report's **Ask the analyst** button) starts with that company in focus |
+| `/companies/{symbol}` | The company report (a warning when the latest stored close is more than 7 days old), in tabs: **Overview**, **Financials** (standard-template statements, annual or quarterly; select a value to see its source page), **Metrics** (formulas, inputs, blocked reasons; Recalculate), **Valuation** (multiples, history and peers; DCF and dividend discount with your assumptions or "Fill with market defaults"; scenarios and sensitivity), **Prices** (chart and history; Refresh prices), **Dividends** (events with quality issues, and the analysis by fiscal year), **Evidence** (documents, "Find new reports", third-party refresh, calculation fingerprints) |
+| `/documents` | Registered documents with their review state (awaiting review, reviewed, not extracted, failed), filters and search; upload a PDF |
 | `/documents/{id}` | Provenance, extraction jobs with live status and reconciliation checks, (re-)extract, page text viewer |
 | `/review/{jobId}` | Candidate facts with evidence, issues and corroborations; approve, reject, or preview and apply a batch |
 

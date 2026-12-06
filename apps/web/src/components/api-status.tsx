@@ -2,8 +2,8 @@
 
 import type { ReadinessResponse } from "@finura/shared-types";
 import { useQuery } from "@tanstack/react-query";
+import { cn } from "cn";
 
-import { Badge } from "@/components/ui/badge";
 import { ApiError, apiGet } from "@/lib/api-client";
 
 export const readinessQueryKey = ["health", "ready"] as const;
@@ -16,7 +16,16 @@ function describeError(error: Error): string {
   return error.message;
 }
 
-export function ApiStatus() {
+type State = "checking" | "connected" | "unavailable";
+
+const STATES: Record<State, { label: string; dot: string; text: string }> = {
+  checking: { label: "Checking…", dot: "bg-muted-foreground/50 animate-pulse", text: "text-muted-foreground" },
+  connected: { label: "Connected", dot: "bg-positive", text: "text-positive" },
+  unavailable: { label: "Unavailable", dot: "bg-destructive", text: "text-destructive" },
+};
+
+/** The backend's readiness, polled. `compact` shows only a dot (the collapsed sidebar). */
+export function ApiStatus({ compact = false }: { compact?: boolean }) {
   const { data, error, isPending } = useQuery({
     queryKey: readinessQueryKey,
     queryFn: ({ signal }) => apiGet<ReadinessResponse>("/health/ready", { signal }),
@@ -24,25 +33,24 @@ export function ApiStatus() {
     refetchInterval: READINESS_POLL_MS,
   });
 
-  const connected = data?.status === "ok";
+  const state: State = isPending ? "checking" : data?.status === "ok" ? "connected" : "unavailable";
+  const { label, dot, text } = STATES[state];
+  const detail =
+    state === "unavailable" ? (error ? describeError(error) : "The API reported a degraded state.") : null;
 
   return (
-    <section aria-label="Backend status" className="flex flex-col gap-1.5 text-sm" aria-live="polite">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-muted-foreground">Backend</span>
-        {isPending ? (
-          <Badge variant="outline">Checking…</Badge>
-        ) : connected ? (
-          <Badge>Connected</Badge>
-        ) : (
-          <Badge variant="destructive">Unavailable</Badge>
-        )}
+    <section
+      aria-label="Backend status"
+      aria-live="polite"
+      className={cn("flex flex-col gap-1 text-xs", compact && "items-center")}
+      title={compact ? `Backend ${label.toLowerCase()}${detail ? `: ${detail}` : ""}` : undefined}
+    >
+      <div className="flex items-center gap-2">
+        <span aria-hidden className={cn("size-2 shrink-0 rounded-full", dot)} />
+        <span className={compact ? "sr-only" : "text-muted-foreground"}>Backend</span>
+        <span className={cn("font-medium", text, compact && "sr-only")}>{label}</span>
       </div>
-      {!isPending && !connected ? (
-        <p className="text-xs text-muted-foreground">
-          {error ? describeError(error) : "The API reported a degraded state."}
-        </p>
-      ) : null}
+      {detail ? <p className={cn("leading-snug text-muted-foreground", compact && "sr-only")}>{detail}</p> : null}
     </section>
   );
 }

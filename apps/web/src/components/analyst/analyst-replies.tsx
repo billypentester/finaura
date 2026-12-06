@@ -15,6 +15,7 @@ import Link from "next/link";
 import { runCalculations } from "@/components/company/company-actions";
 import { CompanyHeading, CompanySnapshot } from "@/components/company/company-snapshot";
 import { PriceSummary } from "@/components/company/price-summary";
+import { FigureText } from "@/components/evidence/figure";
 import { Loading } from "@/components/loading";
 import { QueryError } from "@/components/query-error";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -249,10 +250,6 @@ async function valuate(
   return { resolution, valuation: { company: resolution.company, scope, run, models } };
 }
 
-function Provisional({ provisional }: { provisional: boolean }) {
-  return provisional ? <sup aria-label="provisional, third-party">†</sup> : null;
-}
-
 function ModelSummary({ models }: { models: ValuationModelStatus }) {
   const run = models.latest_run;
   if (!run) {
@@ -276,8 +273,9 @@ function ModelSummary({ models }: { models: ValuationModelStatus }) {
               <span className="text-muted-foreground">blocked ({r.reason})</span>
             ) : (
               <>
-                {run.currency} {formatDecimal(r.value_per_share, 2, 2)}
-                <Provisional provisional={r.provisional} />
+                <FigureText provisional={r.provisional}>
+                  {run.currency} {formatDecimal(r.value_per_share, 2, 2)}
+                </FigureText>
                 {r.difference_to_price !== null
                   ? ` (${formatMetric(r.difference_to_price, "ratio", null)} against the price)`
                   : ""}
@@ -313,23 +311,22 @@ export function ValuationReply({ messageId, company, onAsk }: { messageId: strin
   if (!valuation) return <NotResolved resolution={resolution} onAsk={onAsk} />;
   const { run } = valuation;
   return (
-    <div className="flex flex-col gap-3 text-sm">
+    <div className="flex flex-col gap-4 text-sm">
       <CompanyHeading company={valuation.company} />
       <p>
         At {run.currency} {formatDecimal(run.price, 2, 2)}, the final price on {formatDate(run.price_date)}, from{" "}
         {humanize(valuation.scope)} statements:
       </p>
-      <ul className="list-disc pl-5">
+      <ul className="divide-y rounded-lg border">
         {run.results.map((r) => (
-          <li key={r.key}>
+          <li key={r.key} className="flex flex-wrap items-baseline justify-between gap-x-4 px-3 py-2">
             {r.name}:{" "}
             {r.value === null ? (
-              <span className="text-muted-foreground">blocked ({r.reason})</span>
+              <span className="text-xs text-muted-foreground">blocked ({r.reason})</span>
             ) : (
-              <>
+              <FigureText provisional={r.provisional} className="font-medium tabular-nums">
                 {formatMetric(r.value, r.unit, run.currency)}
-                <Provisional provisional={r.provisional} />
-              </>
+              </FigureText>
             )}
           </li>
         ))}

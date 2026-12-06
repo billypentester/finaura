@@ -3478,6 +3478,16 @@
             "title": "Id",
             "type": "string"
           },
+          "latest_extraction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExtractionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "origin": {
             "$ref": "#/components/schemas/DocumentOrigin"
           },
@@ -3771,6 +3781,53 @@
         ],
         "title": "ExtractionMethod",
         "type": "string"
+      },
+      "ExtractionSummary": {
+        "description": "A document's latest extraction job: how far processing and review have got.",
+        "properties": {
+          "candidate_count": {
+            "title": "Candidate Count",
+            "type": "integer"
+          },
+          "candidates": {
+            "$ref": "#/components/schemas/CandidateCounts"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          }
+        },
+        "required": [
+          "job_id",
+          "status",
+          "created_at",
+          "finished_at",
+          "candidate_count",
+          "candidates"
+        ],
+        "title": "ExtractionSummary",
+        "type": "object"
       },
       "FactList": {
         "properties": {

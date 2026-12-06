@@ -230,6 +230,17 @@ is CLI only: "Find new reports" reads the owner's market database.
 - [x] Tests: 416 backend; 65 frontend (proxy security, sign-in, formatting, analyst flows, review rules). Checked against the real database through the production build: health, 401 without or with a wrong session, authenticated reads, path traversal (404), cross-site POST (403)
 - [ ] Not tested in a real browser by an automated suite (no Playwright yet). Conversations are not saved (no chat backend yet)
 
+### Interface polish (2026-12-06)
+
+From the owner's design brief; no figure, calculation or rule changed.
+
+- [x] Design tokens (colours, spacing, type) and shared pieces: `components/evidence/figure.tsx` (figures with the provisional mark †, legend, unavailable values), `components/evidence/status-badge.tsx`, `components/stat.tsx`, `SectionHeader`; badge variants positive, warning, info and muted
+- [x] Sidebar and shell: collapsible sidebar (remembered in the browser where storage works), content width capped
+- [x] Company report: overview snapshot, key financials, price summary with a warning when the latest stored close is more than 7 days old, **Ask the analyst** (`/?company=FFC`); the Valuation tab's model presentation and the discounted cash flow's bases (above)
+- [x] Analyst: the conversation is kept in the workspace layout while moving between pages (lost on reload; questions are never re-sent on their own)
+- [x] Documents and review: each document shows its review state from its latest extraction, with filters and search. The API adds `DocumentRead.latest_extraction` (job status and candidate counts by status, two queries for any number of documents); the document's own `evidence_status`, set at registration and never updated, is no longer shown
+- [x] Tests (2026-12-06, everything above in Phase 5 and here): 836 backend, 136 frontend; `next build` passes
+
 ## No authentication (2026-11-14)
 
 The owner decided Finura has no login: it is a single-user local tool.

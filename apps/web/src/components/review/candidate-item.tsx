@@ -17,7 +17,7 @@ import { formatDateTime, formatDecimal, formatMoney, formatPeriod, humanize } fr
 
 function IssueBadge({ issue }: { issue: CandidateIssue }) {
   return (
-    <Badge variant={issue.severity === "error" ? "destructive" : "outline"} title={issue.message}>
+    <Badge variant={issue.severity === "error" ? "destructive" : "warning"} title={issue.message}>
       {issue.code}
     </Badge>
   );
@@ -29,6 +29,8 @@ export function useReviewInvalidation(jobId: string) {
     Promise.all([
       queryClient.invalidateQueries({ queryKey: ["job", jobId] }),
       queryClient.invalidateQueries({ queryKey: ["document"] }),
+      // Document lists show each document's review progress.
+      queryClient.invalidateQueries({ queryKey: ["documents"] }),
       // Approvals change verified facts, and with them every calculation.
       queryClient.invalidateQueries({ queryKey: ["company"] }),
     ]);
@@ -160,10 +162,11 @@ export function CandidateItem({ candidate }: { candidate: Candidate }) {
     ? `/documents/${candidate.document_id}?page=${candidate.page_number}`
     : `/documents/${candidate.document_id}`;
   return (
-    <details className="group px-3 py-2">
-      <summary className="flex cursor-pointer list-none flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+    <details className="group px-4 py-2.5 open:bg-muted/30">
+      <summary className="flex cursor-pointer list-none flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
         <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-          <span className="text-xs text-muted-foreground">p. {candidate.page_number ?? "—"}</span>
+          <span aria-hidden className="text-muted-foreground transition-transform group-open:rotate-90">›</span>
+          <span className="text-xs text-muted-foreground tabular-nums">p. {candidate.page_number ?? "—"}</span>
           <span className="font-medium">{candidate.original_label}</span>
           <span className="text-xs text-muted-foreground">
             {candidate.concept ?? "unmapped"} · {formatPeriod(candidate.period_type, candidate.period_end)}
@@ -171,7 +174,7 @@ export function CandidateItem({ candidate }: { candidate: Candidate }) {
           </span>
         </span>
         <span className="flex flex-wrap items-center gap-1.5">
-          <span className="tabular-nums">{candidate.original_value}</span>
+          <span className="font-medium tabular-nums">{candidate.original_value}</span>
           <span className="text-xs text-muted-foreground tabular-nums">→ {normalized(candidate)}</span>
           {candidate.issues.map((issue) => (
             <IssueBadge key={issue.code} issue={issue} />
@@ -179,8 +182,8 @@ export function CandidateItem({ candidate }: { candidate: Candidate }) {
           <ExternalCheckBadges checks={candidate.external_checks} />
         </span>
       </summary>
-      <div className="mt-2 flex flex-col gap-3 border-t pt-2 text-sm">
-        <pre className="overflow-x-auto rounded bg-muted/40 p-2 font-mono text-xs whitespace-pre-wrap">
+      <div className="mt-3 flex flex-col gap-3 border-t pt-3 text-sm">
+        <pre className="overflow-x-auto rounded-md border bg-card p-3 font-mono text-xs whitespace-pre-wrap">
           {candidate.line_text}
         </pre>
         <dl className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[auto_1fr]">
@@ -215,7 +218,7 @@ export function CandidateItem({ candidate }: { candidate: Candidate }) {
         {candidate.issues.length ? (
           <ul className="flex flex-col gap-1">
             {candidate.issues.map((issue) => (
-              <li key={issue.code} className={issue.severity === "error" ? "text-destructive" : undefined}>
+              <li key={issue.code} className={issue.severity === "error" ? "text-destructive" : "text-warning"}>
                 <strong>{humanize(issue.severity)}</strong> ({issue.code}): {issue.message}
               </li>
             ))}

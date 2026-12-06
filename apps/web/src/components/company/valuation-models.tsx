@@ -2,12 +2,11 @@
 
 import type {
   ScenarioAssumptions,
-  Sensitivity,
   StatementScope,
   ValuationModelRun,
   ValuationModelDefaults,
   ValuationModelRunCreate,
-  ValuationModelValue,
+  ValuationModelStatus,
   ValuationScenario,
 } from "@finura/shared-types";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -15,18 +14,23 @@ import { cn } from "cn";
 import { Calculator } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
+import { ASSUMPTION } from "@/components/evidence/figure";
 import { Loading } from "@/components/loading";
+import { SectionHeader } from "@/components/page-header";
 import { QueryError, errorMessage } from "@/components/query-error";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { apiGet, apiPost } from "@/lib/api-client";
-import { formatDate, formatDateTime, formatDecimal, formatMetric, formatMoney, formatPeriod, shiftDecimal } from "@/lib/format";
+import { formatDate, formatDateTime, formatDecimal, formatMetric, formatPeriod, shiftDecimal } from "@/lib/format";
 import { queryKeys, useValuationModels } from "@/lib/queries";
 
+import { DcfBases } from "./dcf-bases";
 import { MetricValueDetails } from "./metric-table";
+import { Breakdown, PerShare, SCENARIO_NAMES, SCENARIOS, SensitivityTable } from "./valuation-model-parts";
 
 type Field = keyof ScenarioAssumptions;
 type Percentages = Record<Field, string>;
@@ -37,8 +41,6 @@ const FIELDS: { key: Field; label: string }[] = [
   { key: "terminal_growth_rate", label: "Terminal growth" },
   { key: "payout_ratio", label: "Payout ratio (dividend discount)" },
 ];
-const SCENARIOS: ValuationScenario[] = ["bear", "base", "bull"];
-const SCENARIO_NAMES: Record<ValuationScenario, string> = { bear: "Bear", base: "Base", bull: "Bull" };
 const PERCENT = /^-?\d+(\.\d+)?$/;
 const EMPTY: Percentages = { cost_of_equity: "", growth_rate: "", terminal_growth_rate: "", payout_ratio: "" };
 
@@ -165,17 +167,28 @@ function AssumptionsForm({
   }
 
   return (
-    <form onSubmit={submit} aria-label="Valuation assumptions" className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">
-          Your assumptions as percentages, or the market defaults to start from. They are stored with the run.
-        </p>
-        <Button type="button" variant="ghost" size="sm" onClick={() => defaults.mutate()} disabled={defaults.isPending}>
+    <form
+      id="valuation-assumptions"
+      onSubmit={submit}
+      aria-label="Valuation assumptions"
+      className="flex scroll-mt-6 flex-col gap-4 rounded-lg border border-info/20 bg-info-soft/40 p-4"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex flex-col gap-0.5">
+          <h4 className="flex items-center gap-2 text-sm font-semibold">
+            <span aria-hidden className="inline-block size-2 rounded-sm bg-info" />
+            Your assumptions
+          </h4>
+          <p className="text-xs text-muted-foreground">
+            As percentages, or the market defaults to start from. They are stored with the run.
+          </p>
+        </div>
+        <Button type="button" variant="outline" size="sm" onClick={() => defaults.mutate()} disabled={defaults.isPending}>
           {defaults.isPending ? "Filling…" : "Fill with market defaults"}
         </Button>
       </div>
       <div className="overflow-x-auto">
-        <Table>
+        <Table framed>
           <TableHeader>
             <TableRow>
               <TableHead>Assumption (%)</TableHead>
@@ -211,7 +224,7 @@ function AssumptionsForm({
                           aria-label={`${SCENARIO_NAMES[scenario]}: ${label} (%)`}
                           value={values[key]}
                           onChange={(e) => setField(scenario, key, e.target.value)}
-                          className="w-24"
+                          className={cn("w-24 tabular-nums", ASSUMPTION)}
                         />
                       ) : (
                         <span className="text-xs text-muted-foreground">—</span>
@@ -224,27 +237,30 @@ function AssumptionsForm({
           </TableBody>
         </Table>
       </div>
-      <div className="flex flex-col gap-1">
+      <div className="grid gap-4 sm:grid-cols-[auto_1fr]">
+      <div className="flex flex-col gap-1.5">
         <Label htmlFor="model-years">Forecast years before the terminal value</Label>
         <Input
           id="model-years"
           inputMode="numeric"
           value={state.years}
           onChange={(e) => setState((s) => ({ ...s, years: e.target.value }))}
-          className="w-24"
+          className={cn("w-24 bg-card tabular-nums", ASSUMPTION)}
         />
       </div>
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1.5">
         <Label htmlFor="model-note">Why these assumptions (optional)</Label>
         <Textarea
           id="model-note"
           value={state.note}
           onChange={(e) => setState((s) => ({ ...s, note: e.target.value }))}
           maxLength={2000}
+          className="bg-card"
         />
       </div>
+      </div>
       <div className="flex flex-col items-start gap-1">
-        <Button type="submit" variant="outline" size="sm" disabled={mutation.isPending}>
+        <Button type="submit" size="sm" disabled={mutation.isPending}>
           <Calculator data-icon="inline-start" />
           {mutation.isPending ? "Valuing…" : "Run the models"}
         </Button>
@@ -258,113 +274,87 @@ function AssumptionsForm({
   );
 }
 
-function PerShare({ value, currency }: { value: ValuationModelValue; currency: string }) {
-  if (value.status !== "computed" || value.value_per_share === null) {
-    return (
-      <span className="text-xs text-muted-foreground" title={value.reason ?? undefined}>
-        blocked
-      </span>
-    );
-  }
+/** The assumptions this run used (not the form's, which may since have changed), and where any came from. */
+function AssumptionsUsed({ run }: { run: ValuationModelRun }) {
+  const { assumptions } = run;
+  const scenarios = SCENARIOS.filter((s) => assumptions.scenarios[s]);
+  const payout = assumptions.payout_provenance;
   return (
-    <span className={cn("flex flex-col items-end", value.provisional && "text-muted-foreground italic")}>
-      <span>
-        {currency} {formatDecimal(value.value_per_share, 2, 2)}
-        {value.provisional ? <sup aria-label="provisional, third-party">†</sup> : null}
-      </span>
-      {value.difference_to_price !== null ? (
-        <span className="text-xs text-muted-foreground">
-          {formatMetric(value.difference_to_price, "ratio", null)} against the price
-        </span>
-      ) : null}
-    </span>
-  );
-}
-
-function Breakdown({ values, currency }: { values: ValuationModelValue[]; currency: string }) {
-  const computed = values.filter((v) => v.breakdown);
-  if (!computed.length) return null;
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Scenario</TableHead>
-          <TableHead className="text-right">Base amount</TableHead>
-          <TableHead className="text-right">Forecast years (present value)</TableHead>
-          <TableHead className="text-right">Terminal value (present value)</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {computed.map((v) => (
-          <TableRow key={v.scenario}>
-            <TableCell>{SCENARIO_NAMES[v.scenario]}</TableCell>
-            {[v.breakdown!.base, v.breakdown!.present_value_forecast, v.breakdown!.present_value_terminal].map((amount, i) => (
-              <TableCell key={i} className="text-right tabular-nums">
-                {v.model === "dcf" ? formatMoney(amount, currency) : `${currency} ${formatDecimal(amount, 2, 2)}`}
-              </TableCell>
+    <section aria-label="Assumptions used" className="flex flex-col gap-2">
+      <h4 className="flex flex-wrap items-center gap-2 text-sm font-medium">
+        <span aria-hidden className="inline-block size-2 rounded-sm bg-info" />
+        Assumptions used in this run
+        <span className="font-normal text-muted-foreground">· {assumptions.forecast_years} forecast years</span>
+        {assumptions.defaults_version ? (
+          <Badge variant="info">Market defaults {assumptions.defaults_version}</Badge>
+        ) : (
+          <Badge variant="info">Entered</Badge>
+        )}
+      </h4>
+      <Table framed aria-label="Assumptions used in this run">
+        <TableHeader>
+          <TableRow>
+            <TableHead>Assumption</TableHead>
+            {scenarios.map((s) => (
+              <TableHead key={s} className="text-right">
+                {SCENARIO_NAMES[s]}
+              </TableHead>
             ))}
           </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  );
-}
-
-function SensitivityTable({ table, name, currency }: { table: Sensitivity; name: string; currency: string }) {
-  const middle = Math.floor(table.cost_of_equity.length / 2);
-  return (
-    <div className="flex flex-col gap-1">
-      <h5 className="text-sm font-medium">{name}: value per share, base case</h5>
-      <div className="overflow-x-auto">
-        <Table aria-label={`${name} sensitivity`}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Cost of equity ↓ / terminal growth →</TableHead>
-              {table.terminal_growth_rate.map((growth) => (
-                <TableHead key={growth} className="text-right">
-                  {formatMetric(growth, "ratio", null)}
-                </TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {table.cost_of_equity.map((rate, row) => (
-              <TableRow key={rate}>
-                <TableCell>{formatMetric(rate, "ratio", null)}</TableCell>
-                {table.values[row]!.map((cell, column) => (
-                  <TableCell
-                    key={column}
-                    className={cn("text-right tabular-nums", row === middle && column === middle && "font-semibold")}
-                  >
-                    {cell === null ? "—" : `${currency} ${formatDecimal(cell, 2, 2)}`}
+        </TableHeader>
+        <TableBody>
+          {FIELDS.map(({ key, label }) => (
+            <TableRow key={key}>
+              <TableCell>{label}</TableCell>
+              {scenarios.map((s) => {
+                const value = assumptions.scenarios[s]?.[key];
+                return (
+                  <TableCell key={s} className={cn("text-right tabular-nums", ASSUMPTION)}>
+                    {value === undefined || value === null ? "—" : formatMetric(String(value), "ratio", null)}
                   </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-    </div>
+                );
+              })}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      {payout?.method === "average_of_matched_years" ? (
+        <p className="text-xs text-warning">
+          Payout ratio worked out from {payout.years.length} matched years of third-party dividends
+          {payout.capped ? ", capped" : ""}; the dividend discount values are provisional.
+        </p>
+      ) : null}
+    </section>
   );
 }
 
-function Results({ run, current }: { run: ValuationModelRun; current: boolean }) {
+function Results({ run, status }: { run: ValuationModelRun; status: ValuationModelStatus }) {
   const [selected, setSelected] = useState<string | null>(null);
-  const scenarios = SCENARIOS.filter((s) => run.results.some((r) => r.scenario === s));
-  const models = [...new Set(run.results.map((r) => r.model))];
-  const chosen = run.results.filter((r) => r.model === selected);
+  // The models' values: an alternative free cash flow base is shown apart, for comparison.
+  const primary = run.results.filter((r) => r.primary !== false);
+  const scenarios = SCENARIOS.filter((s) => primary.some((r) => r.scenario === s));
+  const models = [...new Set(primary.map((r) => r.model))];
+  const chosen = primary.filter((r) => r.model === selected);
+  const bases = new Set(primary.map((r) => r.base_method ?? null));
+  const tables = run.sensitivities.filter((t) => bases.has(t.base_method ?? null));
+  const stale = status.stale_reasons.map((s) => s.message).join("; ");
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">
+        {status.latest_is_current ? null : (
+          <Badge variant="warning" className="mr-2">
+            Out of date
+          </Badge>
+        )}
         At {run.currency} {formatDecimal(run.price, 2, 2)}, the final price on {formatDate(run.price_date)}.{" "}
         {run.computed_count} computed
         {run.provisional_count ? ` (${run.provisional_count} provisional)` : ""}, {run.blocked_count} blocked ·{" "}
         {run.model_version}, {formatDateTime(run.created_at)}, {run.assumptions.forecast_years} forecast years
-        {current ? "" : " · out of date: the price or inputs have changed since"}
+        {status.latest_is_current ? "" : ` · out of date: ${stale || "the price or inputs have changed since"}`}
       </p>
-      {run.note ? <p className="text-sm">Your note: {run.note}</p> : null}
-      <Table>
+      {run.note ? <p className="border-l-2 border-info/40 pl-3 text-sm">Your note: {run.note}</p> : null}
+      <Table framed aria-label="Model values">
         <TableHeader>
           <TableRow>
             <TableHead>Model</TableHead>
@@ -378,23 +368,27 @@ function Results({ run, current }: { run: ValuationModelRun; current: boolean })
         </TableHeader>
         <TableBody>
           {models.map((model) => {
-            const values = run.results.filter((r) => r.model === model);
+            const values = primary.filter((r) => r.model === model);
             const first = values[0]!;
             return (
-              <TableRow key={model}>
+              <TableRow key={model} data-state={selected === model ? "selected" : undefined}>
                 <TableCell>
                   <button
                     type="button"
                     onClick={() => setSelected(selected === model ? null : model)}
                     aria-pressed={selected === model}
                     title={first.reason ?? first.formula}
-                    className="rounded px-1 text-left underline-offset-2 hover:underline aria-pressed:bg-muted"
+                    className="-mx-1 rounded px-1 text-left font-medium underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
                   >
                     {first.name}
                   </button>
                 </TableCell>
                 <TableCell className="text-muted-foreground">
-                  {first.period_end ? formatPeriod(first.period_type, first.period_end) : ""}
+                  {first.fcf_base
+                    ? `${first.fcf_base.name}, ${first.fcf_base.label}`
+                    : first.period_end
+                      ? formatPeriod(first.period_type, first.period_end)
+                      : ""}
                 </TableCell>
                 {scenarios.map((s) => {
                   const value = values.find((v) => v.scenario === s);
@@ -410,25 +404,29 @@ function Results({ run, current }: { run: ValuationModelRun; current: boolean })
         </TableBody>
       </Table>
       <p className="text-xs text-muted-foreground">
-        † Provisional: uses a third-party figure. Discounted cash flow: the last fiscal year&apos;s operating cash flow
-        plus capital expenditure, grown and discounted at the cost of equity, divided by shares in issue. Dividend
-        discount: trailing-twelve-month EPS times the payout ratio. Values only; no buy, hold or sell view is implied.
+        † Provisional: uses a third-party figure. Discounted cash flow: the primary free cash flow base (the last
+        fiscal year&apos;s operating cash flow plus capital expenditure), grown and discounted at the cost of equity,
+        divided by shares in issue. Dividend discount: trailing-twelve-month EPS times the payout ratio. Values only;
+        no buy, hold or sell view is implied.
       </p>
       {chosen.length ? (
-        <section aria-label="Model details" className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-3">
+        <section aria-label="Model details" className="flex flex-col gap-3 rounded-lg border border-info/20 bg-info-soft/50 p-4">
           <h4 className="text-sm font-medium">{chosen[0]!.name}</h4>
           <MetricValueDetails value={chosen[0]!} />
           <Breakdown values={chosen} currency={run.currency} />
         </section>
       ) : null}
-      {run.sensitivities.map((table) => (
+      <AssumptionsUsed run={run} />
+      {tables.map((table) => (
         <SensitivityTable
           key={table.model}
           table={table}
-          name={run.results.find((r) => r.model === table.model)?.name ?? table.model}
+          name={primary.find((r) => r.model === table.model)?.name ?? table.model}
           currency={run.currency}
+          price={run.price}
         />
       ))}
+      <DcfBases run={run} />
     </div>
   );
 }
@@ -442,8 +440,12 @@ export function ValuationModels({ symbol, scope }: { symbol: string; scope: Stat
   const status = useValuationModels(symbol, scope);
   const run = status.data?.latest_run ?? null;
   return (
-    <section aria-label="Valuation models" className="flex flex-col gap-4">
-      <h3 className="text-base font-medium">Discounted cash flow and dividend discount</h3>
+    <section id="valuation-models" aria-label="Valuation models" className="flex scroll-mt-6 flex-col gap-4">
+      <SectionHeader
+        as="h3"
+        title="Intrinsic models"
+        description="Discounted cash flow and dividend discount: calculated estimates from verified inputs and your assumptions"
+      />
       {status.isPending ? <Loading label="Loading valuation models…" /> : null}
       {status.isError ? <QueryError error={status.error} /> : null}
       {status.data ? (
@@ -451,7 +453,7 @@ export function ValuationModels({ symbol, scope }: { symbol: string; scope: Stat
           {/* Keyed by run, so the form refills from the run just stored. */}
           <AssumptionsForm key={run?.id ?? "none"} symbol={symbol} scope={scope} latest={run} />
           {run ? (
-            <Results run={run} current={status.data.latest_is_current} />
+            <Results run={run} status={status.data} />
           ) : (
             <p className="text-sm text-muted-foreground">No model run in this scope yet.</p>
           )}

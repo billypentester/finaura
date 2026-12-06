@@ -6,6 +6,8 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { sourceName } from "@/components/evidence/external-checks";
+import { FigureLegend, FigureText, PROVISIONAL, Unavailable } from "@/components/evidence/figure";
+import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate, formatDecimal, formatMetric, formatPeriod, humanize } from "@/lib/format";
 
@@ -73,36 +75,38 @@ export function MetricValueDetails({ value }: { value: Explained }) {
   const inputs = readInputs(value);
   return (
     <div className="flex flex-col gap-2 text-sm">
-      <p>
-        <span className="text-muted-foreground">Formula: </span>
-        <code className="font-mono text-xs">{value.formula}</code>
+      <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <span className="eyebrow">Formula</span>
+        <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{value.formula}</code>
       </p>
       {value.reason ? <p className="text-muted-foreground">{value.reason}</p> : null}
       {value.provisional ? (
-        <p className="text-muted-foreground">
+        <p className="text-warning">
           Provisional: a third-party figure stands in for a missing verified fact. It becomes verified once the
           company&apos;s reports supply the fact.
         </p>
       ) : null}
       {inputs.length ? (
-        <ul className="flex flex-col gap-1">
+        <ul className="flex flex-col gap-1.5" aria-label="Inputs">
           {inputs.map((input) => (
             <li
               key={`${input.concept}-${input.period_end}-${input.period_type}`}
               className="flex flex-wrap items-baseline gap-x-3 gap-y-1"
             >
               <span className="font-medium">{humanize(input.concept)}</span>
-              <span className="tabular-nums">{formatDecimal(input.value)}</span>
+              <span className={cn("tabular-nums", input.third_party_sources.length > 0 && PROVISIONAL)}>
+                {formatDecimal(input.value)}
+              </span>
+              {input.third_party_sources.length ? (
+                <Badge variant="warning">third-party: {input.third_party_sources.map(sourceName).join(", ")}</Badge>
+              ) : input.document_ids.length ? (
+                <Badge variant="positive">verified fact</Badge>
+              ) : null}
               <span className="text-muted-foreground">
                 {formatPeriod(null, input.period_end)}
                 {input.derived_from ? ` · derived: ${input.derived_from}` : ""}
               </span>
               <InputSources input={input} />
-              {input.third_party_sources.length ? (
-                <span className="text-muted-foreground italic">
-                  third-party: {input.third_party_sources.map(sourceName).join(", ")}
-                </span>
-              ) : null}
             </li>
           ))}
         </ul>
@@ -127,7 +131,7 @@ function MetricCell({
   selected: boolean;
   onSelect: () => void;
 }) {
-  if (!value) return <span className="text-muted-foreground">—</span>;
+  if (!value) return <Unavailable />;
   return (
     <button
       type="button"
@@ -135,13 +139,11 @@ function MetricCell({
       aria-pressed={selected}
       title={value.provisional ? "Provisional: uses a third-party figure" : (value.reason ?? value.formula)}
       className={cn(
-        "rounded px-1 underline-offset-2 hover:underline aria-pressed:bg-muted",
+        "-mx-1 rounded px-1 underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none aria-pressed:bg-info-soft aria-pressed:ring-1 aria-pressed:ring-info/30",
         value.status !== "computed" && "text-xs text-muted-foreground",
-        value.provisional && "text-muted-foreground italic",
       )}
     >
-      {cellText(value)}
-      {value.provisional ? <sup aria-label="provisional, third-party">†</sup> : null}
+      <FigureText provisional={value.provisional}>{cellText(value)}</FigureText>
     </button>
   );
 }
@@ -163,15 +165,15 @@ export function MetricTable({ table }: { table: MetricTableData }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <Table>
+      <Table framed>
         <TableHeader>
           <TableRow>
-            <TableHead className="min-w-56">Metric</TableHead>
+            <TableHead className="sticky left-0 z-10 min-w-48 bg-secondary sm:min-w-56">Metric</TableHead>
             {table.columns.map((column) => (
               <TableHead key={column.period_end} className="text-right">
                 <span className="flex flex-col items-end leading-tight">
-                  <span>{column.label}</span>
-                  <span className="text-xs font-normal text-muted-foreground">{formatDate(column.period_end)}</span>
+                  <span className="text-foreground">{column.label}</span>
+                  <span className="font-normal">{formatDate(column.period_end)}</span>
                 </span>
               </TableHead>
             ))}
@@ -180,13 +182,13 @@ export function MetricTable({ table }: { table: MetricTableData }) {
         <TableBody>
           {table.categories.map((category) => [
             <TableRow key={`category-${category.category}`} className="hover:bg-transparent">
-              <TableCell colSpan={table.columns.length + 1} className="pt-4 text-xs font-medium uppercase text-muted-foreground">
+              <TableCell colSpan={table.columns.length + 1} className="eyebrow bg-muted/20 pt-4">
                 {humanize(category.category)}
               </TableCell>
             </TableRow>,
             ...category.rows.map((row) => (
               <TableRow key={row.key}>
-                <TableCell title={row.reason ?? row.formula}>
+                <TableCell title={row.reason ?? row.formula} className="sticky left-0 z-10 bg-card">
                   {row.name}
                   {row.reason && !table.columns.length ? (
                     <span className="block text-xs text-muted-foreground">{row.reason}</span>
@@ -209,12 +211,15 @@ export function MetricTable({ table }: { table: MetricTableData }) {
           ])}
         </TableBody>
       </Table>
-      <p className="text-xs text-muted-foreground">
-        Calculated from verified facts. † Provisional: a third-party figure stands in for a missing fact. Margins
-        and returns are for the period shown and are not annualized. — No value for that period.
-      </p>
+      <FigureLegend
+        verified="Calculated from verified facts: select a value for its formula and inputs"
+        provisional="Provisional: a third-party figure stands in for a missing fact"
+        unavailable="No value for that period"
+      >
+        <span>Margins and returns are for the period shown and are not annualized.</span>
+      </FigureLegend>
       {chosen ? (
-        <section aria-label="Metric details" className="flex flex-col gap-1 rounded-lg border bg-muted/30 p-3">
+        <section aria-label="Metric details" className="flex flex-col gap-2 rounded-lg border border-info/20 bg-info-soft/50 p-4">
           <h4 className="text-sm font-medium">
             {chosen.name} · {formatPeriod(chosen.period_type, chosen.period_end)}
           </h4>

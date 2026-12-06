@@ -97,7 +97,12 @@ export function ThirdPartyProvenance({ value }: { value: ThirdPartyValue }) {
           {value.currency} {formatFactValue(value.value, value.unit)}
         </dd>
         <dt className="text-muted-foreground">Rounded to</dt>
-        <dd className="tabular-nums">{formatFactValue(value.precision, value.unit)}</dd>
+        <dd className="tabular-nums">
+          {/* In rupees: a vendor's precision (often PKR 1,000) would read as 0.0m in millions. */}
+          {value.unit === "monetary"
+            ? `${value.currency} ${formatDecimal(value.precision, 4)}`
+            : formatFactValue(value.precision, value.unit)}
+        </dd>
         <dt className="text-muted-foreground">Period</dt>
         <dd>
           {value.period_start ? `${formatDate(value.period_start)} to ` : "As at "}

@@ -1,14 +1,15 @@
 "use client";
 
-import type { IngestionJob, JobStatus, SourceDocument } from "@finura/shared-types";
+import type { ExtractionSummary, IngestionJob, SourceDocument } from "@finura/shared-types";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { FileSearch, Play, RotateCcw } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileSearch, Play, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { JobBadge, OriginBadge, ReviewBadge } from "@/components/evidence/status-badge";
 import { Loading } from "@/components/loading";
-import { PageHeader } from "@/components/page-header";
+import { PageHeader, SectionHeader } from "@/components/page-header";
 import { QueryError, errorMessage } from "@/components/query-error";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -18,14 +19,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { apiPost } from "@/lib/api-client";
 import { formatBytes, formatDate, formatDateTime, formatDecimal, humanize } from "@/lib/format";
 import { queryKeys, useCompanies, useDocument, useDocumentPage, useJobs } from "@/lib/queries";
-
-const JOB_BADGE: Record<JobStatus, "default" | "secondary" | "outline" | "destructive"> = {
-  queued: "outline",
-  running: "outline",
-  succeeded: "secondary",
-  succeeded_with_warnings: "secondary",
-  failed: "destructive",
-};
 
 function DocumentFacts({ document }: { document: SourceDocument }) {
   const companies = useCompanies();
@@ -50,14 +43,18 @@ function DocumentFacts({ document }: { document: SourceDocument }) {
     ["Usage restrictions", document.usage_restrictions ?? "—"],
   ];
   return (
-    <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
-      {rows.map(([label, value]) => (
-        <div key={label} className="contents">
-          <dt className="text-muted-foreground">{label}</dt>
-          <dd className="min-w-0 break-words">{value}</dd>
-        </div>
-      ))}
-    </dl>
+    <Card size="sm">
+      <CardContent>
+        <dl className="grid grid-cols-1 gap-x-8 gap-y-3 text-sm sm:grid-cols-2 xl:grid-cols-3">
+          {rows.map(([label, value]) => (
+            <div key={label} className="flex min-w-0 flex-col gap-0.5">
+              <dt className="eyebrow">{label}</dt>
+              <dd className="min-w-0 break-words">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -69,7 +66,12 @@ function ExtractButton({ document, jobs }: { document: SourceDocument; jobs: Ing
       apiPost<IngestionJob>(`/documents/${document.id}/ingestion-jobs`, {
         params: reextract ? { reextract: true } : undefined,
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.jobs(document.id) }),
+    // The document (its jobs too) and the lists that summarise its latest extraction.
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.document(document.id) }),
+        queryClient.invalidateQueries({ queryKey: ["documents"] }),
+      ]),
   });
   const busy = jobs.some((j) => j.status === "queued" || j.status === "running");
 
@@ -109,8 +111,8 @@ function JobCard({ job, latest }: { job: IngestionJob; latest: boolean }) {
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2">
           Extraction {formatDateTime(job.created_at)}
-          <Badge variant={JOB_BADGE[job.status]}>{humanize(job.status)}</Badge>
-          {latest ? null : <Badge variant="outline">earlier</Badge>}
+          <JobBadge status={job.status} />
+          {latest ? null : <Badge variant="muted">earlier</Badge>}
         </CardTitle>
         <CardDescription>
           {job.extractor_version} · OCR {job.ocr_enabled ? "on" : "off"} · requested by {job.requested_by}
@@ -132,14 +134,26 @@ function JobCard({ job, latest }: { job: IngestionJob; latest: boolean }) {
           </p>
         ) : null}
         {job.candidate_count > 0 ? (
-          <p className="text-sm">
-            {job.candidate_count} candidates: {counts.pending_review} awaiting review, {counts.blocked} blocked,{" "}
-            {counts.approved} approved, {counts.rejected} rejected, {counts.superseded} superseded.
-          </p>
+          <dl aria-label={`${job.candidate_count} candidates`} className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+            {(
+              [
+                ["Awaiting review", counts.pending_review, "text-info"],
+                ["Blocked", counts.blocked, "text-destructive"],
+                ["Approved", counts.approved, "text-positive"],
+                ["Rejected", counts.rejected, "text-muted-foreground"],
+                ["Superseded", counts.superseded, "text-muted-foreground"],
+              ] as const
+            ).map(([label, count, tone]) => (
+              <div key={label} className="flex flex-col rounded-md border bg-background px-3 py-2">
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className={`text-base font-semibold tabular-nums ${count ? tone : "text-muted-foreground"}`}>{count}</dd>
+              </div>
+            ))}
+          </dl>
         ) : null}
         {job.reconciliations.length ? (
           <details>
-            <summary className="cursor-pointer text-sm">
+            <summary className="cursor-pointer text-sm font-medium">
               Reconciliation checks: {job.reconciliations.length - failed.length} of {job.reconciliations.length} passed
             </summary>
             <Table className="mt-2">
@@ -152,8 +166,9 @@ function JobCard({ job, latest }: { job: IngestionJob; latest: boolean }) {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {job.reconciliations.map((r) => (
-                  <TableRow key={`${r.check}-${r.scope}-${r.period_end}`}>
+                {job.reconciliations.map((r, index) => (
+                  // A check can run twice for one scope and period (different statements), so the index keeps keys unique.
+                  <TableRow key={`${r.check}-${r.scope}-${r.period_end}-${index}`}>
                     <TableCell>
                       {r.description}
                       <span className="block text-xs text-muted-foreground">{humanize(r.scope)}</span>
@@ -161,7 +176,7 @@ function JobCard({ job, latest }: { job: IngestionJob; latest: boolean }) {
                     <TableCell>{formatDate(r.period_end)}</TableCell>
                     <TableCell className="text-right tabular-nums">{formatDecimal(r.difference)}</TableCell>
                     <TableCell>
-                      <Badge variant={r.status === "passed" ? "secondary" : "destructive"}>{humanize(r.status)}</Badge>
+                      <Badge variant={r.status === "passed" ? "positive" : "destructive"}>{humanize(r.status)}</Badge>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -171,7 +186,7 @@ function JobCard({ job, latest }: { job: IngestionJob; latest: boolean }) {
         ) : null}
         {job.warnings.length ? (
           <details>
-            <summary className="cursor-pointer text-sm">{job.warnings.length} extraction warnings</summary>
+            <summary className="cursor-pointer text-sm font-medium text-warning">{job.warnings.length} extraction warnings</summary>
             <ul className="mt-2 list-disc pl-5 text-sm text-muted-foreground">
               {job.warnings.map((w) => (
                 <li key={w}>{w}</li>
@@ -203,21 +218,46 @@ export function PageViewer({ document, pageCount }: { document: SourceDocument; 
   if (!pageCount) return null;
   return (
     <section className="flex flex-col gap-3" aria-labelledby="page-viewer">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="page-viewer" className="font-medium">
-          Page text
-        </h2>
-        <NativeSelect aria-label="Page" value={page ?? ""} onChange={(e) => select(e.target.value)}>
-          <option value="">Choose a page</option>
-          {Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => (
-            <option key={n} value={n}>
-              Page {n}
-            </option>
-          ))}
-        </NativeSelect>
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div className="flex flex-col gap-0.5">
+          <h2 id="page-viewer" className="text-[0.9375rem] font-semibold tracking-tight">
+            Page text
+          </h2>
+          <p className="text-xs text-muted-foreground">What the extractor read, page by page</p>
+        </div>
+        <div className="flex items-center gap-1">
+          <Button
+            variant="outline"
+            size="icon-sm"
+            aria-label="Previous page"
+            disabled={page === null || page <= 1}
+            onClick={() => page && select(String(page - 1))}
+          >
+            <ChevronLeft />
+          </Button>
+          <NativeSelect aria-label="Page" value={page ?? ""} onChange={(e) => select(e.target.value)}>
+            <option value="">Choose a page</option>
+            {Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => (
+              <option key={n} value={n}>
+                Page {n} of {pageCount}
+              </option>
+            ))}
+          </NativeSelect>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            aria-label="Next page"
+            disabled={page !== null && page >= pageCount}
+            onClick={() => select(String((page ?? 0) + 1))}
+          >
+            <ChevronRight />
+          </Button>
+        </div>
       </div>
       {page === null ? (
-        <p className="text-sm text-muted-foreground">Choose a page to read the text the extractor saw.</p>
+        <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+          Choose a page to read the text the extractor saw.
+        </p>
       ) : content.isPending ? (
         <Loading />
       ) : content.isError ? (
@@ -230,7 +270,7 @@ export function PageViewer({ document, pageCount }: { document: SourceDocument; 
             {content.data.statement_type ? ` · ${humanize(content.data.statement_type)}` : ""}
             {content.data.statement_scope ? ` (${content.data.statement_scope})` : ""}
           </p>
-          <pre className="max-h-[32rem] overflow-auto rounded-lg border bg-muted/30 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">
+          <pre className="max-h-[36rem] overflow-auto rounded-lg border bg-card p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap">
             {content.data.text || "(no text)"}
           </pre>
         </div>
@@ -239,10 +279,23 @@ export function PageViewer({ document, pageCount }: { document: SourceDocument; 
   );
 }
 
+/** A job as the document list summarises it; the jobs list is polled, so it is the fresher of the two. */
+function summaryOf(job: IngestionJob): ExtractionSummary {
+  return {
+    job_id: job.id,
+    status: job.status,
+    created_at: job.created_at,
+    finished_at: job.finished_at,
+    candidate_count: job.candidate_count,
+    candidates: job.candidates,
+  };
+}
+
 export function DocumentDetail() {
   const { id } = useParams<{ id: string }>();
   const document = useDocument(id);
   const jobs = useJobs(id);
+  const latest = jobs.data?.[0];
 
   if (document.isPending) return <Loading />;
   if (document.isError) return <QueryError error={document.error} title="The document could not be loaded" />;
@@ -250,13 +303,24 @@ export function DocumentDetail() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
+        eyebrow={
+          <Link href="/documents" className="hover:text-foreground">
+            ← Documents & review
+          </Link>
+        }
         title={document.data.title}
-        description={<Link href="/documents" className="underline underline-offset-2">All documents</Link>}
+        description={
+          <span className="flex flex-wrap items-center gap-1.5">
+            <Badge variant="outline">{humanize(document.data.document_type)}</Badge>
+            <OriginBadge origin={document.data.origin} />
+            <ReviewBadge extraction={latest ? summaryOf(latest) : document.data.latest_extraction} />
+          </span>
+        }
         actions={jobs.data ? <ExtractButton document={document.data} jobs={jobs.data} /> : null}
       />
       <DocumentFacts document={document.data} />
       <section className="flex flex-col gap-3">
-        <h2 className="font-medium">Extraction</h2>
+        <SectionHeader title="Extraction" description="Each run reads the PDF and proposes candidate facts for review" />
         {jobs.isPending ? <Loading /> : null}
         {jobs.isError ? <QueryError error={jobs.error} /> : null}
         {jobs.data?.length === 0 ? (

@@ -1,6 +1,8 @@
 "use client";
 
 import type { CalculationStatus, Frequency, StatementKind, StatementScope } from "@finura/shared-types";
+import { MessageSquareText } from "lucide-react";
+import Link from "next/link";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
@@ -8,7 +10,9 @@ import { DocumentTable } from "@/components/documents/document-table";
 import { ThirdPartyPanel } from "@/components/evidence/third-party-panel";
 import { Loading } from "@/components/loading";
 import { QueryError } from "@/components/query-error";
-import { Card, CardContent } from "@/components/ui/card";
+import { SectionHeader } from "@/components/page-header";
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
@@ -25,6 +29,7 @@ import {
 
 import { RecalculateButton, RefreshPricesButton } from "./company-actions";
 import { CompanyHeading, CompanySnapshot } from "./company-snapshot";
+import { PRICE_HISTORY_ROWS } from "./price-chart";
 import { DividendsPanel } from "./dividends-panel";
 import { FrequencyToggle } from "./frequency-toggle";
 import { MetricTable } from "./metric-table";
@@ -140,37 +145,46 @@ function MetricsPanel({
 const PRICE_TABLE_ROWS = 30;
 
 function PricesPanel({ symbol }: { symbol: string }) {
-  const prices = usePrices(symbol, 365);
+  const prices = usePrices(symbol, PRICE_HISTORY_ROWS);
   return (
-    <div className="flex flex-col gap-4">
-      <RefreshPricesButton symbol={symbol} />
+    <div className="flex flex-col gap-6">
+      <SectionHeader title="Prices" description="Daily closes stored by Finura" actions={<RefreshPricesButton symbol={symbol} />} />
       {prices.isPending ? <Loading label="Loading prices…" /> : null}
       {prices.isError ? <QueryError error={prices.error} /> : null}
       {prices.data ? (
         <>
           <PriceSummary data={prices.data} />
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Date</TableHead>
-                <TableHead className="text-right">Close</TableHead>
-                <TableHead className="text-right">Volume</TableHead>
-                <TableHead>Status</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {prices.data.items.slice(0, PRICE_TABLE_ROWS).map((p) => (
-                <TableRow key={p.trade_date}>
-                  <TableCell>{formatDate(p.trade_date)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatDecimal(p.price, 2, 2)}</TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {p.volume === null ? "—" : formatDecimal(String(p.volume), 0)}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">{p.is_final ? "Final" : "May be intraday"}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <section aria-label="Recent sessions" className="flex flex-col gap-3">
+            <SectionHeader as="h3" title="Recent sessions" description={`The latest ${PRICE_TABLE_ROWS} stored days`} />
+            <Table framed>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Date</TableHead>
+                    <TableHead className="text-right">Close</TableHead>
+                    <TableHead className="text-right">Volume</TableHead>
+                    <TableHead>Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {prices.data.items.slice(0, PRICE_TABLE_ROWS).map((p) => (
+                    <TableRow key={p.trade_date}>
+                      <TableCell>{formatDate(p.trade_date)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{formatDecimal(p.price, 2, 2)}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {p.volume === null ? "—" : formatDecimal(String(p.volume), 0)}
+                      </TableCell>
+                      <TableCell>
+                        {p.is_final ? (
+                          <Badge variant="muted">Final</Badge>
+                        ) : (
+                          <Badge variant="warning">May be intraday</Badge>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+          </section>
         </>
       ) : null}
     </div>
@@ -182,25 +196,25 @@ function EvidencePanel({ symbol, status }: { symbol: string; status: Calculation
   const prices = usePrices(symbol, 1);
   const run = status?.latest_run;
   return (
-    <div className="flex flex-col gap-6">
-      <section className="flex flex-col gap-2">
-        <h3 className="font-medium">Source documents</h3>
+    <div className="flex flex-col gap-10">
+      <section className="flex flex-col gap-3">
+        <SectionHeader title="Source documents" description="Reports registered for this company, newest first" />
         {documents.isPending ? <Loading /> : null}
         {documents.isError ? <QueryError error={documents.error} /> : null}
         {documents.data ? <DocumentTable documents={documents.data.items} /> : null}
       </section>
       <PsxReports symbol={symbol} />
       <ThirdPartyPanel symbol={symbol} />
-      <section className="flex flex-col gap-1 text-sm">
-        <h3 className="font-medium">Market data</h3>
+      <section className="flex flex-col gap-2 text-sm">
+        <SectionHeader title="Market data" />
         <p className="text-muted-foreground">
           {prices.data ? `${prices.data.attribution ?? prices.data.source} (${prices.data.source})` : "—"}
         </p>
       </section>
       {run ? (
-        <section className="flex flex-col gap-1 text-sm">
-          <h3 className="font-medium">Calculation run</h3>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-muted-foreground">
+        <section className="flex flex-col gap-2 text-sm">
+          <SectionHeader title="Calculation run" />
+          <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 rounded-lg border bg-card p-4 [&_dt]:text-muted-foreground">
             <dt>Version</dt>
             <dd>{run.calculation_version}</dd>
             <dt>Input fingerprint</dt>
@@ -243,8 +257,16 @@ export function CompanyReport() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <CompanyHeading company={company.data} />
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <CompanyHeading company={company.data} as="h1" />
+        <div className="flex flex-wrap items-center gap-3">
+        <Link
+          href={`/?company=${encodeURIComponent(symbol)}`}
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+        >
+          <MessageSquareText data-icon="inline-start" />
+          Ask the analyst
+        </Link>
         <label className="flex items-center gap-2 text-sm">
           <span className="text-muted-foreground">Statements</span>
           <NativeSelect value={scope} onChange={(e) => setChosenScope(SCOPES.find((s) => s === e.target.value) ?? null)}>
@@ -255,10 +277,11 @@ export function CompanyReport() {
             ))}
           </NativeSelect>
         </label>
-      </div>
+        </div>
+      </header>
 
-      <Tabs value={tab} onValueChange={selectTab}>
-        <TabsList>
+      <Tabs value={tab} onValueChange={selectTab} className="gap-6">
+        <TabsList variant="line" aria-label="Company report sections">
           {TABS.map((t) => (
             <TabsTab key={t} value={t}>
               {humanize(t)}
@@ -269,17 +292,14 @@ export function CompanyReport() {
         <TabsPanel value="overview">
           {statusQuery.isError ? <QueryError error={statusQuery.error} /> : null}
           {status ? (
-            <Card>
-              <CardContent>
-                <CompanySnapshot
-                  company={company.data}
-                  scope={scope}
-                  run={status.latest_run}
-                  factCount={status.fact_count}
-                  runIsCurrent={status.latest_is_current}
-                />
-              </CardContent>
-            </Card>
+            <CompanySnapshot
+              company={company.data}
+              scope={scope}
+              run={status.latest_run}
+              factCount={status.fact_count}
+              runIsCurrent={status.latest_is_current}
+              showHeading={false}
+            />
           ) : statusQuery.isError ? null : (
             <Loading />
           )}

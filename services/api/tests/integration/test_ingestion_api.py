@@ -247,6 +247,28 @@ def test_document_jobs_are_listed_newest_first_with_counts(
     assert api.get(missing).status_code == 404
 
 
+def test_documents_carry_their_latest_extraction(api: TestClient, report_pdf: bytes) -> None:
+    document = _upload(api, report_pdf).json()
+    assert document["latest_extraction"] is None
+    listed = api.get("/api/v1/documents", params={"company": "SYNTH"}).json()["items"]
+    assert listed[0]["latest_extraction"] is None
+
+    url = f"/api/v1/documents/{document['id']}/ingestion-jobs"
+    first = api.post(url).json()
+    summary = api.get(f"/api/v1/documents/{document['id']}").json()["latest_extraction"]
+    job = api.get(f"/api/v1/ingestion-jobs/{first['id']}").json()
+    assert summary["job_id"] == first["id"]
+    assert summary["status"] == job["status"]
+    assert summary["candidate_count"] == job["candidate_count"]
+    assert summary["candidates"] == job["candidates"]
+
+    # A re-extraction becomes the latest; the list and the document agree.
+    second = api.post(url, params={"reextract": True}).json()
+    listed = api.get("/api/v1/documents", params={"company": "SYNTH"}).json()["items"]
+    assert listed[0]["latest_extraction"]["job_id"] == second["id"]
+    assert listed[0]["latest_extraction"]["candidates"]["pending_review"] > 0
+
+
 def test_facts_endpoint_only_returns_approved_facts(api: TestClient, report_pdf: bytes) -> None:
     _ingest(api, report_pdf)
     facts = api.get("/api/v1/companies/SYNTH/facts").json()

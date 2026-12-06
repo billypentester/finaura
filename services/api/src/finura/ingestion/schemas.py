@@ -30,6 +30,25 @@ from finura.validation.issues import Severity
 ReviewText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
 
 
+class CandidateCounts(BaseModel):
+    pending_review: int
+    blocked: int
+    approved: int
+    rejected: int
+    superseded: int
+
+
+class ExtractionSummary(BaseModel):
+    """A document's latest extraction job: how far processing and review have got."""
+
+    job_id: uuid.UUID
+    status: JobStatus
+    created_at: AwareDatetime
+    finished_at: AwareDatetime | None
+    candidate_count: int
+    candidates: CandidateCounts
+
+
 class DocumentRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -49,6 +68,8 @@ class DocumentRead(BaseModel):
     registered_by: str | None
     retrieved_at: AwareDatetime
     evidence_status: EvidenceStatus
+    latest_extraction: ExtractionSummary | None = None
+    """None until the document has been extracted."""
 
 
 class DocumentList(BaseModel):
@@ -82,14 +103,6 @@ class ReconciliationRead(BaseModel):
     right: Decimal
     difference: Decimal
     tolerance: Decimal
-
-
-class CandidateCounts(BaseModel):
-    pending_review: int
-    blocked: int
-    approved: int
-    rejected: int
-    superseded: int
 
 
 class JobRead(BaseModel):

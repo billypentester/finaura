@@ -200,6 +200,27 @@ export function useDocuments(company: string | undefined) {
   });
 }
 
+const MAX_DOCUMENT_PAGE = 100; // the API's limit
+
+/** Every registered document (newest first), fetched a page at a time; for summaries and filtering. */
+export function useAllDocuments(company: string | undefined) {
+  return useQuery({
+    queryKey: [...queryKeys.documents(company), "all-pages"],
+    queryFn: async ({ signal }) => {
+      const items: SourceDocument[] = [];
+      for (let offset = 0; ; offset += MAX_DOCUMENT_PAGE) {
+        const page = await apiGet<DocumentList>("/documents", {
+          signal,
+          params: { company, limit: MAX_DOCUMENT_PAGE, offset },
+        });
+        items.push(...page.items);
+        if (!page.items.length || offset + page.items.length >= page.total) break;
+      }
+      return items;
+    },
+  });
+}
+
 export function useDocument(id: string) {
   return useQuery({
     queryKey: queryKeys.document(id),

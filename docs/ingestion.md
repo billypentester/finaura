@@ -126,7 +126,13 @@ curl -s "$API/companies/FFC/facts?concept=revenue"
 - Registration also takes `source_code` (default `manual_upload`), `source_url`
   and `publication_date`. A source whose policy is not `permitted` is refused
   with 403.
-- `GET /documents?company=FFC` lists registered documents.
+- `GET /documents?company=FFC` lists registered documents. Each document
+  (in the list, `GET /documents/<document-id>` and the registration response)
+  carries `latest_extraction`: its newest job's status and candidate counts by
+  status, or `null` if it was never extracted (two queries for any number of
+  documents). A document's `evidence_status` is set at registration and does
+  not follow review; use `latest_extraction` to see what still waits for a
+  reviewer.
   `GET /documents/<document-id>/ingestion-jobs` lists every extraction of a
   document, newest first. `GET /candidate-facts/<candidate-id>` returns one
   candidate with its review history.

@@ -53,15 +53,23 @@ export function ReviewPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
+        eyebrow={
+          document.data ? (
+            <Link href={`/documents/${document.data.id}`} className="hover:text-foreground">
+              ← {companySymbol ? `${companySymbol} · ` : ""}Document
+            </Link>
+          ) : (
+            "Review"
+          )
+        }
         title="Review candidate facts"
         description={
           <>
-            {document.data ? (
-              <Link href={`/documents/${document.data.id}`} className="underline underline-offset-2">
-                {document.data.title}
-              </Link>
-            ) : null}{" "}
-            · extracted {formatDateTime(job.data.created_at)} ({job.data.extractor_version})
+            {document.data ? <span className="text-foreground">{document.data.title}</span> : null}
+            <span className="block">
+              Extracted {formatDateTime(job.data.created_at)} with {job.data.extractor_version}. Approving a candidate
+              makes it a verified fact; check each against its source page.
+            </span>
           </>
         }
       />
@@ -85,10 +93,11 @@ export function ReviewPage() {
       ) : null}
 
       <Tabs value={status} onValueChange={selectStatus}>
-        <TabsList>
+        <TabsList variant="line" aria-label="Candidate status">
           {STATUSES.map((s) => (
-            <TabsTab key={s} value={s}>
-              {humanize(s)} ({job.data.candidates[s]})
+            <TabsTab key={s} value={s} className="gap-1.5">
+              {humanize(s)}
+              <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums">{job.data.candidates[s]}</span>
             </TabsTab>
           ))}
         </TabsList>
@@ -97,10 +106,12 @@ export function ReviewPage() {
       {candidates.isPending ? <Loading /> : null}
       {candidates.isError ? <QueryError error={candidates.error} /> : null}
       {candidates.data && !items.length ? (
-        <p className="text-sm text-muted-foreground">No {humanize(status).toLowerCase()} candidates.</p>
+        <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+          No {humanize(status).toLowerCase()} candidates.
+        </p>
       ) : null}
       {items.length ? (
-        <ul className="divide-y rounded-lg border" aria-busy={candidates.isFetching}>
+        <ul className="divide-y overflow-hidden rounded-lg border bg-card" aria-busy={candidates.isFetching}>
           {items.map((candidate) => (
             <li key={candidate.id}>
               <CandidateItem candidate={candidate} />
@@ -109,7 +120,7 @@ export function ReviewPage() {
         </ul>
       ) : null}
       {total > CANDIDATE_PAGE_SIZE ? (
-        <div className="flex items-center gap-3 text-sm">
+        <nav aria-label="Pages" className="flex items-center gap-3 text-sm">
           <Button variant="outline" size="sm" disabled={offset === 0} onClick={() => setOffset(offset - CANDIDATE_PAGE_SIZE)}>
             Previous
           </Button>
@@ -124,7 +135,7 @@ export function ReviewPage() {
           >
             Next
           </Button>
-        </div>
+        </nav>
       ) : null}
     </div>
   );

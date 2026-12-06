@@ -91,13 +91,13 @@ function AnswerView({ answer }: { answer: ChatAnswer }) {
   const misattributed = answer.figure_checks.filter(isMisattributed);
   const fromQuestion = answer.figure_checks.filter((check) => check.issue === "from_question");
   return (
-    <div className="flex flex-col gap-3 text-sm">
-      <p className="whitespace-pre-wrap">{answer.answer}</p>
+    <div className="flex flex-col gap-4 text-sm">
+      <p className="text-[0.9375rem] leading-relaxed whitespace-pre-wrap">{answer.answer}</p>
       {answer.truncated ? (
-        <p className="text-muted-foreground">The answer reached the model&apos;s length limit and may be cut short.</p>
+        <p className="text-warning">The answer reached the model&apos;s length limit and may be cut short.</p>
       ) : null}
       {answer.unsupported_figures.length ? (
-        <Alert>
+        <Alert variant="warning">
           <TriangleAlert />
           <AlertTitle>Figures Finura could not check</AlertTitle>
           <AlertDescription>
@@ -109,7 +109,7 @@ function AnswerView({ answer }: { answer: ChatAnswer }) {
         </Alert>
       ) : null}
       {misattributed.length ? (
-        <Alert>
+        <Alert variant="warning">
           <TriangleAlert />
           <AlertTitle>Figures that may be attached to the wrong line</AlertTitle>
           <AlertDescription>
@@ -122,19 +122,23 @@ function AnswerView({ answer }: { answer: ChatAnswer }) {
         </Alert>
       ) : null}
       {fromQuestion.length ? (
-        <p className="text-muted-foreground">
+        <p className="rounded-md border border-info/20 bg-info-soft px-3 py-2 text-foreground">
           From your question, not checked against Finura&apos;s data:{" "}
           {fromQuestion.map((check) => check.figure).join(", ")}.
         </p>
       ) : null}
-      <p className="text-xs text-muted-foreground">
-        Written by {answer.model} from {answer.symbol}&apos;s {answer.statement_scope} brief. [3p] marks third-party
-        figures, [prov] provisional ones. {answer.disclaimer}
-      </p>
-      <details className="text-xs">
-        <summary className="cursor-pointer text-muted-foreground">What the model was given</summary>
-        <pre className="mt-2 max-h-80 overflow-auto rounded-md bg-muted p-3 whitespace-pre-wrap">{answer.facts}</pre>
-      </details>
+      <footer className="flex flex-col gap-2 border-t pt-3 text-xs text-muted-foreground">
+        <p>
+          Written by {answer.model} from {answer.symbol}&apos;s {answer.statement_scope} brief. [3p] marks third-party
+          figures, [prov] provisional ones. {answer.disclaimer}
+        </p>
+        <details className="group">
+          <summary className="w-fit cursor-pointer font-medium hover:text-foreground">What the model was given</summary>
+          <pre className="mt-2 max-h-80 overflow-auto rounded-md border bg-muted/50 p-3 font-mono leading-relaxed whitespace-pre-wrap text-foreground">
+            {answer.facts}
+          </pre>
+        </details>
+      </footer>
     </div>
   );
 }
@@ -143,8 +147,10 @@ function Reasoning({ text, open }: { text: string; open: boolean }) {
   if (!text) return null;
   return (
     <details className="text-xs" open={open}>
-      <summary className="cursor-pointer text-muted-foreground">Reasoning ({words(text)} words)</summary>
-      <p className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap text-muted-foreground">{text}</p>
+      <summary className="w-fit cursor-pointer font-medium text-muted-foreground hover:text-foreground">
+        Reasoning ({words(text)} words)
+      </summary>
+      <p className="mt-2 max-h-60 overflow-auto border-l-2 pl-3 whitespace-pre-wrap text-muted-foreground">{text}</p>
     </details>
   );
 }
@@ -177,7 +183,7 @@ function Answer({ messageId, question, company }: { messageId: string; question:
   }
   return (
     <div className="flex flex-col gap-3 text-sm">
-      {reply.answer ? <p className="whitespace-pre-wrap">{reply.answer}</p> : null}
+      {reply.answer ? <p className="text-[0.9375rem] leading-relaxed whitespace-pre-wrap">{reply.answer}</p> : null}
       {result.isError ? (
         <QueryError error={result.error} title="The analyst could not answer" />
       ) : (

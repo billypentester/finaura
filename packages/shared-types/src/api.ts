@@ -2006,6 +2006,7 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            latest_extraction?: components["schemas"]["ExtractionSummary"] | null;
             origin: components["schemas"]["DocumentOrigin"];
             /** Original Filename */
             original_filename: string | null;
@@ -2107,6 +2108,28 @@ export interface components {
          * @enum {string}
          */
         ExtractionMethod: "pdf_text" | "pdf_table" | "ocr" | "manual_entry" | "fixture";
+        /**
+         * ExtractionSummary
+         * @description A document's latest extraction job: how far processing and review have got.
+         */
+        ExtractionSummary: {
+            /** Candidate Count */
+            candidate_count: number;
+            candidates: components["schemas"]["CandidateCounts"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            status: components["schemas"]["JobStatus"];
+        };
         /** FactList */
         FactList: {
             /** Items */

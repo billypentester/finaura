@@ -1,5 +1,6 @@
 import type { ChatAnswer, ChatEvent, ValuationRun } from "@finura/shared-types";
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { routeFetch } from "@/test/fetch-router";
@@ -7,6 +8,7 @@ import { FFC, PRICES, run, statement, status } from "@/test/fixtures";
 import { renderWithQueryClient } from "@/test/render";
 
 import { AnalystChat } from "./analyst-chat";
+import { ConversationProvider } from "./conversation";
 
 function ask(text: string) {
   fireEvent.change(screen.getByLabelText("Ask the analyst"), { target: { value: text } });
@@ -303,5 +305,46 @@ describe("AnalystChat", () => {
     fireEvent.click(await screen.findByRole("button", { name: "FFC" }));
     expect(screen.getByText("What are the risks? (FFC)")).toBeDefined();
     expect(calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
+  it("sends a question that names no company to the company the chat was opened for", async () => {
+    const calls = routeFetch({
+      "GET /companies": () => ({ items: [FFC], total: 1, limit: 100, offset: 0 }),
+      "GET /companies/resolve": resolved,
+      "POST /companies/FFC/chat": () => ndjson([{ type: "answer", text: "Partial" }]),
+    });
+    window.HTMLElement.prototype.scrollIntoView = vi.fn();
+
+    renderWithQueryClient(<AnalystChat initialFocus="FFC" />);
+    expect(await screen.findByText("What would you like to know about FFC?")).toBeDefined();
+    ask("What are the risks?");
+
+    expect(await screen.findByText("Partial")).toBeDefined();
+    expect(screen.queryByText(/Which company is this about/)).toBeNull();
+    expect(calls.find((c) => c.url.pathname.endsWith("/resolve"))?.url.searchParams.get("query")).toBe("FFC");
+  });
+
+  it("keeps the conversation when the chat is left and opened again", () => {
+    routeFetch({ "GET /companies": () => ({ items: [FFC], total: 1, limit: 100, offset: 0 }) });
+    window.HTMLElement.prototype.scrollIntoView = vi.fn();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    // The provider stays mounted (as the workspace layout does) while the chat comes and goes.
+    const page = (shown: boolean) => (
+      <QueryClientProvider client={client}>
+        <ConversationProvider>{shown ? <AnalystChat /> : <p>Elsewhere</p>}</ConversationProvider>
+      </QueryClientProvider>
+    );
+
+    const { rerender } = render(page(true));
+    ask("help");
+    expect(screen.getByRole("button", { name: "New conversation" })).toBeDefined();
+
+    rerender(page(false));
+    expect(screen.getByText("Elsewhere")).toBeDefined();
+    rerender(page(true));
+    expect(screen.getByText("help")).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
+    expect(screen.getByText("What would you like to research?")).toBeDefined();
   });
 });

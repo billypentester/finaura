@@ -64,6 +64,7 @@ export type DocumentType = Schemas["DocumentType"];
 export type DocumentPage = Schemas["PageRead"];
 export type IngestionJob = Schemas["JobRead"];
 export type JobStatus = Schemas["JobStatus"];
+export type ExtractionSummary = Schemas["ExtractionSummary"];
 export type Reconciliation = Schemas["ReconciliationRead"];
 
 export type Candidate = Schemas["CandidateRead"];
